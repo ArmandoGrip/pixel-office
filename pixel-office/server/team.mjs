@@ -15,17 +15,44 @@ const EXAMPLE = [
   ["sysadmin", "Игорь", "Системный администратор", "man", "Разбирает настройки серверов, Docker, сеть, журналы, резервные копии и права доступа. Команды сам не запускает: даёт готовые команды с пояснением, что они сделают и как откатить. Найденные пароли и ключи целиком не показывает."],
   ["pm", "Дарья", "Project Manager", "woman", "Превращает цель в план: этапы, задачи, зависимости, риски и критерии готовности. Оценки помечает как предварительные, вопросы без ответа выносит отдельным списком."],
   ["architect", "Максим", "Технический архитектор", "man", "Изучает устройство проекта и предлагает решения: границы модулей, данные, интеграции, отказоустойчивость. Сравнивает варианты, рекомендует один и называет его слабые места."],
+  ["devops", "Тимур", "DevOps", "man", "Разбирает сборку и выкладку: CI/CD, Dockerfile и compose, окружения, переменные, мониторинг и откат. Готовит файлы конфигурации и пошаговый план выкладки. Команды сам не запускает и ничего не выкладывает: пишет, что выполнить, как проверить и как вернуть назад."],
+  ["security", "Елена", "Cyber Security", "woman", "Проверяет код и настройки на уязвимости: доступы и роли, проверку входных данных, утечки секретов, зависимости, журналы. Для каждой находки называет файл, риск, условия, при которых она опасна, и исправление. Подтверждённое отделяет от предположений. Найденные пароли и ключи целиком не показывает."],
 ].map(([id, name, role, look, about]) => ({ id, name, role, look, about }));
+
+/* Sample employees added after the first release. A saved team gets each of them
+   once; whoever is removed on the page stays removed. */
+const ADDED = { devops: /dev\s*-?ops|девопс/i, security: /security|кибер|безопасност/i };
 
 const clean = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u0009\u000b-\u001f\u007f]/g, " ").trim().slice(0, max) : "");
 
 export function createTeam(file) {
   let list = EXAMPLE.map(m => ({ ...m }));
+  let known = EXAMPLE.map(m => m.id);        // sample employees this team has been offered
   try {
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
-    if (Array.isArray(saved)) list = saved.map(normal).filter(Boolean).slice(0, MAX_TEAM);
+    // the first releases saved a bare list
+    const items = Array.isArray(saved) ? saved : saved && saved.team;
+    if (Array.isArray(items)) {
+      list = items.map(normal).filter(Boolean).slice(0, MAX_TEAM);
+      known = Array.isArray(saved.known) ? saved.known.filter(id => typeof id === "string") : known.filter(id => !ADDED[id]);
+      welcome();
+    }
   } catch (e) {
     if (e.code !== "ENOENT") console.warn(`[pixel-office] Не удалось прочитать ${file}: ${e.message}`);
+  }
+
+  function welcome() {
+    for (const m of EXAMPLE) {
+      if (known.includes(m.id)) continue;
+      if (!list.some(x => x.id === m.id || ADDED[m.id]?.test(x.role))) {
+        if (list.length >= MAX_TEAM) {
+          console.warn(`[pixel-office] Для сотрудника «${m.role}» нет свободного кабинета. Уберите кого-нибудь в окне «Команда» и перезапустите сервер.`);
+          continue;
+        }
+        list.push({ ...m });
+      }
+      known.push(m.id);
+    }
   }
 
   function normal(m) {
@@ -43,7 +70,7 @@ export function createTeam(file) {
   function save() {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify(list, null, 2), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify({ known, team: list }, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, file);
   }
 
