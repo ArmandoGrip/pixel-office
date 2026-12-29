@@ -108,11 +108,20 @@ body {
 .boss-body p { margin: 0 0 12px; overflow-wrap: anywhere; }
 .boss-body code { background: #efe4e0; padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
 .boss-body button, #boss-close { font: inherit; cursor: pointer; }
-#boss-close, #boss-stop, #boss-files button {
+#boss-close, #boss-files button {
   border: 1px solid var(--wood-d); background: #fff; border-radius: 6px; padding: 1px 9px;
 }
 .boss-row { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin-bottom: 8px; }
-#boss-task { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 2px solid #e0cfc8; }
+#boss-jobs { margin-bottom: 14px; }
+.boss-job { display: flex; align-items: center; gap: 12px; padding: 9px 12px; margin-bottom: 8px; border: 1px solid #e0cfc8; border-radius: 10px; background: #fff; }
+.boss-job > div { flex: 1; min-width: 0; }
+.boss-job strong, .boss-job span { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.stop-btn { flex: none; padding: 6px 12px; border: 2px solid #c9544a; border-radius: 9px; background: #fff; color: #8c2f27; font: inherit; font-weight: 600; cursor: pointer; }
+.stop-btn:hover { background: #fdeae7; }
+.stop-btn:disabled { opacity: .5; cursor: default; }
+.task-head .stop-btn { margin-left: auto; padding: 3px 10px; }
+#boss-note { padding: 9px 12px; border-radius: 10px; background: #e6f3e4; color: #2d5a2d; }
+#boss-task { margin-top: 16px; padding-top: 14px; border-top: 2px solid #e0cfc8; }
 #boss-task .pill { border-width: 2px; }
 #boss-task-text { max-height: 90px; overflow: auto; white-space: pre-wrap; }
 #boss-answer {

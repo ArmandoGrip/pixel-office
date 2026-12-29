@@ -60,6 +60,7 @@
       const w = office.seat(p, p === front ? LAYOUT.secretary : rest.indexOf(p));
       w.setText(p.text || "");
       if (p.state === "working") w.state = "working";
+      else if (p.walk) { w.goRest(p.walk.kind); w.x = w.restSpot.x; w.y = w.restSpot.y; w.waypoints = []; }
       else if (p.state === "failed" && !seen) { w.state = "failed_idle"; w.bubble.mood = "error"; }
       else if (p.state === "completed" && !seen) {
         w.onCompleted();
@@ -189,8 +190,22 @@
           refreshChrome();
           break;
         }
+        case "walk": {                        // a break, or the end of it
+          if (!person) break;
+          const w = office.get(msg.id);
+          person.walk = msg.walk;
+          if (!w || person.state === "working") break;
+          if (msg.walk) w.goRest(msg.walk.kind);
+          else {
+            w.goHome();
+            if (person.state === "completed" && !People.isSeen(person)) w.onCompleted();
+          }
+          changed(person);
+          break;
+        }
         case "busy":
           BossPanel.setBusy(msg.busy);
+          TaskBoard.render();
           refreshChrome();
           break;
         case "session":

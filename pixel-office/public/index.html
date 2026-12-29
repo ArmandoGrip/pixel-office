@@ -60,8 +60,10 @@
           <label>Права <select id="worker-mode"><option value="read">Только читать</option>
             <option value="edit">Читать и менять файлы в папке</option></select></label>
         </div>
-        <div class="win-row"><span class="win-note">Ctrl+Enter отправляет</span>
+        <div class="win-row"><button id="worker-walk" class="win-close hidden" type="button">Отправить отдохнуть</button>
+          <span class="win-note">Ctrl+Enter отправляет</span>
           <button id="worker-send" class="win-primary" type="submit">Отправить</button></div>
+        <p id="worker-note" class="win-note hidden" role="status"></p>
         <p id="worker-error" class="win-error hidden" role="alert"></p>
       </form>
       <p id="worker-noreply" class="win-note">Ответить можно, только если задачу дали через босса (сервер запущен с <code>--tasks</code>).</p>
@@ -85,13 +87,7 @@
       <button id="boss-close" type="button" aria-label="Закрыть">×</button>
     </div>
     <div class="boss-body">
-      <section id="boss-task" class="hidden">
-        <div class="boss-row"><span id="boss-status" class="pill"></span>
-          <button id="boss-stop" type="button">Остановить</button></div>
-        <p id="boss-task-text"></p>
-        <p id="boss-task-folder" class="boss-note"></p>
-        <div id="boss-answer" aria-live="polite"></div>
-      </section>
+      <section id="boss-jobs" class="hidden" aria-label="Задачи в работе и в очереди"></section>
       <p id="boss-off" class="hidden">Сейчас офис только показывает агентов. Чтобы давать задачи, остановите сервер
         (Ctrl+C) и запустите его так, точка означает «эта папка»:<br>
         <code>node server\server.mjs --tasks .</code></p>
@@ -119,7 +115,14 @@
         </fieldset>
         <button id="boss-send" type="submit">Отдать боссу</button>
       </form>
+      <p id="boss-note" class="hidden" role="status"></p>
       <p id="boss-error" class="hidden" role="alert"></p>
+      <section id="boss-task" class="hidden">
+        <div class="boss-row"><span id="boss-status" class="pill"></span></div>
+        <p id="boss-task-text"></p>
+        <p id="boss-task-folder" class="boss-note"></p>
+        <div id="boss-answer" aria-live="polite"></div>
+      </section>
     </div>
   </dialog>
 

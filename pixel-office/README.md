@@ -135,8 +135,11 @@ files, and pick a folder. This needs a signed-in `claude` command, found through
 - Each task has a number, worn on the back by its subagents. When a new task starts,
   employees whose results you have read leave; unread ones keep waiting.
 - Write below a result to ask or correct that employee. The same subagent resumes
-  with its context, in the same folder and with the same limits. If the boss is
-  busy, the message waits.
+  with its context, in the same folder and with the same limits.
+- Give the next task without waiting: up to three run at once (`--parallel 1`…`6`),
+  the rest wait in a queue. Tasks that edit files in the same folder run one by one.
+  Each task can be stopped or removed separately. More tasks at once use up your
+  Claude limits faster.
 - The board and copies of attached files are gone when the server stops.
 - The office stays empty until the boss gets a task and shows only the boss's
   subagents. Run without `--tasks` to watch other sessions.
@@ -159,6 +162,8 @@ employees in their own offices. Subagents still come and go in the development r
 - Click an employee to give a task directly, or give it to the boss, who knows the
   roles and may delegate to them. A direct conversation continues later, also after
   a restart.
+- A break (the button, or a request like "Отправь Алину на кухню на 5 минут") only
+  moves the character and starts no Claude process.
 - Permissions are the same as for the boss. Shell commands stay blocked, so the
   system administrator prepares commands but does not run them.
 

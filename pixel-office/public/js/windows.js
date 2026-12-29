@@ -28,8 +28,9 @@ const People = {
   unread() { return [...this.all.values()].filter(p => p.state !== "working" && p.state !== "idle" && !p.waiting && !this.isSeen(p)).length; },
   /** [text, pill class] */
   status(p) {
-    if (p.waiting) return ["Ждёт, когда босс освободится", "st-delivering"];
+    if (p.waiting) return ["Ждёт своей очереди", "st-delivering"];
     if (p.state === "working") return ["Работает", "st-working"];
+    if (p.walk) return ["Отдыхает", "st-resting"];
     if (p.state === "idle") return ["Свободен", "st-resting"];
     if (p.state === "failed" || p.state === "failed_idle") return ["Ошибка", "st-failed"];
     return this.isSeen(p) ? ["Результат прочитан", "st-resting"] : ["Ждёт вас с результатом", "st-delivering"];
@@ -77,9 +78,21 @@ const WorkerWindow = (() => {
     form.classList.toggle("hidden", !can);
     $("worker-noreply").classList.toggle("hidden", can);
     const occupied = person.state === "working" || person.waiting;
-    $("worker-send").disabled = occupied || sending;
-    $("worker-send").textContent = person.waiting ? "Ждёт босса" : occupied ? "Сотрудник работает" : "Отправить";
+    // a permanent employee can get the next task while working on this one
+    const queue = person.staff && fresh;
+    $("worker-send").disabled = (occupied && !queue) || sending;
+    $("worker-send").textContent = occupied && queue ? "Поставить в очередь" : person.waiting ? "Ждёт очереди" : occupied ? "Сотрудник работает" : "Отправить";
+    $("worker-walk").classList.toggle("hidden", !person.staff || occupied);
+    $("worker-walk").textContent = person.walk ? "Вернуть на место" : "Отправить отдохнуть";
   }
+  function showNote(text) {
+    $("worker-note").textContent = text || "";
+    $("worker-note").classList.toggle("hidden", !text);
+  }
+  $("worker-walk").onclick = async () => {
+    showError(""); showNote("");
+    try { showNote((await BossPanel.api("/walk", { agent: person.id, back: !!person.walk })).note); } catch (e) { showError(errorText(e)); }
+  };
 
   function renderTurns() {
     if (shownTurns === person.turns.length && shownTurns > 0) return;
@@ -141,7 +154,7 @@ const WorkerWindow = (() => {
 
   function open(p) {
     if (person !== p) {
-      if (!person || person.id !== p.id) { input.value = ""; showError(""); }
+      if (!person || person.id !== p.id) { input.value = ""; showError(""); showNote(""); }
       person = p; shownTurns = -1;
       $("worker-history").replaceChildren();
       $("worker-progress").open = p.state === "working" && !p.turns.length;
@@ -169,14 +182,18 @@ const WorkerWindow = (() => {
     ev.preventDefault();
     if (sending || !person || !input.value.trim()) return;
     const id = person.id;
-    sending = true; showError(""); renderState();
+    sending = true; showError(""); showNote(""); renderState();
+    let res;
     try {
       if (form.elements.kind.value === "new") {
-        await BossPanel.api("/staff", { agent: id, message: input.value, folder: $("worker-folder").value, mode: $("worker-mode").value });
+        res = await BossPanel.api("/staff", { agent: id, message: input.value, folder: $("worker-folder").value, mode: $("worker-mode").value });
         form.elements.kind.value = "reply";
         $("worker-mode").value = "read";      // editing is allowed for one task at a time
-      } else await BossPanel.api("/reply", { agent: id, message: input.value });
-      if (person.id === id) input.value = "";
+      } else res = await BossPanel.api("/reply", { agent: id, message: input.value });
+      if (person.id === id) {
+        input.value = "";
+        showNote(res.note || (res.waiting && res.n ? `Задача №${res.n} встала в очередь.` : ""));
+      }
     } catch (e) {
       showError(errorText(e));
     }
@@ -228,7 +245,9 @@ const TaskBoard = (() => {
     const known = STATUS[task.status];
     if (known) head.append(el("span", "pill " + known[1], known[0]));
     if (task.startedAt) head.append(el("span", "win-note", time(task.startedAt) + (task.endedAt ? "–" + time(task.endedAt) : "")));
+    if (BossPanel.isEnabled() && BossPanel.isActive(task)) head.append(BossPanel.stopButton(task, text => { $("tasks-summary").textContent = text; }));
     node.append(head, el("p", "task-text", task.task));
+    if (task.status === "waiting" && task.queue) node.append(el("p", "win-note", task.queue));
     const place = [task.folder, task.branch, task.mode === "edit" ? "можно менять файлы" : task.mode ? "только чтение" : ""];
     if (task.folder) node.append(el("p", "win-note", place.filter(Boolean).join(" · ")));
     const people = el("div", "task-people");
@@ -241,7 +260,7 @@ const TaskBoard = (() => {
       b.onclick = () => WorkerWindow.open(p);
       people.append(b);
     }
-    if (!workers.length) people.append(el("p", "win-note", task.status === "running" ? "Босс ещё не раздал задачу" : "Сотрудников не было"));
+    if (!workers.length) people.append(el("p", "win-note", task.status === "running" ? "Босс ещё не раздал задачу" : task.status === "waiting" ? "Сотрудники придут, когда подойдёт очередь" : "Сотрудников не было"));
     node.append(people);
     if (task.text && task.status !== "running" && task.status !== "waiting") {
       const more = el("details"), body = el("div");
@@ -255,16 +274,22 @@ const TaskBoard = (() => {
     return node;
   }
 
+  // a card replaced in the middle of a click would lose that click
+  let pressed = false;
+  listNode.addEventListener("pointerdown", () => { pressed = true; });
+  window.addEventListener("pointerup", () => { if (pressed) setTimeout(() => { pressed = false; render(); }); });
+
   function render() {
-    if (!dialog.open) return;
+    if (!dialog.open || pressed) return;
     const people = [...People.all.values()];
     const cards = [...tasks.values()].sort((a, b) => b.n - a.n)
       .map(t => card(t, people.filter(p => (p.staff ? (t.team || []).includes(p.id) : p.no === t.n))));
     const rest = people.filter(p => !p.staff && !tasks.has(p.no));
     if (rest.length) cards.push(card({ task: label || "Текущая сессия" }, rest));
     const active = people.filter(p => p.state === "working").length;
+    const queued = [...tasks.values()].filter(t => t.status === "waiting").length;
     $("tasks-summary").textContent = cards.length
-      ? `Задач: ${tasks.size || 1}. Работают: ${active}. Ждут вас: ${People.unread()}.`
+      ? `Задач: ${tasks.size || 1}. Сотрудников за работой: ${active}. ${queued ? `В очереди: ${queued}. ` : ""}Ждут вас: ${People.unread()}.`
       : "Задач пока нет. Нажмите на босса, чтобы дать первую.";
     const focus = dialog.contains(document.activeElement) && [...listNode.querySelectorAll("button, summary")].indexOf(document.activeElement);
     listNode.replaceChildren(...cards);

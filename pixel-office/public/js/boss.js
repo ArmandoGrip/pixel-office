@@ -8,10 +8,10 @@ const BossPanel = (() => {
   const KEY = "pixel-office-key";
   const MAX_FILES = 10, MAX_BYTES = 25 * 1024 * 1024;
   const STATUS = {
-    running: ["Работает", "st-working"], done: ["Готово", "st-resting"],
+    done: ["Готово", "st-resting"],
     failed: ["Ошибка", "st-failed"], stopped: ["Остановлено", "st-failed"],
   };
-  let enabled = false, boss = null, busy = null, answer = null, files = [], folders = [], sending = false;
+  let enabled = false, busy = [], jobsShape = "", answer = null, files = [], folders = [], sending = false;
 
   function takeKey() {
     const m = /^#key=([\w-]+)$/.exec(location.hash);
@@ -33,6 +33,7 @@ const BossPanel = (() => {
   }
 
   function show(id, on) { $(id).classList.toggle("hidden", !on); }
+  function showNote(text) { $("boss-note").textContent = text || ""; show("boss-note", !!text); }
   function showError(text) { $("boss-error").textContent = text || ""; show("boss-error", !!text); }
 
   function renderFolder() {
@@ -64,20 +65,57 @@ const BossPanel = (() => {
     renderFiles();
   }
 
+  const tasks = new Map();                    // number -> task
+  const isActive = t => t.status === "running" || t.status === "waiting" || busy.some(j => j.no === t.n);
+  const oneLine = text => String(text || "").replace(/\s+/g, " ").slice(0, 200);
+
+  /** stops the task or takes it out of the queue */
+  function stopButton(task, onError) {
+    const b = document.createElement("button"), queued = !busy.some(j => j.no === task.n && !j.waiting);
+    b.type = "button"; b.className = "stop-btn";
+    b.textContent = queued ? "Убрать" : "Остановить";
+    b.setAttribute("aria-label", `${b.textContent} задачу №${task.n}`);
+    b.onclick = () => { b.disabled = true; api("/stop", { n: task.n }).catch(e => { b.disabled = false; onError(errorText(e)); }); };
+    return b;
+  }
+
+  function renderJobs() {
+    const active = [...tasks.values()].filter(isActive);
+    show("boss-jobs", enabled && active.length > 0);
+    const says = t => (t.status === "waiting" ? "В очереди. " + (t.queue || "")
+      : t.status === "running" ? oneLine(t.text) || (t.staff ? "Сотрудник работает" : "Босс читает задачу…") : "Сотрудник отвечает на ваше сообщение");
+    // the same rows: change only the text, so that a click on a button is never lost
+    const shape = JSON.stringify([active.map(t => [t.n, t.status]), busy]);
+    if (shape === jobsShape) { active.forEach((t, i) => { $("boss-jobs").children[i].querySelector("span").textContent = says(t); }); return; }
+    jobsShape = shape;
+    $("boss-jobs").replaceChildren(...active.map(t => {
+      const row = document.createElement("div"), text = document.createElement("div");
+      const title = document.createElement("strong"), state = document.createElement("span");
+      row.className = "boss-job";
+      title.textContent = `№${t.n} ${oneLine(t.task)}`;
+      state.className = "boss-note";
+      state.textContent = says(t);
+      text.append(title, state);
+      row.append(text, stopButton(t, showError));
+      return row;
+    }));
+  }
+
   function renderTask() {
-    const running = !!busy;
+    renderJobs();
+    $("boss-send").disabled = sending;
+    $("boss-send").textContent = sending ? "Отправляю…" : "Отдать боссу";
+    // below the running ones: the result that came last
+    const boss = [...tasks.values()].filter(t => !isActive(t)).sort((a, b) => (b.endedAt || 0) - (a.endedAt || 0))[0];
     const known = boss && STATUS[boss.status];
     show("boss-task", enabled && !!known);
-    $("boss-send").disabled = running || sending;
-    $("boss-send").textContent = running ? "Босс занят" : sending ? "Отправляю…" : "Отдать боссу";
     if (!known) return;
-    $("boss-status").textContent = known[0];
+    $("boss-status").textContent = `№${boss.n} · ${known[0]}`;
     $("boss-status").className = "pill " + known[1];
     $("boss-task-text").textContent = boss.task || "";
     $("boss-task-folder").textContent = [boss.folder, boss.branch].filter(Boolean).join(" · ");
-    const text = boss.staff ? boss.text : boss.text || (boss.status === "running" ? "Босс читает задачу…" : "");
+    const text = boss.text || "";
     if (text !== answer) { answer = text; renderMarkdown($("boss-answer"), text); }
-    show("boss-stop", running);
   }
 
   async function load() {
@@ -101,7 +139,7 @@ const BossPanel = (() => {
   }
 
   function open() {
-    showError("");
+    showError(""); showNote("");
     if (!dialog.open) dialog.showModal();
     load();
   }
@@ -118,19 +156,20 @@ const BossPanel = (() => {
   form.addEventListener("submit", async ev => {
     ev.preventDefault();
     if (sending) return;
-    sending = true; showError(""); renderTask();
+    sending = true; showError(""); showNote(""); renderTask();
     try {
       const data = [];
       for (const f of files) data.push({ name: f.name, data: await toBase64(f) });
-      await api("/task", {
+      const res = await api("/task", {
         prompt: $("boss-prompt").value, folder: $("boss-folder").value,
         mode: form.elements.mode.value, files: data,
       });
-      form.reset(); files = []; renderFiles(); renderFolder();
+      const folder = $("boss-folder").value;
+      form.reset(); files = []; $("boss-folder").value = folder; renderFiles(); renderFolder();
+      showNote(res.note || (res.waiting ? `Задача №${res.n} встала в очередь. Можно дать следующую.` : `Босс взял задачу №${res.n}. Можно дать следующую.`));
     } catch (e) { showError(e.message); }
     sending = false; renderTask();
   });
-  $("boss-stop").onclick = () => api("/stop", {}).catch(e => showError(e.message));
   $("boss-close").onclick = () => dialog.close();
   $("boss-open").onclick = open;
   $("boss-folder").onchange = renderFolder;
@@ -145,14 +184,15 @@ const BossPanel = (() => {
 
   takeKey();
   return {
-    open, api,
+    open, api, stopButton, isActive,
     snapshot(s) {
-      enabled = !!s.tasks; show("team-open", enabled); busy = s.busy; boss = (s.taskList || []).at(-1) || null;
+      enabled = !!s.tasks; show("team-open", enabled); busy = s.busy || [];
+      tasks.clear(); for (const t of s.taskList || []) tasks.set(t.n, t);
       renderTask(); if (dialog.open) load();
     },
-    update(task) { if (!boss || task.n >= boss.n) boss = task; renderTask(); },
-    setBusy(value) { busy = value; renderTask(); },
+    update(task) { tasks.set(task.n, task); renderTask(); },
+    setBusy(value) { busy = value || []; renderTask(); },
     isEnabled: () => enabled,
-    isRunning: () => !!busy,
+    isRunning: () => busy.some(j => !j.waiting),
   };
 })();
