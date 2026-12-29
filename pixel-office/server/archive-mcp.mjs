@@ -19,6 +19,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { ArchiveError, cleanPath, createArchive, MAX_FILE } from "./archive.mjs";
 import { sectionById } from "./sections.mjs";
+import { isWorkspacePrivate } from "./google-workspace.mjs";
 
 const { PIXEL_ARCHIVE, PIXEL_ARCHIVE_BY = "", PIXEL_ARCHIVE_INBOX, PIXEL_ARCHIVE_SOURCES = "[]", PIXEL_ARCHIVE_SECTION = "", PIXEL_ARCHIVE_READONLY } = process.env;
 const archive = createArchive(PIXEL_ARCHIVE, { scope: PIXEL_ARCHIVE_SECTION });
@@ -76,6 +77,7 @@ const ALL_TOOLS = [
     ["source", "path"], ({ source, path: p, version }) => {
       let file;
       try { file = fs.realpathSync(path.resolve(sources[0], String(source))); } catch { throw new ArchiveError("Такого файла нет"); }
+      if (isWorkspacePrivate(file)) throw new ArchiveError("Локальная папка Google Workspace закрыта.");
       const inside = sources.some(dir => { const r = path.relative(dir, file); return r && !path.isAbsolute(r) && r.split(path.sep)[0] !== ".."; });
       if (!inside) throw new ArchiveError("Файл вне папки проекта");
       // a project folder may contain the archive itself
