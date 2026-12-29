@@ -607,10 +607,10 @@ const Boss = {
       ctx.fillStyle = "#fffdf6";
       ctx.strokeStyle = "#b4b0c4";
       ctx.lineWidth = 1;
-      const px = LAYOUT.boss.x - 128 + (i % 3) * 5;
-      const py = LAYOUT.boss.deskBottom - 106 - Math.floor(i / 3) * 4;
-      ctx.fillRect(px, py, 26, 5);
-      ctx.strokeRect(px, py, 26, 5);
+      const at=LAYOUT.bossDeskProps.delivered;
+      const px=at.x+(i%2)*2,py=at.y-4-i*2;
+      ctx.fillRect(px,py,at.w,4);
+      ctx.strokeRect(px,py,at.w,4);
     }
     ctx.restore();
   },

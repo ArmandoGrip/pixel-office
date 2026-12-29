@@ -187,11 +187,11 @@ const JournalWindow=(()=>{
   $("roi-open").onclick=()=>openRanking();$("roi-days").onchange=()=>load();$("roi-refresh").onclick=()=>load();
   for(const name of ["journal-project","journal-person"])$(name).onchange=()=>{if(taskData){taskLimit=40;renderTasks();}};
   for(const name of ["roi-project","roi-person"])$(name).onchange=()=>{if(data){limit=40;render();}};
-  function desk(){return {x:LAYOUT.boss.x+65,y:LAYOUT.boss.deskBottom-112,w:83,h:42};}
+  function desk(){return LAYOUT.bossDeskProps.journal;}
   function hit(x,y){const r=desk();return active&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
   function draw(ctx,hover){
     if(!active)return;
-    const r=desk();ctx.save();ctx.translate(r.x,r.y);
+    const r=desk();ctx.save();ctx.translate(r.x,r.y);ctx.scale(r.w/83,r.h/42);
     // Three manila/document folders on the desk, each with a tab, paper edges and depth.
     ctx.fillStyle="rgba(48,31,35,.18)";ctx.beginPath();ctx.roundRect(1,12,81,29,5);ctx.fill();
     function folder(x,y,w,colour,edge,tab){
@@ -203,7 +203,7 @@ const JournalWindow=(()=>{
     }
     folder(4,0,74,"#849fae","#5c798a",8);folder(0,5,75,"#8cb8a9","#678e82",28);folder(6,10,75,hover?"#ecc579":"#d6b17c","#a78153",13);
     ctx.fillStyle="#f8e6c6";ctx.beginPath();ctx.roundRect(29,28,30,9,1.5);ctx.fill();ctx.fillStyle="#6a5541";ctx.font="bold 7px 'Segoe UI',sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("ЗАДАЧИ",44,32.7);
-    if(hover){ctx.strokeStyle="#f0bd4a";ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(-2,-2,r.w+4,r.h+3,4);ctx.stroke();}
+    if(hover){ctx.strokeStyle="#f0bd4a";ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(-2,-2,87,45,4);ctx.stroke();}
     ctx.restore();
   }
   return {enable,open:openJournal,openJournal,openRanking,label,tone,showWorker,hit,draw,enabled:()=>active,revision:()=>rev};

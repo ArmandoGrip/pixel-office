@@ -9,6 +9,14 @@ const LAYOUT = {
   W: 2760, H: 1350,
   wallBottom: 150,
   boss: { x: 1200, deskBottom: 352, chairBottom: 305, bossBottom: 256, headX: 1200, headY: 180 },
+  // boss_desk.svg is 600×256, rendered 340×145 from bottom y=352.
+  // Its front tabletop edge starts at SVG y=50, logical y≈235.
+  bossDeskProps: {
+    surfaceY: 236,
+    notes: { x: 1114, y: 207, w: 60, h: 29 },
+    journal: { x: 1237, y: 204, w: 63, h: 32 },
+    delivered: { x: 1176, y: 236, w: 20 },
+  },
   // the queue goes from the boss through his door to the entrance hall
   queueSlots: [
     { x: 1200, y: 396 },
