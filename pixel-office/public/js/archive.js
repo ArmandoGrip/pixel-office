@@ -5,6 +5,7 @@
 const ArchiveWindow = (() => {
   const $ = id => document.getElementById(id);
   const dialog = $("archive-dialog"), list = $("archive-list"), view = $("archive-view");
+  let section = null;                         // the closed one that is open, null: the whole archive
   let items = [], deleted = [], shown = null, urls = [], asked = 0;
   setupDialog(dialog, $("archive-close"));
 
@@ -26,6 +27,9 @@ const ArchiveWindow = (() => {
   const when = ms => new Date(ms).toLocaleString("ru", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const size = n => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " КБ" : (n / 1048576).toFixed(1).replace(".", ",") + " МБ");
   const split = path => { const i = path.lastIndexOf("/"); return i < 0 ? ["", path] : [path.slice(0, i), path.slice(i + 1)]; };
+
+  /** in the window of a closed section only its own documents */
+  const inside = d => !section || d.path.toLowerCase().startsWith(section.folder.toLowerCase() + "/");
 
   function entry(path, notes, onClick) {
     const b = el("button", "doc" + (shown === path ? " doc-open" : ""));
@@ -60,8 +64,8 @@ const ArchiveWindow = (() => {
     try {
       const res = await api(query ? "search" : "list", { query });
       if (n !== asked) return;                // an older answer came later
-      items = res.items;
-      if (!query) { deleted = res.deleted; $("archive-root").textContent = res.root; }
+      items = res.items.filter(inside);
+      if (!query) { deleted = res.deleted.filter(inside); $("archive-root").textContent = res.root; }
       showError("");
       renderList();
     } catch (e) { if (n === asked) { items = []; deleted = []; list.replaceChildren(); showError(errorText(e)); } }
@@ -109,9 +113,11 @@ const ArchiveWindow = (() => {
 
   async function add(files) {
     showError(""); showNote("");
-    const section = $("archive-section").value.trim(), done = [], failed = [];
+    let folder = $("archive-section").value.trim().replace(/^[\\/]+/, "");
+    const done = [], failed = [];
+    if (section && !inside({ path: folder + "/" })) folder = section.folder + (folder ? "/" + folder : "");
     for (const f of files) {
-      const path = (section ? section + "/" : "") + f.name;
+      const path = (folder ? folder + "/" : "") + f.name;
       try {
         if (f.size > 25 * 1024 * 1024) throw new Error("файл больше 25 МБ");
         const data = await BossPanel.toBase64(f);
@@ -138,11 +144,18 @@ const ArchiveWindow = (() => {
   dialog.addEventListener("drop", ev => { ev.preventDefault(); if (ev.dataTransfer.files.length) add([...ev.dataTransfer.files]); });
   dialog.addEventListener("close", clear);
 
-  function show() {
+  function show(id = "") {
+    section = BossPanel.rooms().find(r => r.id && r.id === id) || null;
+    $("archive-title").textContent = section ? `Архив: ${section.title}` : "Архив знаний";
+    $("archive-section").value = section ? section.folder : "";
+    $("archive-who").textContent = section
+      ? "Этот раздел видят только вы, босс и сотрудники отдела. Остальные читают его, когда вы прямо просите об этом в задаче."
+      : "Архив читают и пополняют все сотрудники, в любом режиме." + BossPanel.rooms().filter(r => r.id).map(r => ` Раздел «${r.folder}» закрыт для остальных отделов.`).join("");
+    $("archive-query").value = "";
     showError(""); showNote(""); clear();
     if (!dialog.open) dialog.showModal();
     load();
   }
-  $("archive-open").onclick = show;
+  $("archive-open").onclick = () => show();
   return { open: show, /** somebody finished: there may be new documents */ refresh() { if (dialog.open) load(); } };
 })();

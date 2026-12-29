@@ -349,7 +349,7 @@ const TaskBoard = (() => {
 /** editor of the permanent employees */
 const TeamWindow = (() => {
   const $ = id => document.getElementById(id);
-  const dialog = $("team-dialog"), list = $("team-list"), MAX = 7;
+  const dialog = $("team-dialog"), list = $("team-list");
   let sending = false;
   setupDialog(dialog, $("team-close"));
 
@@ -377,14 +377,25 @@ const TeamWindow = (() => {
     models.append(...Models.options());
     models.value = p.model || "sonnet";
     model.append("Модель", models);
-    node.append(field("Имя", "name", p.name || "", 40), field("Роль", "role", p.role || "", 60), look, model, del,
+    const room = document.createElement("label"), rooms = document.createElement("select");
+    rooms.name = "section";
+    rooms.append(...BossPanel.rooms().map(r => new Option(r.title, r.id)));
+    rooms.value = p.section || "";
+    room.append("Отдел", rooms);
+    node.append(field("Имя", "name", p.name || "", 40), field("Роль", "role", p.role || "", 60), look, model, room, del,
       field("Что делает и как работает", "about", p.about || "", 1500, "textarea"));
     return node;
   }
-  function refresh() { $("team-add").disabled = list.children.length >= MAX; }
+  /** the first room with a free place, or undefined */
+  const free = () => BossPanel.rooms().find(r => [...list.querySelectorAll("[name=section]")].filter(s => s.value === r.id).length < r.seats);
+  function refresh() {
+    $("team-add").disabled = !free();
+    $("team-places").textContent = "Места: " + BossPanel.rooms().map(r => `${r.title.toLowerCase()} ${r.seats}`).join(", ");
+  }
+  list.addEventListener("change", refresh);
   function showError(text) { $("team-error").textContent = text; $("team-error").classList.toggle("hidden", !text); }
 
-  $("team-add").onclick = () => { const node = row({}); list.append(node); refresh(); node.querySelector("input").focus(); };
+  $("team-add").onclick = () => { const node = row({ section: free()?.id }); list.append(node); refresh(); node.querySelector("input").focus(); };
   $("team-form").addEventListener("submit", async ev => {
     ev.preventDefault();
     if (sending) return;
@@ -392,7 +403,7 @@ const TeamWindow = (() => {
     const value = (node, name) => node.querySelector(`[name=${name}]`).value;
     try {
       await BossPanel.api("/team", { team: [...list.children].map(node => ({
-        id: node.dataset.id, name: value(node, "name"), role: value(node, "role"), look: value(node, "look"), model: value(node, "model"), about: value(node, "about"),
+        id: node.dataset.id, name: value(node, "name"), role: value(node, "role"), look: value(node, "look"), model: value(node, "model"), section: value(node, "section"), about: value(node, "about"),
       })) });
       dialog.close();
     } catch (e) { showError(errorText(e)); }

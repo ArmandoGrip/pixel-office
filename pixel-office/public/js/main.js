@@ -55,9 +55,11 @@
     if (p.staff) {
       // the secretary sits at the entrance, the others have offices
       const staff = [...People.all.values()].filter(x => x.staff);
-      const front = staff.find(x => x.id === "st-secretary") || staff.find(x => /^секретар/i.test(x.role));
-      const rest = staff.filter(x => x !== front);
-      const w = office.seat(p, p === front ? LAYOUT.secretary : rest.indexOf(p));
+      const front = staff.find(x => x.id === "st-secretary" && !x.section) || staff.find(x => !x.section && /^секретар/i.test(x.role));
+      // a department has rooms of its own
+      const rest = staff.filter(x => x !== front && (x.section || "") === (p.section || ""));
+      const rooms = LAYOUT.staffDesks.map((d, i) => i).filter(i => (LAYOUT.staffDesks[i].section || "") === (p.section || ""));
+      const w = office.seat(p, p === front ? LAYOUT.secretary : rooms[rest.indexOf(p)]);
       w.setText(p.text || "");
       if (p.state === "working") w.state = "working";
       else if (p.state === "failed" && !seen) { w.state = "failed_idle"; w.bubble.mood = "error"; }
@@ -312,17 +314,17 @@
       if (w.hitTest(point.x, point.y)) { WorkerWindow.open(People.all.get(w.id)); return; }
     }
     if (scene.hitBoard(point.x, point.y)) TaskBoard.open();
-    else if (BossPanel.isEnabled() && scene.hitArchive(point.x, point.y)) ArchiveWindow.open();
+    else if (BossPanel.isEnabled() && scene.hitArchive(point.x, point.y)) ArchiveWindow.open(scene.hitArchive(point.x, point.y).section);
     else if (Boss.hitTest(point.x, point.y)) BossPanel.open();
     else if (BossPanel.isEnabled() && office.freeOffice(point)) TeamWindow.open();
   });
   // small, so it goes before the secretary sitting next to it
   function overReports(point) { return !!point && BossPanel.isEnabled() && scene.hitReports(point.x, point.y); }
-  let overBoard = false, overArchive = false, overFolder = false;
+  let overBoard = false, overArchive = null, overFolder = false;
   canvas.addEventListener("mousemove", (ev) => {
     const point = canvasPoint(ev);
     overBoard = !!point && scene.hitBoard(point.x, point.y);
-    overArchive = !!point && BossPanel.isEnabled() && scene.hitArchive(point.x, point.y);
+    overArchive = (point && BossPanel.isEnabled() && scene.hitArchive(point.x, point.y)) || null;
     overFolder = overReports(point);
     canvas.style.cursor = point && (overBoard || overFolder || overArchive || Boss.hitTest(point.x, point.y) || (BossPanel.isEnabled() && office.freeOffice(point)) || [...office.workers.values()]
       .some(w => w.hitTest(point.x, point.y))) ? "pointer" : "default";

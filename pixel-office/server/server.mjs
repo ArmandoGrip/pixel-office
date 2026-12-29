@@ -31,6 +31,7 @@ import { fileURLToPath } from "node:url";
 import { createBoss, findClaude } from "./boss.mjs";
 import { createTeam } from "./team.mjs";
 import { createArchive } from "./archive.mjs";
+import { GENERAL_SEATS, SECTIONS } from "./sections.mjs";
 import { createUsage } from "./usage.mjs";
 import { agentEvents, listSubagents, newestSession, parentOutcome, sessionFile } from "./claude.mjs";
 
@@ -88,7 +89,7 @@ function syncTeam() {
   for (const m of team.list()) {
     const id = "st-" + m.id;
     const a = old.get(id) || { id, staff: true, threadId: null, direct: false, state: "idle", text: "", task: "", history: [], turns: [], no: null, since: Date.now(), spawnedAt: Date.now() };
-    agents.set(id, Object.assign(a, { name: m.name, role: m.role, about: m.about, look: m.look, model: m.model }));
+    agents.set(id, Object.assign(a, { name: m.name, role: m.role, about: m.about, look: m.look, model: m.model, section: m.section }));
   }
   for (const [id, a] of rest) agents.set(id, a);
 }
@@ -218,7 +219,7 @@ function publicAgent(a) {
     id: a.id, name: a.name, state: a.state, text: a.text,
     task: a.task, history: [...(a.history || [])],
     no: a.no || null, turns: a.turns || [], waiting: !!a.waiting, since: a.since || null,
-    staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man", model: a.model || "", walk: a.walk || null,
+    staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man", model: a.model || "", section: a.section || "", walk: a.walk || null,
   };
 }
 
@@ -226,6 +227,7 @@ function snapshot() {
   return {
     agents: [...agents.values()].map(publicAgent),
     sessionActive, sessionLabel, demo: DEMO || !!REPLAY,
+    sections: SECTIONS.map(({ id, title, folder, seats }) => ({ id, title, folder, seats })), seats: GENERAL_SEATS,
     tasks: TASKS, taskList: boss ? boss.tasks() : DEMO ? DEMO_TASKS : [], busy: boss ? boss.jobs() : [],
   };
 }

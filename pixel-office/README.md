@@ -163,8 +163,8 @@ With `--tasks` the office always has a team: a secretary at the entrance and
 employees in their own offices. Subagents still come and go in the development room.
 
 - The sample team is a secretary, a system administrator, a project manager,
-  a technical architect, DevOps, cyber security, and an analyst. Edit names, roles, and instructions with the "Команда"
-  button; up to 7 people, stored in `~/.pixel-office/team.json` (`--team-file`).
+  a technical architect, DevOps, cyber security, an analyst, and an accountant. Edit names, roles, and instructions with the "Команда"
+  button; 8 places (seven in the common office and the accountant's room), stored in `~/.pixel-office/team.json` (`--team-file`).
 - An idle employee starts no Claude process and spends nothing.
 - Click an employee to give a task directly, or give it to the boss, who knows the
   roles and may delegate to them. A direct conversation continues later, also after
@@ -196,6 +196,15 @@ and diagrams in `~/.pixel-office/archive` (`--archive FOLDER`), outside the proj
 - `.env`, key files, and texts that look like passwords or tokens are refused. The check
   does not catch everything and skips files put into the folder by hand.
 - The page needs the key from the terminal. Files are not encrypted or backed up.
+
+### Closed sections of the archive
+
+The bookshelf in the accountant's room opens the `Бухгалтерия` folder of the archive. The
+same rules apply, but only the user, the boss, and the people of that department see it
+(`server/sections.mjs`). Others get it for reading, for one task, when the user's message
+asks for it openly, such as «посмотри в архиве бухгалтерии». A section is an MCP server of
+its own; `server/section-guard.mjs` checks the subagents of the boss, and permission rules
+keep the file tools out of the folder.
 
 ### Claude models
 
@@ -287,6 +296,8 @@ pixel-office/
 ├── server/boss.mjs                 Runs tasks from the page (`--tasks`)
 ├── server/archive.mjs              Knowledge archive: files, versions, search
 ├── server/archive-mcp.mjs          The archive as tools for the agents
+├── server/sections.mjs             Departments with a closed section of the archive
+├── server/section-guard.mjs        Keeps the boss's subagents out of closed sections
 ├── server/handoff.mjs              Recognizes a request to hand work over
 ├── server/guard.mjs                Lets a reply reach only the chosen subagent
 ├── server/claude.mjs               Claude Code transcript reader

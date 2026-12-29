@@ -283,7 +283,7 @@ dialog :focus-visible, .top-btn:focus-visible { outline: 3px solid var(--blue); 
 }
 #team-form { display: flex; flex-direction: column; min-height: 0; }
 .team-row {
-  display: grid; grid-template-columns: 1fr 1.4fr auto auto auto; gap: 8px 12px; align-items: end; margin: 12px 0; padding: 12px 14px;
+  display: grid; grid-template-columns: 1fr 1.4fr auto auto auto auto; gap: 8px 12px; align-items: end; margin: 12px 0; padding: 12px 14px;
   background: #fff; border: 1px solid #eaddd7; border-radius: 10px; font-size: 13px;
 }
 .team-row label:last-child { grid-column: 1 / -1; }

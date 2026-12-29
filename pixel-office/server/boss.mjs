@@ -23,6 +23,9 @@
  * Everybody shares the knowledge archive (archive.mjs) through the one MCP server
  * that is allowed, archive-mcp.mjs. It works in both modes and writes only there.
  *
+ * Its closed sections (sections.mjs) are servers of their own: the boss and the people of
+ * the department have them, others only to read and only when the user's message asks.
+ *
  * Every run names its model (models.mjs): the one chosen with the task, else the
  * employee's own, else Sonnet. The boss picks one for each temporary subagent.
  *
@@ -47,7 +50,7 @@ import { sessionFile } from "./claude.mjs";
 import { parseHandoff } from "./handoff.mjs";
 import { DEFAULT_MODEL, FALLBACK, isModel, modelsHint, modelTrouble, watchModels } from "./models.mjs";
 import { createCopies, PrError } from "./pr.mjs";
-import { MAX_TEAM } from "./team.mjs";
+import { askedSections, MAX_TEAM, sectionByFolder, sectionById, SECTIONS, seatsOf, toolsOf } from "./sections.mjs";
 import { parseWalk } from "./walk.mjs";
 
 const WIN = process.platform === "win32";
@@ -60,7 +63,8 @@ const MAX_WAITING = 20;
 const GUARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "guard.mjs");
 const AGENT_MODEL = path.join(path.dirname(fileURLToPath(import.meta.url)), "agent-model.mjs");
 const ARCHIVE_MCP = path.join(path.dirname(fileURLToPath(import.meta.url)), "archive-mcp.mjs");
-const ARCHIVE_TOOLS = ["list", "search", "read", "save", "add_file"].map(t => "mcp__archive__archive_" + t);
+const SECTION_GUARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "section-guard.mjs");
+const ARCHIVE_TOOLS = toolsOf("archive");
 const READ_TOOLS = "Agent,Read,Grep,Glob";
 const MODES = {
   read: { permission: "dontAsk", tools: READ_TOOLS },
@@ -91,6 +95,17 @@ const ARCHIVE_HINT = `
 const ARCHIVE_BOSS_HINT = `
 Сам посмотри архив до раздачи задачи и передай субагентам нужное. Итог в архив записывает кто-то один. Если в офисе есть подходящий постоянный сотрудник, например архитектор, поручи это ему: передай полный текст результата и пути к файлам, чтобы он сверил их с проектом и сохранил.`;
 
+/** what the boss is told about the closed sections */
+const SECTIONS_BOSS_HINT = team => `
+В архиве есть закрытые разделы: ${SECTIONS.map(s => `«${s.title}» (инструменты mcp__${s.id}__*)`).join(", ")}. Заглядывай в такой раздел, только если пользователь прямо об этом просит. Содержимое не передавай сотрудникам других отделов и не переноси в общий архив, пока об этом не попросит пользователь.`
+  + SECTIONS.map(s => [s, team.filter(m => m.section === s.id)]).filter(([, people]) => people.length)
+    .map(([s, people]) => ` Работу с разделом «${s.title}» поручай тем, у кого он открыт: ${people.map(m => "staff-" + m.id).join(", ")}.`).join("");
+
+/** ... and an employee: the own section, and those the user's message opened for reading */
+const SECTIONS_HINT = (m, asked) => SECTIONS.map(s => (s.id === m.section
+  ? `\nУ твоего отдела есть закрытый раздел архива «${s.title}»: ${s.about}. Он доступен только через инструменты mcp__${s.id}__*. Документы отдела сохраняй туда, а не в общий архив, и содержимое в общий архив не переноси.`
+  : asked.includes(s) ? `\nПользователь попросил заглянуть в закрытый раздел архива «${s.title}». Он открыт тебе для чтения через инструменты mcp__${s.id}__*. В общий архив его содержимое не переноси.` : "")).join("");
+
 const REPLY_INSTRUCTIONS = `Сейчас ты не раздаёшь задачу. Пользователь пишет одному из твоих субагентов, а ты только передаёшь сообщение, даже если в нём просят о чём-то тебя или других сотрудников.
 Один раз вызови SendMessage с указанным agentId и передай текст дословно, ничего не добавляя. Сам задачу не выполняй и новых субагентов не запускай.
 Дождись ответа субагента и закончи одной короткой фразой: ответ пользователь увидит сам.`;
@@ -99,13 +114,15 @@ function isFile(f) { try { return fs.statSync(f).isFile(); } catch { return fals
 function isDir(f) { try { return fs.statSync(f).isDirectory(); } catch { return false; } }
 
 /** [command, ...first args] of the Claude Code CLI, or null */
-const STAFF_PROMPT = m => `Ты постоянный сотрудник пиксельного офиса. Тебя зовут ${m.name}, твоя роль: ${m.role}.
+const STAFF_PROMPT = (m, asked = []) => `Ты постоянный сотрудник пиксельного офиса. Тебя зовут ${m.name}, твоя роль: ${m.role}.
 ${m.about}
-Отвечай на языке пользователя, результат оформляй коротко и понятно. Команды запускать нельзя. Уточняющих вопросов не задавай, назови сделанные допущения.${ARCHIVE_HINT}`;
+Отвечай на языке пользователя, результат оформляй коротко и понятно. Команды запускать нельзя. Уточняющих вопросов не задавай, назови сделанные допущения.${ARCHIVE_HINT}${SECTIONS_HINT(m, asked)}`;
+
+const sectionTools = (m, asked) => SECTIONS.flatMap(s => (s.id === m?.section ? toolsOf(s.id) : asked.includes(s) ? toolsOf(s.id, true) : []));
 
 /** permanent employees as subagent types the boss can choose from */
-const staffAgents = (team, tools) => JSON.stringify(Object.fromEntries(team.map(m => ["staff-" + m.id, {
-  description: `${m.name}, ${m.role}. ${m.about.slice(0, 300)}`, prompt: STAFF_PROMPT(m), tools: [...tools.split(",").filter(t => t !== "Agent"), ...ARCHIVE_TOOLS], model: m.model,
+const staffAgents = (team, tools, asked) => JSON.stringify(Object.fromEntries(team.map(m => ["staff-" + m.id, {
+  description: `${m.name}, ${m.role}. ${m.about.slice(0, 300)}`, prompt: STAFF_PROMPT(m, asked), tools: [...tools.split(",").filter(t => t !== "Agent"), ...ARCHIVE_TOOLS, ...sectionTools(m, asked)], model: m.model,
 }])));
 
 export function findClaude(custom) {
@@ -364,25 +381,40 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     return { dir, names };
   }
 
-  /** runs Claude Code once; onEnd(null) on success, onEnd(reason) otherwise */
-  function launch(job, { cli, task, args, input, hooks: guards = [], onText, onRecord, onEnd }) {
+  /** Read, Grep and Glob must not go around the tools when the folder contains the archive */
+  function closedFiles() {
+    let names = [];
+    try { names = fs.readdirSync(archive.root).filter(sectionByFolder); } catch { /* reported elsewhere */ }
+    const root = archive.root.replace(/^([A-Za-z]):/, (_, d) => "/" + d.toLowerCase()).replace(/\\/g, "/");
+    return [...new Set([...SECTIONS.map(s => s.folder), ...names])].flatMap(n => [`Read(/${root}/${n}/**)`, `Read(/${root}/.history/files/${n}/**)`]);
+  }
+
+  /** runs Claude Code once; onEnd(null) on success, onEnd(reason) otherwise
+      asked: sections the user's message opens for reading, see sections.mjs */
+  function launch(job, { cli, task, args, input, asked = [], hooks: guards = [], onText, onRecord, onEnd }) {
     const { direct } = job, mode = MODES[task.mode], dir = fileDirs.get(task.n);
     // the project copy of the colleague whose work was handed over
     const theirs = copies.get(sources.get(task.n))?.cwd, more = theirs && isDir(theirs) ? [theirs] : [];
-    const who = direct ? team.get(job.agentId.replace(/^st-/, ""))?.name : "Босс и субагенты";
-    const mcp = { mcpServers: { archive: { type: "stdio", command: process.execPath, args: [ARCHIVE_MCP], env: {
-      PIXEL_ARCHIVE: archive.root, PIXEL_ARCHIVE_BY: `${who || "Сотрудник"}, задача №${task.n}`, PIXEL_ARCHIVE_INBOX: dir, PIXEL_ARCHIVE_SOURCES: JSON.stringify([cwdOf(task), dir, ...more]),
-    } } } };
+    const member = direct ? team.get(job.agentId.replace(/^st-/, "")) : null, who = direct ? member?.name : "Босс и субагенты";
+    const server = env => ({ type: "stdio", command: process.execPath, args: [ARCHIVE_MCP], env: {
+      PIXEL_ARCHIVE: archive.root, PIXEL_ARCHIVE_BY: `${who || "Сотрудник"}, задача №${task.n}`, PIXEL_ARCHIVE_INBOX: dir, PIXEL_ARCHIVE_SOURCES: JSON.stringify([cwdOf(task), dir, ...more]), ...env,
+    } });
+    const mcp = { mcpServers: { archive: server({}) } };
+    for (const s of SECTIONS) {
+      const full = !direct || member?.section === s.id;
+      if (full || asked.includes(s)) mcp.mcpServers[s.id] = server({ PIXEL_ARCHIVE_SECTION: s.id, ...(full ? {} : { PIXEL_ARCHIVE_READONLY: "1" }) });
+    }
+    const sectionRules = Object.fromEntries(SECTIONS.map(s => [s.id, { types: team.list().filter(m => m.section === s.id).map(m => "staff-" + m.id), asked: asked.includes(s) }]));
+    const closed = direct ? sectionTools(member, asked) : SECTIONS.flatMap(s => toolsOf(s.id));
     const tools = direct ? mode.tools.replace("Agent,", "") : mode.tools + (job.agentId ? ",SendMessage" : "");
     const argv = [...cli.slice(1), "-p", "--output-format", "stream-json", "--verbose",
       "--restricted", "--strict-mcp-config", "--mcp-config", JSON.stringify(mcp), "--permission-mode", mode.permission,
-      "--tools", tools, "--allowedTools", [direct ? READ_TOOLS.replace("Agent,", "") : READ_TOOLS, ...ARCHIVE_TOOLS].join(","),
-      ...(!direct && team.list().length ? ["--agents", staffAgents(team.list(), mode.tools)] : []), ...args, "--add-dir", dir, ...more];
+      "--tools", tools, "--allowedTools", [direct ? READ_TOOLS.replace("Agent,", "") : READ_TOOLS, ...ARCHIVE_TOOLS, ...closed].join(","),
+      ...(!direct && team.list().length ? ["--agents", staffAgents(team.list(), mode.tools, asked)] : []), ...args, "--add-dir", dir, ...more];
     argv.push("--model", task.model, "--fallback-model", FALLBACK);
-    if (!direct) {
-      const pre = [...guards, { matcher: "Agent", hooks: [{ type: "command", command: process.execPath, args: [AGENT_MODEL, task.subModel] }] }];
-      argv.push("--settings", JSON.stringify({ hooks: { PreToolUse: pre } }));
-    }
+    const pre = direct ? [] : [...guards, { matcher: "Agent", hooks: [{ type: "command", command: process.execPath, args: [AGENT_MODEL, task.subModel] }] },
+      { matcher: `mcp__(${SECTIONS.map(s => s.id).join("|")})__.*`, hooks: [{ type: "command", command: process.execPath, args: [SECTION_GUARD, JSON.stringify(sectionRules)] }] }];
+    argv.push("--settings", JSON.stringify({ permissions: { deny: closedFiles() }, ...(pre.length ? { hooks: { PreToolUse: pre } } : {}) }));
     const staffModel = type => team.get(String(type || "").replace(/^staff-/, ""))?.model;
     const watch = watchModels({
       main: task.model,
@@ -500,7 +532,8 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     update(task, { status: "running", queue: "", startedAt: Date.now() });
     prepared(job, cli => launch(job, {
       cli, task,
-      args: ["--session-id", task.sessionId, "--append-system-prompt", INSTRUCTIONS + modelsHint(task.subModel) + (team.list().length ? STAFF_HINT : "") + (task.mode === "pr" ? PR_HINT : "") + ARCHIVE_HINT + ARCHIVE_BOSS_HINT],
+      args: ["--session-id", task.sessionId, "--append-system-prompt", INSTRUCTIONS + modelsHint(task.subModel) + (team.list().length ? STAFF_HINT : "") + (task.mode === "pr" ? PR_HINT : "") + ARCHIVE_HINT + ARCHIVE_BOSS_HINT + SECTIONS_BOSS_HINT(team.list())],
+      asked: askedSections(prompt),
       input: "Задача от пользователя:\n\n" + prompt
         + (names.length ? "\n\nПриложенные файлы (прочитай их через Read, передай пути субагентам):\n" + names.join("\n") : ""),
       onText: text => update(task, { text }),
@@ -519,6 +552,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     prepared(job, cli => launch(job, {
       cli, task,
       args: ["--resume", task.sessionId],
+      asked: askedSections(message),
       hooks: [{ matcher: "SendMessage", hooks: [guard] }],
       input: `${REPLY_INSTRUCTIONS}\n\nagentId субагента: ${threadId}\nСообщение пользователя для него:\n\n${message}`,
       onText: () => {},
@@ -568,6 +602,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       hooks.replyEnd(agentId, why);
     };
     if (!member) { ended("Этого сотрудника больше нет в команде"); finish(job); return; }
+    const asked = askedSections(message), role = STAFF_PROMPT(member, asked) + (task.mode === "pr" ? PR_HINT : "");
     // a conversation belongs to a folder; elsewhere the employee starts a new one
     const inCopy = task.mode === "pr";
     const last = inCopy ? task.sessionId : member.folder === task.folder && member.sessionId;
@@ -576,8 +611,8 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     update(task, { status: "running", queue: "", sessionId, startedAt: Date.now() });
     prepared(job, cli => launch(job, {
       cli, task,
-      args: [known ? "--resume" : "--session-id", sessionId, "--append-system-prompt", STAFF_PROMPT(member) + (inCopy ? PR_HINT : "")],
-      input: (known ? `Напоминание о твоей роли:\n${STAFF_PROMPT(member)}${inCopy ? PR_HINT : ""}\n\nСообщение пользователя:\n\n` : "") + intro + message,
+      args: [known ? "--resume" : "--session-id", sessionId, "--append-system-prompt", role], asked,
+      input: (known ? `Напоминание о твоей роли:\n${role}\n\nСообщение пользователя:\n\n` : "") + intro + message,
       onText: text => update(task, { text }),
       onRecord: r => hooks.staffRecord(agentId, r),
       onEnd: reason => {
@@ -663,6 +698,8 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const items = body && body.team;
     if (!Array.isArray(items)) throw new HttpError(400, "Неверный запрос");
     if (items.length > MAX_TEAM) throw new HttpError(400, `Не больше ${MAX_TEAM} постоянных сотрудников`);
+    const crowded = team.crowded(items);
+    if (crowded !== null) throw new HttpError(400, `${crowded ? `В отделе «${sectionById(crowded)?.title}»` : "В общем офисе"} мест: ${seatsOf(crowded)}. Посадите кого-нибудь в другой кабинет`);
     if (jobs.length) throw new HttpError(409, "Команду можно менять, когда никто не работает");
     if (!team.replace(items)) throw new HttpError(400, "У каждого сотрудника должны быть имя и роль");
     hooks.teamChanged();
