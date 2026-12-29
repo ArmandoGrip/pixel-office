@@ -4,6 +4,7 @@ import fs from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import net from "node:net";
+import crypto from "node:crypto";
 import { spawn } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -21,6 +22,15 @@ test("project room management via the real server, auth, persistence and scoped 
   const home = await fs.mkdtemp(path.join(os.tmpdir(), "project-office-test-"));
   const work = path.join(home, "work"), cli = path.join(home, "claude"), logs = path.join(home, "invocations.jsonl");
   await fs.mkdir(work);
+  // Local fake Google configuration: inspect routing only, never contact Google.
+  const googleDir=path.join(home,".pixel-office","google-workspace");
+  await fs.mkdir(googleDir,{recursive:true});
+  const {privateKey}=crypto.generateKeyPairSync("rsa",{modulusLength:2048});
+  await fs.writeFile(path.join(googleDir,"service-account.json"),JSON.stringify({
+    type:"service_account",client_email:"fixture@example-test.iam.gserviceaccount.com",private_key:privateKey.export({format:"pem",type:"pkcs8"})
+  }));
+  await fs.writeFile(path.join(googleDir,"config.json"),JSON.stringify({files:[{alias:"Synthetic sheet",kind:"spreadsheet",id:"fixture_sheet",access:"edit"}]}));
+
   // No Claude process contacts a provider: the substitute prints a synthetic completion.
   // On Windows, skip execution of the POSIX executable; the management API is still tested.
   const fake = process.platform !== "win32";
@@ -101,6 +111,27 @@ process.stdin.resume(); process.stdin.on('end',()=>{
     assert.equal(direct.status,200);assert.equal((await waitTask((await direct.json()).n)).status,"done");
     const all=(await fs.readFile(logs,"utf8")).trim().split("\n").map(JSON.parse);
     assert.equal(all.length,2);assert.ok(!all[1].includes("--agents"));
+    const mcpOf=argv=>JSON.parse(argv[argv.indexOf("--mcp-config")+1]).mcpServers;
+    const toolsOf=argv=>argv[argv.indexOf("--allowedTools")+1];
+    // Boss/subagents and non-accounting staff never receive this MCP.
+    assert.equal(mcpOf(all[0]).googleworkspace,undefined);
+    assert.equal(mcpOf(all[1]).googleworkspace,undefined);
+    assert.ok(!toolsOf(all[0]).includes("googleworkspace"));
+    const accountant=picture.agents.find(a=>a.section==="accounting");
+    assert.ok(accountant);
+    for(const mode of ["read","edit"]){
+      const response=await api("/staff",{agent:accountant.id,message:"Synthetic Google task",folder:work,mode});
+      assert.equal(response.status,200);assert.equal((await waitTask((await response.json()).n)).status,"done");
+      const calls=(await fs.readFile(logs,"utf8")).trim().split("\n").map(JSON.parse),argv=calls.at(-1),g=mcpOf(argv).googleworkspace;
+      assert.ok(g);assert.equal(g.env.PIXEL_GOOGLE_READONLY,mode==="read"?"1":"0");
+      assert.ok(toolsOf(argv).includes("googleworkspace__sheets_read"));
+      assert.equal(toolsOf(argv).includes("googleworkspace__sheets_update"),mode==="edit");
+      const deny=JSON.parse(argv[argv.indexOf("--settings")+1]).permissions.deny;
+      assert.ok(deny.some(rule=>rule.startsWith("Read(")&&rule.includes("google-workspace/**")));
+      const raw=JSON.stringify(argv);
+      assert.ok(!raw.includes("PRIVATE KEY")&&!raw.includes("fixture_sheet")&&!raw.includes("iam.gserviceaccount.com"));
+    }
+
     assert.equal((await api("/task",{projectId:"unknown",prompt:"Synthetic task",folder:work,mode:"read"})).status,400);
   }
   await stop();await start();

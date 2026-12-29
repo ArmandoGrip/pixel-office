@@ -9,3 +9,8 @@ __pycache__/
 *.py[cod]
 .venv/
 venv/
+
+# Local Google Workspace secrets; keep these outside the checkout.
+service-account.json
+google-workspace-config.json
+google-workspace/

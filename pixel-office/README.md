@@ -15,6 +15,8 @@ official OpenAI product.
 
 ## What it does
 
+Optional: [Google Docs and Sheets for the accounting employee](docs/GOOGLE_WORKSPACE.md) (individual file sharing, direct tasks only).
+
 | Codex event | Office behavior |
 | --- | --- |
 | `spawn_agent` starts a subagent | A new employee enters and walks to an available desk |
