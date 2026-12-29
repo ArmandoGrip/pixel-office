@@ -158,5 +158,5 @@ const ProjectRooms = (() => {
   $("project-create").onclick = () => openEditor();
   $("project-edit").onclick = () => openEditor(current);
   $("project-task").onclick = () => BossPanel.open(current);
-  return { snapshot, refresh, show, spriteUrl, onMapFocus(fn) { mapFocus = fn; } };
+  return { snapshot, refresh, show, spriteUrl, create(){if(enabled&&projects.length<8)openEditor();}, onMapFocus(fn) { mapFocus = fn; } };
 })();

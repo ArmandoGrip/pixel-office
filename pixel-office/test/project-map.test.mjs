@@ -31,11 +31,23 @@ test("empty, one and eight rooms form rows on a continuous central corridor",()=
   for (let n=1;n<=8;n++){
     const p=list.slice(0,n), all=p.flatMap(r=>staff(r,12));
     const world=map.geometry(p,all,base);
-    assert.equal(world.W,base.W); assert.equal(world.H,base.H+Math.ceil(n/2)*1080);
+    const total=Math.min(8,Math.ceil((n+1)/2)*2);
+    assert.equal(world.W,base.W);assert.equal(world.H,base.H+total/2*1080);
+    assert.equal(world.slots.length,total);assert.equal(world.rooms.length,n);
+    assert.equal(world.slots.filter(r=>r.available).length,n<8?1:0);
+    for(const slot of world.slots){
+      assert.equal(slot.w,slot.h);
+      if(slot.empty){
+        assert.equal(slot.seats.length,0);
+        const hit=map.find(slot.x+slot.w/2,slot.y+slot.h/2,world);
+        if(slot.available){assert.equal(hit.empty,true);assert.equal(hit.slot,n);}
+        else assert.equal(hit,null);
+      }
+    }
     for(const [i,room] of world.rooms.entries()){
       assert.equal(room.y,base.H+Math.floor(i/2)*1080);
-      assert.equal(room.x,i%2?1520:0);
-      assert.equal(room.door.x,i%2?1520:880);
+      assert.equal(room.x,i%2?1680:0);
+      assert.equal(room.door.x,i%2?1680:1080);
       assert.ok(room.door.y1-room.door.y0>=160);
       assert.equal(map.find(1200,room.y+900,world),null);
       assert.ok(room.y+room.h<=world.H);
@@ -75,6 +87,9 @@ test("temporary agents occupy the project's lobby and rendering keeps real room 
   assert.ok(draws.some(d=>d.label===p.name));
   assert.ok(draws.some(d=>d.label==="РУКОВОДИТЕЛЬ"));
   assert.ok(draws.some(d=>d.label==="Коридор"));
+  assert.ok(draws.some(d=>d.label==="Свободная комната"));
+  assert.ok(draws.some(d=>d.label==="+ Новый проект"));
+  assert.equal(draws.find(d=>d.floor).floor.w,base.W);
   assert.ok(draws.some(d=>d.floor?.y===base.H));
   assert.ok(draws.some(d=>d.entrance?.y===world.H));
   const side=draws.filter(d=>d.wall?.x===room.door.x).map(d=>d.wall);

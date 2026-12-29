@@ -1,0 +1,76 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+
+// Run the actual browser entry point, with a viewport, pointer capture, RAF,
+// canvas API and non-camera office services mocked. No real API credentials.
+function harness(){
+  let now=0,modal=false,created=0,full=0;
+  const events=new Map(),frames=[],elements=new Map(),transforms=[];
+  const noop=()=>{};
+  function target(id){
+    const listeners=new Map(),classes=new Set(),captured=new Set();
+    const ctx=new Proxy({}, {get(o,k){
+      if(k==="setTransform")return (...args)=>{if(id==="stage")transforms.push(args);};
+      if(k==="createLinearGradient")return ()=>({addColorStop:noop});
+      if(k==="measureText")return s=>({width:s.length*8});
+      return noop;
+    }});
+    return {id,width:id==="minimap"?184:1920,height:id==="minimap"?114:1080,
+      textContent:"",style:{},classList:{contains:c=>classes.has(c),add:c=>classes.add(c),remove:c=>classes.delete(c),toggle(c,b){if(b??!classes.has(c))classes.add(c);else classes.delete(c);}},
+      getContext:()=>ctx,getBoundingClientRect:()=>id==="minimap"?{left:600,top:520,width:184,height:114}:{left:0,top:50,width:800,height:600},
+      addEventListener:(type,fn)=>listeners.set(type,fn),setPointerCapture:i=>captured.add(i),hasPointerCapture:i=>captured.has(i),releasePointerCapture:i=>captured.delete(i),
+      setAttribute:noop,emit(type,p={}){const ev={type,button:0,pointerId:1,pointerType:"mouse",target:{closest:()=>null},preventDefault(){this.prevented=true;},...p};listeners.get(type)?.(ev);return ev;}
+    };
+  }
+  const doc={getElementById(id){if(!elements.has(id))elements.set(id,target(id));return elements.get(id);},querySelector:()=>modal?{}:null,
+    addEventListener:noop,fullscreenEnabled:true,fullscreenElement:null,
+    documentElement:{requestFullscreen:async()=>{doc.fullscreenElement={};full++;}},exitFullscreen:async()=>{doc.fullscreenElement=null;}};
+  const win={devicePixelRatio:2,addEventListener:(type,fn)=>events.set(type,fn)};
+  const stage=doc.getElementById("stage"),mini=doc.getElementById("minimap");
+  class Scene{setScale(){}draw(){}hitBoard(){return false;}hitArchive(){return null;}hitReports(){return false;}
+    static planks(){}static wall(){}static sign(){}static entrance(){}}
+  class Office{workers=new Map();update(){}draw(){}motion(){return 0;}freeOffice(){return false;}}
+  const people={all:new Map(),unread:()=>0,isSeen:()=>true,status:p=>[p.state,""]};
+  const context=vm.createContext({window:win,document:doc,console,
+    performance:{now:()=>now},requestAnimationFrame:fn=>frames.push(fn),
+    Office,Scene,People:people,TaskBoard:{latest:()=>1},
+    Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
+    WorkerWindow:{onRead:noop},ProjectRooms:{onMapFocus:noop,create:()=>created++,spriteUrl:()=>new Promise(()=>{})},
+    SPRITES:{load:()=>Promise.resolve(),setScale:noop,draw:noop},EventSource:class{}});
+  for(const name of ["floor","project-map","camera","main"]){
+    if(name==="main")vm.runInContext('ProjectMap.sync([{id:"p",name:"Demo",color:"#407bc0"}])',context);
+    vm.runInContext(fs.readFileSync(new URL("../public/js/"+name+".js",import.meta.url),"utf8"),context);
+  }
+  function tick(dt=100){now+=dt;const fn=frames.shift();assert.ok(fn);fn(now);}
+  function transform(){return transforms.findLast(t=>t[0]!==1||t[3]!==1);}
+  function key(type,code){const ev={code,target:{closest:()=>null},preventDefault(){this.prevented=true;}};events.get(type)?.(ev);return ev;}
+  return {stage,mini,doc,tick,transform,key,created:()=>created,fullscreen:()=>full,setModal:m=>modal=m};
+}
+test("entry point uses viewport-sized backing buffer and scrolls, zooms and opens an empty room",async()=>{
+  const h=harness();await Promise.resolve();await Promise.resolve();h.tick();
+  assert.equal(h.stage.width,1600);assert.equal(h.stage.height,1200);
+  const a=h.transform();assert.equal(a[0],a[3]);
+  assert.equal(h.key("keydown","ArrowDown").prevented,true);h.tick();h.tick();
+  h.key("keyup","ArrowDown");const b=h.transform();assert.ok(b[5]<a[5]);
+  // Mouse at the bottom of the viewport causes continuous scrolling.
+  h.stage.emit("pointermove",{clientX:400,clientY:645});h.tick();assert.ok(h.transform()[5]<b[5]);
+  h.stage.emit("pointerleave");
+  const z=h.transform()[0];h.stage.emit("wheel",{clientX:400,clientY:350,deltaY:-100,deltaMode:0});
+  h.tick();assert.ok(h.transform()[0]>z);
+  // Click minimap near the centre of the empty right-hand room.
+  const k=Math.min(176/2760,106/2430),mx=(184-2760*k)/2,my=(114-2430*k)/2;
+  h.mini.emit("pointerdown",{clientX:600+mx+2220*k,clientY:520+my+1890*k});h.tick();
+  const t=h.transform(),sx=(2220*t[0]+t[4])/2,sy=(1890*t[3]+t[5])/2+50;
+  h.stage.emit("pointerdown",{clientX:sx,clientY:sy});
+  h.stage.emit("pointerup",{clientX:sx,clientY:sy});
+  h.stage.emit("click",{clientX:sx,clientY:sy});assert.equal(h.created(),1);
+  // A drag is not an accidental project creation.
+  h.stage.emit("pointerdown",{clientX:sx,clientY:sy});
+  h.stage.emit("pointermove",{clientX:sx-20,clientY:sy-20});
+  h.stage.emit("pointerup",{clientX:sx-20,clientY:sy-20});
+  h.stage.emit("click",{clientX:sx-20,clientY:sy-20});assert.equal(h.created(),1);
+  h.setModal(true);assert.equal(h.key("keydown","ArrowDown").prevented,undefined);
+  await h.doc.getElementById("fullscreen-toggle").onclick();assert.equal(h.fullscreen(),1);
+});

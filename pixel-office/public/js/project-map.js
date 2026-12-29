@@ -3,19 +3,24 @@
    and route graph stay unchanged; project rosters are not duplicated. */
 "use strict";
 const ProjectMap = (() => {
-  const ROW_H = 1080, HALL_LEFT = 880, HALL_RIGHT = 1520;
+  const ROOM_SIZE = 1080, HALL_LEFT = ROOM_SIZE, HALL_RIGHT = 2760-ROOM_SIZE, MAX_PROJECTS=8;
   let projects = [], rev = 0;
   const images = new Map();
   const color = c => /^#[0-9a-f]{6}$/i.test(c) ? c : "#407bc0";
   const rect = (x,y,w,h) => ({x,y,w,h});
   const contains = (r,x,y) => x >= r.x && x <= r.x+r.w && y >= r.y && y <= r.y+r.h;
   function geometry(records, people, base) {
-    const rooms = records.map((project,i) => {
+    // Grow the building in pairs of equal square rooms. Keep a real empty
+    // room available until the existing limit is reached, never a purple void.
+    const count=Math.min(MAX_PROJECTS,records.length);
+    const total=count?Math.min(MAX_PROJECTS,Math.ceil((count+1)/2)*2):0;
+    const slots=Array.from({length:total},(_,i)=>{
+      const project=records[i]||null;
       const left = i % 2 === 0;
-      const x = left ? 0 : HALL_RIGHT, y = base.H + Math.floor(i/2)*ROW_H;
-      const w = left ? HALL_LEFT : base.W-HALL_RIGHT, h = ROW_H;
+      const x = left ? 0 : HALL_RIGHT, y = base.H + Math.floor(i/2)*ROOM_SIZE;
+      const w = ROOM_SIZE, h = ROOM_SIZE;
       const door = {x:left?HALL_LEFT:HALL_RIGHT,y0:y+806,y1:y+1000};
-      const staff = people.filter(p => p.projectId === project.id && p.staff);
+      const staff = project?people.filter(p => p.projectId === project.id && p.staff):[];
       const lead = staff.find(p => p.projectLead);
       const employees = staff.filter(p => !p.projectLead);
       const seats = [];
@@ -26,16 +31,16 @@ const ProjectMap = (() => {
         const sx = x+w/2+(col-(n-1)/2)*Math.min(216,(w-54)/4), sy=y+436+row*179;
         seats.push({person:employees[k],lead:false,x:sx,y:sy,box:rect(sx-90,sy-115,180,167)});
       }
-      const temporary = people.filter(p=>p.projectId===project.id&&!p.staff);
+      const temporary = project?people.filter(p=>p.projectId===project.id&&!p.staff):[];
       const lobbyBox=rect(x+(left?28:116),y+h-194,w-144,172);
       const spacing=(lobbyBox.w-24)/8;
       const lobby = temporary.slice(0,8).map((person,k) => {
         const ax=lobbyBox.x+12+(k+0.5)*spacing, ay=y+h-116;
         return {person,x:ax,y:ay,box:rect(ax-(spacing-4)/2,ay-35,spacing-4,105)};
       });
-      return {id:project.id,project,x,y,w,h,door,seats,lobby,lobbyBox,temporaryCount:temporary.length,header:rect(x+20,y+12,w-40,72)};
+      return {id:project?.id??null,project,empty:!project,available:!project&&i===count,index:i,x,y,w,h,door,seats,lobby,lobbyBox,temporaryCount:temporary.length,header:rect(x+20,y+12,w-40,72)};
     });
-    return {W:base.W,H:base.H+Math.ceil(rooms.length/2)*ROW_H,baseH:base.H,rooms};
+    return {W:base.W,H:base.H+total/2*ROOM_SIZE,baseH:base.H,rooms:slots.filter(r=>!r.empty),slots};
   }
   function world() {
     // Completed temporary employees can leave after the answer is read and a
@@ -48,8 +53,9 @@ const ProjectMap = (() => {
     if (JSON.stringify(projects)!==JSON.stringify(next)) { projects=next; rev++; }
   }
   function find(x,y,layout=world()) {
-    for (const room of layout.rooms) {
+    for (const room of layout.slots) {
       if (!contains(room,x,y)) continue;
+      if(room.empty)return room.available?{empty:true,slot:room.index}:null;
       for (const seat of [...room.seats,...room.lobby].reverse()) if (contains(seat.box,x,y)) return {person:seat.person.id,project:room.id};
       return {project:room.id};
     }
@@ -137,33 +143,40 @@ const ProjectMap = (() => {
     if(room.temporaryCount>room.lobby.length)text(ctx,"+"+(room.temporaryCount-room.lobby.length)+" · все в карточке проекта",b.x+b.w/2,y+h-24,b.w-16,14,"#745b58");
     ctx.restore();
   }
-  // The new floor is continuous with the existing entrance hall. Draw only
-  // visible rows, so zooming into one room doesn't repaint every department.
+  function drawEmpty(ctx,room){
+    const {x,y,w,h}=room;
+    const g=ctx.createLinearGradient(x,y,x+w*.4,y+h);
+    g.addColorStop(0,"#ddd5c5");g.addColorStop(1,"#bdb1a4");
+    ctx.fillStyle=g;ctx.fillRect(x,y+58,w,h-58);
+    ctx.strokeStyle="rgba(255,255,255,.55)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.roundRect(x+18,y+76,w-36,h-96,18);ctx.stroke();
+    Scene.wall(ctx,{x0:x,x1:x+w,y:y+58});
+    Scene.sign(ctx,x+w/2,y+24,"Свободная комната",w-90);
+    SPRITES.draw(ctx,"plant1",x+44,y+128);SPRITES.draw(ctx,"plant2",x+w-44,y+128);
+    if(room.available){
+      rounded(ctx,x+w/2-145,y+h/2-37,290,74,14,"#fff3d6","#b98770");
+      text(ctx,"+ Новый проект",x+w/2,y+h/2,258,23);
+    }else text(ctx,"Резерв для следующего проекта",x+w/2,y+h/2,w-80,22,"#745b58");
+  }
+  // Draw only the rows intersecting the camera viewport.
   function draw(ctx,now,layout=world(),hover=null,visible=null) {
-    if (!layout.rooms.length) return;
+    if (!layout.slots.length) return;
     const minY=visible?.y??0,maxY=minY+(visible?.h??layout.H);
-    for(let i=0;i<layout.rooms.length;i+=2){
-      const left=layout.rooms[i],right=layout.rooms[i+1],y=left.y,h=left.h;
+    for(let i=0;i<layout.slots.length;i+=2){
+      const left=layout.slots[i],right=layout.slots[i+1],y=left.y,h=left.h;
       if(y+h<minY||y>maxY)continue;
-      // Grow only the footprint of the actual rooms and the connecting hall.
-      // An odd final row has no fake second room or unused indoor parcel.
-      Scene.planks(ctx,0,y,right?layout.W:HALL_RIGHT,h,"#c08d6d","#dba980");
-      if(!right)Scene.wall(ctx,{x:HALL_RIGHT,y0:y+58,y1:y+h});
-      for(const room of [left,right].filter(Boolean)){
-        drawRoom(ctx,room,now);
-        // Corridor-side wall has a real opening, with no panel over the door.
+      Scene.planks(ctx,0,y,layout.W,h,"#c08d6d","#dba980");
+      for(const room of [left,right]){
+        if(room.empty)drawEmpty(ctx,room);else drawRoom(ctx,room,now);
         const d=room.door;
         Scene.wall(ctx,{x:d.x,y0:y+58,y1:d.y0});
         Scene.wall(ctx,{x:d.x,y0:d.y1,y1:y+h});
-        // End wall of the room; the common hallway remains open.
-        if(i+2>=layout.rooms.length)Scene.wall(ctx,{x0:room.x,x1:room.x+room.w,y:y+h});
-        if(hover?.project===room.id){
+        if(i+2>=layout.slots.length)Scene.wall(ctx,{x0:room.x,x1:room.x+room.w,y:y+h});
+        if(hover&&(room.empty?hover.empty&&hover.slot===room.index:hover.project===room.id)){
           ctx.strokeStyle="#f0bd4a";ctx.lineWidth=3;ctx.strokeRect(room.x+5,room.y+60,room.w-10,room.h-65);
         }
       }
-      // Continue the same wooden corridor between the departments.
       Scene.sign(ctx,(HALL_LEFT+HALL_RIGHT)/2,y+106,"Коридор");
-
     }
     if(layout.H>=minY&&layout.H-80<=maxY)Scene.entrance(ctx,LAYOUT.door?.x??1200,layout.H);
   }
