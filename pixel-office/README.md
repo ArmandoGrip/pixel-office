@@ -187,7 +187,9 @@ to eight rooms. Rooms become square departments of the same building along the s
 hallway, with a ready empty room beside them until the limit is reached.
 The map fills the viewport. Navigate with the mouse wheel (zoom at cursor),
 WASD/arrow keys, edge scrolling (toggleable), left/middle-button dragging and the
-clickable minimap. **Весь офис** fits the complete plan, and **На весь экран**
+clickable minimap. Hide the navigation panel with its × or the **Мини-карта** toolbar
+button, and restore it from the toolbar; the choice persists in the browser.
+**Весь офис** fits the complete plan, and **На весь экран**
 enters fullscreen. Select a room for its detailed view; the common office button
 returns to the map. Click a person to assign an individual task; the project-task button preselects
 that room's team for the boss. Temporary project subagents appear in that room
