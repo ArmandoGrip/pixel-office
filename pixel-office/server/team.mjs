@@ -170,6 +170,19 @@ export function createTeam(file) {
       try { save(); } catch (e) { list = previous; projects = previousProjects; throw e; }
       return { ...projects.find(p => p.id === id), count: members.length - 1 };
     },
+    /** Remove the live room and its roster only. Existing history, transcripts,
+        project files and copies remain untouched. Commit roster and room together. */
+    removeProject(id, confirmedName) {
+      const project=projects.find(p=>p.id===id);
+      if(!project)throw new Error("Проект не найден");
+      if(typeof confirmedName!=="string"||confirmedName!==project.name)throw new Error("Название проекта изменилось или не совпадает. Подтвердите заново.");
+      const members=list.filter(m=>m.projectId===id);
+      const previous=list,previousProjects=projects;
+      list=list.filter(m=>m.projectId!==id);
+      projects=projects.filter(p=>p.id!==id);
+      try{save();}catch(e){list=previous;projects=previousProjects;throw e;}
+      return {...project,removed:members.length};
+    },
     /** the section with more people than places, "" for the common office, or null */
     crowded(items) {
       const people = items.filter(i => !this.get(i?.id)?.projectId).map(i => ({ section: i?.section ?? list.find(m => m.id === i?.id)?.section ?? "" }));

@@ -111,3 +111,14 @@ test("zoomed map draws only visible rows and the single relocated entrance",()=>
   assert.ok(!draws.some(d=>d.label===projects[0].name));
   assert.ok(draws.some(d=>d.label===projects[2].name));
 });
+
+test("removing rooms compacts the map and never resurrects deleted project workers",()=>{
+  const {map,people}=harness(),p=project(1),q=project(2),r=project(3);
+  for(const a of [...staff(p,2),...staff(q,2),...staff(r,2)])people.all.set(a.id,a);
+  map.sync([p,q,r]);assert.equal(map.world().slots.length,4);assert.equal(map.world().H,3510);
+  // Even if a stale browser person record exists, missing projects are never drawn.
+  map.sync([q]);const world=map.world();assert.equal(world.rooms.length,1);assert.equal(world.rooms[0].id,q.id);
+  assert.equal(world.rooms[0].seats.length,3);assert.equal(world.slots.length,2);assert.equal(world.H,2430);
+  assert.equal(map.focus(p.id),null);assert.equal(map.focus(r.id),null);
+  map.sync([]);assert.equal(map.world().H,base.H);assert.equal(map.world().slots.length,0);
+});

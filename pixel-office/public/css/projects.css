@@ -26,3 +26,10 @@
 @media (max-width:640px) { .project-toolbar {position:static} .project-room {padding:10px} .project-desks {grid-template-columns:repeat(auto-fit,minmax(125px,1fr));gap:10px} .project-member-edit {grid-template-columns:1fr 1fr} }
 
 .project-extra-title { text-align:center; color:#4b3b58; margin:30px 0 16px; }
+
+.project-danger{background:#9e3b39!important;color:#fff!important;border-color:#782e2e!important}
+.project-danger:disabled{opacity:.45;cursor:not-allowed}
+#project-remove-name{display:block;width:100%;padding:8px;margin:6px 0 12px;border:1px solid #c9b3b2;border-radius:6px;box-sizing:border-box}
+.project-remove-actions{display:flex;flex-wrap:wrap;gap:12px;align-items:center;margin-top:12px}
+.project-remove-actions .win-close{margin-left:0}
+.project-remove-actions .win-primary{width:auto;margin:0}

@@ -49,6 +49,7 @@
         <button id="project-create" class="top-btn" type="button">+ Новый проект</button>
         <button id="project-edit" class="top-btn hidden" type="button">Настроить</button>
         <button id="project-task" class="top-btn hidden" type="button">Дать задачу проекту</button>
+        <button id="project-remove" class="top-btn project-danger hidden" type="button">Удалить проект</button>
       </div>
       <div id="project-room" class="project-room"></div>
     </section>
@@ -76,6 +77,19 @@
         <p class="win-note">Руководитель и агенты работают только по выданным им задачам. Создание комнаты не расходует токены. Архив знаний остаётся общим.</p>
         <p id="project-error" class="win-error hidden" role="alert"></p>
         <button id="project-save" class="win-primary" type="submit">Создать комнату</button>
+      </form>
+    </div>
+  </dialog>
+  <dialog id="project-remove-dialog" class="win" aria-labelledby="project-remove-title">
+    <div class="win-head"><h2 id="project-remove-title">Удаление проекта</h2><button id="project-remove-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-body">
+      <p id="project-remove-summary"></p>
+      <p>Комната и настройки её сотрудников будут удалены из офиса. Журнал задач, ROI, архив, файлы проекта, история Claude и существующие PR не удаляются. Восстановление комнаты из интерфейса не предусмотрено.</p>
+      <form id="project-remove-form">
+        <label for="project-remove-name">Для подтверждения введите точное название проекта:</label>
+        <input id="project-remove-name" required autocomplete="off" maxlength="60">
+        <p id="project-remove-error" class="win-error hidden" role="alert"></p>
+        <div class="project-remove-actions"><button id="project-remove-cancel" class="win-close" type="button">Отмена</button><button id="project-remove-confirm" class="win-primary project-danger" type="submit" disabled>Удалить комнату и сотрудников</button></div>
       </form>
     </div>
   </dialog>

@@ -92,7 +92,7 @@ const team = TASKS || DEMO
 /** permanent employees are always in the office, busy or not */
 function syncTeam() {
   const old = new Map([...agents].filter(([, a]) => a.staff));
-  const rest = [...agents].filter(([, a]) => !a.staff);
+  const rest = [...agents].filter(([, a]) => !a.staff && (!a.projectId || team.project(a.projectId)));
   agents.clear();
   for (const m of team.list()) {
     const id = "st-" + m.id;

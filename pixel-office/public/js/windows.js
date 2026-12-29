@@ -294,6 +294,7 @@ const TaskBoard = (() => {
     if (task.startedAt) head.append(el("span", "win-note", time(task.startedAt) + (task.endedAt ? "–" + time(task.endedAt) : "")));
     if (BossPanel.isEnabled() && BossPanel.isActive(task)) head.append(BossPanel.stopButton(task, text => { $("tasks-summary").textContent = text; }));
     node.append(head, el("p", "task-text", task.task));
+    if(task.projectRemoved)node.append(el("p","win-note","Комната проекта «"+task.projectName+"» удалена. История сохранена."));
     if (task.status === "waiting" && task.queue) node.append(el("p", "win-note", task.queue));
     const place = [task.folder, task.branch, task.mode === "edit" ? "можно менять файлы" : task.mode === "pr" ? "отдельная копия для PR" : task.mode ? "только чтение" : "", Models.ofTask(task)];
     if (task.folder) node.append(el("p", "win-note", place.filter(Boolean).join(" · ")));
@@ -308,7 +309,7 @@ const TaskBoard = (() => {
       b.onclick = () => WorkerWindow.open(People.all.get(p.id) || p);
       people.append(b);
     }
-    if (!workers.length) people.append(el("p", "win-note", task.status === "running" ? "Босс ещё не раздал задачу" : task.status === "waiting" ? "Сотрудники придут, когда подойдёт очередь" : "Сотрудников не было"));
+    if (!workers.length) people.append(el("p", "win-note", task.projectRemoved ? "Сотрудники проекта удалены из офиса" : task.status === "running" ? "Босс ещё не раздал задачу" : task.status === "waiting" ? "Сотрудники придут, когда подойдёт очередь" : "Сотрудников не было"));
     node.append(people);
     if (task.text && task.status !== "running" && task.status !== "waiting") {
       const more = el("details"), body = el("div");

@@ -205,6 +205,15 @@ shirt colours (individual or shared). Rooms and staff are saved in the local
 the visible team and task routing, not data access: the knowledge archive is
 shared and file rights still depend on the selected folder and task mode.
 
+To delete a project, open its room, choose **Удалить проект**, and type the
+exact current room name to confirm. Its room, lead and all dedicated staff
+are removed together from the local roster. Removal is blocked while any of
+that project's jobs are active, queued, or publishing changes; unrelated rooms
+can continue. The remaining layout compacts automatically. The task journal,
+recorded ROI, archive, actual project files, conversations on disk, and PRs
+are not deleted. The live roster removal is not undoable from the interface.
+
+
 
 ### Handing work over
 

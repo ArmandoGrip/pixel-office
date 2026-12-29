@@ -782,6 +782,24 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     return { ok: true, project };
   }
 
+  function removeProject(body) {
+    const id=typeof body?.id==="string"?body.id:"";
+    const project=team.project(id);
+    if(!project)throw new HttpError(404,"Проект не найден");
+    if(body.confirmed!==true||body.confirmedName!==project.name)throw new HttpError(400,"Введите точное название проекта и подтвердите удаление");
+    const members=new Set(team.members(id).map(m=>"st-"+m.id));
+    const belongs=task=>task.projectId===id||members.has(task.staff)||(task.team||[]).some(m=>members.has(m));
+    if(jobs.some(j=>belongs(j.task)||members.has(j.agentId))||
+      tasks.some(t=>belongs(t)&&sending.has(t.n))||[...members].some(m=>findAgent(m)?.busy)){
+      throw new HttpError(409,"Нельзя удалить проект: его задачи выполняются, ждут очереди или отправляются. Дождитесь окончания.");
+    }
+    const removed=team.removeProject(id,body.confirmedName);
+    // Keep task history and PR/copy metadata. Its former room no longer accepts new work.
+    for(const task of tasks)if(task.projectId===id){task.projectRemoved=true;task.projectName=project.name;}
+    hooks.teamChanged();
+    return {ok:true,project:removed};
+  }
+
   /** stops the work on one task, or takes it out of the queue */
   function stop(body) {
     const mine = jobs.filter(j => j.task.n === (body && body.n));
@@ -878,6 +896,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       else if (pathname === "/api/boss/handoff") send(200, handoff(await readJson(req)));
       else if (pathname === "/api/boss/team") send(200, saveTeam(await readJson(req)));
       else if (pathname === "/api/boss/project") send(200, saveProject(await readJson(req)));
+      else if (pathname === "/api/boss/project/remove") send(200, removeProject(await readJson(req)));
       else if (pathname === "/api/boss/stop") send(200, stop(await readJson(req)));
       else if (pathname === "/api/boss/changes") send(200, await changes(await readJson(req)));
       else if (pathname === "/api/boss/pr") send(200, await publish(await readJson(req)));
