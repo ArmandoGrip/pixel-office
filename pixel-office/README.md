@@ -169,6 +169,8 @@ employees in their own offices. Subagents still come and go in the development r
 - Click an employee to give a task directly, or give it to the boss, who knows the
   roles and may delegate to them. A direct conversation continues later, also after
   a restart.
+- Up to 10 files (25 MB together) can be attached to a message in any employee's window,
+  for permanent employees and temporary subagents alike.
 - A break (the button, or a request like "Отправь Алину на кухню на 5 минут") only
   moves the character and starts no Claude process.
 - Free employees sometimes walk to the kitchen, the lounge, or a colleague. This is
@@ -205,6 +207,10 @@ The bookshelves in the accountant's room and in marketing open the `Бухгал
 asks for it openly, such as «посмотри в архиве маркетинга». A section is an MCP server of
 its own; `server/section-guard.mjs` checks the subagents of the boss, and permission rules
 keep the file tools out of the folder.
+
+Attach a file to someone of the department and ask to keep it («сохрани договор в архив»):
+the whole file goes to the section of that department, not to the project, and is there
+for later tasks. The read-only mode is enough for that.
 
 ### Claude models
 
