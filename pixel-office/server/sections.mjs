@@ -9,7 +9,7 @@
  *  folder: right inside the archive   seats: places in floor.js
  *  role:   whose old saved employees belong here   stem: how the user may call it
  */
-export const GENERAL_SEATS = 7;            // six offices and the desk at the entrance
+export const GENERAL_SEATS = 11;           // ten offices and the secretary desk
 
 export const SECTIONS = [
   {

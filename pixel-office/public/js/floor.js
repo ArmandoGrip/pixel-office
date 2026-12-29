@@ -1,12 +1,13 @@
-/* the plan of the office (logical 2760x1350): rooms, walls, furniture, seats
+/* the plan of the office (logical 2760x1860): rooms, walls, furniture, seats
    and the way around them. A y of furniture or of a wall is the line where it
    stands on the floor.
      top:    three offices | the boss | three offices | the accountant
-     bottom: development   | entrance | kitchen and, below it, the lounge | marketing */
+     middle: development   | shared hallway | kitchen and lounge | marketing
+     bottom: four additional permanent offices | central hallway and entrance */
 "use strict";
 
 const LAYOUT = {
-  W: 2760, H: 1350,
+  W: 2760, H: 1860,
   wallBottom: 150,
   boss: { x: 1200, deskBottom: 352, chairBottom: 305, bossBottom: 256, headX: 1200, headY: 180 },
   // boss_desk.svg is 600×256, rendered 340×145 from bottom y=352.
@@ -36,14 +37,20 @@ const LAYOUT = {
   ],
   // the folder on the secretary's desk opens the reports about spent tokens
   reports: { x: 1057, bottom: 1172, w: 46, h: 40 },
-  door: { x: 1200, y: 1336 },
+  door: { x: 1200, y: 1846 },
+  commonWing: { top:1350, officesTop:1500, bottom:1860, sign:{x:1200,y:1410,text:"КАБИНЕТЫ КОМАНДЫ"} },
   rooms: [
     { name: "Разработка", sign: 440, x: 0, y: 620, w: 880, h: 730, floor: "carpet", from: "#9db4d6", to: "#7a92ba" },
     { name: "Кухня", sign: 2120, x: 1520, y: 620, w: 880, h: 280, floor: "tiles", from: "#f4ece2", to: "#dfcfc0" },
     { name: "Зона отдыха", sign: 1700, x: 1520, y: 900, w: 880, h: 450, floor: "carpet", from: "#9fcfc4", to: "#74aca2" },
     { name: "Маркетинг", sign: 2512, x: 2400, y: 620, w: 360, h: 730, floor: "carpet", from: "#f0c4ae", to: "#d3958a" },
+    // The four additional permanent offices are part of the common building,
+    // connected by the transverse corridor and real door gaps.
+    ...[{x:0,w:440,from:"#b2d1bd",to:"#87aa9e"},{x:440,w:440,from:"#d0bfd9",to:"#a692c1"},
+      {x:1520,w:620,from:"#a8c9d6",to:"#80a7b9"},{x:2140,w:620,from:"#c9c4a4",to:"#a9a282"}]
+      .map(r=>({...r,name:"",y:1500,h:360,floor:"carpet"})),
   ],
-  // own offices; the last seat is the secretary's, at the entrance
+  // original offices; the secretary retains the existing front-desk index
   offices: [...[0, 290, 580, 1520, 1810, 2100].map(x => ({ x: x + (x ? 5 : 0), w: x === 580 || x === 2100 ? 295 : 285 })),
     { x: 2405, w: 355, window: 2530 }],
   secretary: 6,
@@ -53,6 +60,7 @@ const LAYOUT = {
     { x: 2530, y: 345, section: "accounting", free: "Кабинет бухгалтера" },
     // sign: how high above the desk the role is written, for desks in a shared room
     ...[815, 1030, 1245].map(y => ({ x: 2512, y, section: "marketing", free: "Свободное место", sign: 122 })),
+    ...[220,660,1830,2450].map(x=>({x,y:1715,sign:122,free:"Свободный кабинет"})),
   ],
   desks: [785, 940, 1095, 1250].flatMap(y => [675, 415, 150].map(x => ({ x, y }))),
   wallHeight: 58,
@@ -66,6 +74,9 @@ const LAYOUT = {
     { x: 880, y0: 620, y1: 880 }, { x: 880, y0: 1080, y1: 1350 },
     { x: 1520, y0: 620, y1: 720 }, { x: 1520, y0: 890, y1: 1010 }, { x: 1520, y0: 1190, y1: 1350 },
     { x: 2400, y0: 620, y1: 1350 },
+    {x0:0,x1:880,y:1350},{x0:1520,x1:2760,y:1350},
+    ...[[0,150],[290,590],[730,880],[1520,1760],[1900,2380],[2520,2760]].map(([x0,x1])=>({x0,x1,y:1500})),
+    ...[440,880,1520,2140].map(x=>({x,y0:1500,y1:1860})),
   ],
   /* [sprite, x, y, half of the width taken on the floor (0: walk over it), its depth] */
   furniture: [
@@ -92,8 +103,21 @@ const LAYOUT = {
   trashBins: [
     { x: 285, y: 758 }, { x: 555, y: 758 }, { x: 285, y: 1068 }, { x: 555, y: 1068 }, { x: 1124, y: 1215 }, { x: 2728, y: 1030 },
     ...[32, 322, 617, 1552, 1842, 2137, 2432].map(x => ({ x, y: 345 })),
+    ...[42,482,1562,2182].map(x=>({x,y:1715})),
   ],
 };
+
+/** Stable seat index within the visible roster. Reserve the reception desk
+ * for the secretary when present; never assign another employee to that desk. */
+function staffSeatIndex(p,people){
+  const staff=people.filter(a=>a.staff&&!a.projectId);
+  const front=staff.find(a=>a.id==="st-secretary"&&!a.section)||staff.find(a=>!a.section&&/^секретар/i.test(a.role||""));
+  if(front?.id===p.id)return LAYOUT.secretary;
+  const section=p.section||"";
+  const rest=staff.filter(a=>a.id!==front?.id&&(a.section||"")===section);
+  const rooms=LAYOUT.staffDesks.map((d,i)=>i).filter(i=>(LAYOUT.staffDesks[i].section||"")===section&&(!front||i!==LAYOUT.secretary));
+  return rooms[rest.findIndex(a=>a.id===p.id)];
+}
 
 /** the way from a to b around walls and furniture, as a list of corners */
 const route = (() => {

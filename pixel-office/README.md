@@ -166,7 +166,7 @@ employees in their own offices. Subagents still come and go in the development r
 
 - The sample team is a secretary, a system administrator, a project manager,
   a technical architect, DevOps, cyber security, an analyst, an accountant, and three people in marketing. Edit names, roles, and instructions with the "Команда"
-  button; 11 places (seven in the common office, the accountant's room, three in marketing), stored in `~/.pixel-office/team.json` (`--team-file`).
+  button; 15 places (eleven in the common office, the accountant's room, three in marketing), stored in `~/.pixel-office/team.json` (`--team-file`).
 - An idle employee starts no Claude process and spends nothing.
 - Click an employee to give a task directly, or give it to the boss, who knows the
   roles and may delegate to them. A direct conversation continues later, also after
@@ -181,7 +181,9 @@ employees in their own offices. Subagents still come and go in the development r
   system administrator prepares commands but does not run them.
 
 
-Role-based desk equipment is selected automatically from each employee's role. Seventeen vector variants cover common specialties, including developer, DevOps, QA, accountant, analyst, designer, marketing, security and project lead. The same role uses the same style, empty desks stay generic, and changing a role changes the equipment without moving the desk. A project lead has the planning desk. The artwork can be regenerated with `python scripts/generate-workstations.py` (optional; not required to run the office).
+Role-based desk equipment is selected automatically from each employee's role. Eighteen vector variants cover common specialties, including developer, DevOps, QA, accountant, analyst, designer, marketing, security, AML and project lead. The same role uses the same style, empty desks stay generic, and changing a role changes the equipment without moving the desk. A project lead has the planning desk. The artwork can be regenerated with `python scripts/generate-workstations.py` (optional; not required to run the office).
+
+The main office extends into four additional permanent cabinets for QA, UX/UI design, Support and AML. The existing analyst is retained, and already-customized roles are not duplicated.
 
 ### Project rooms
 

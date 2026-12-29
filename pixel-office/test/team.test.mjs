@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { createTeam, MAX_TEAM } from "../server/team.mjs";
+import { GENERAL_SEATS } from "../server/sections.mjs";
 
 const dir = fs.mkdtempSync(path.join(os.tmpdir(), "team-test-"));
 test.after(() => fs.rmSync(dir, { recursive: true, force: true }));
@@ -15,16 +16,17 @@ const fileWith = data => {
 };
 const person = (id, name, role) => ({ id, name, role, about: "", look: "man", section: "" });
 const MARKETING = ["marketer", "content", "ads"];
+const NEW_ROLES = ["qa","designer","support","aml"];
 const ids = team => team.list().map(m => m.id);
 
 test("a new office starts with the sample employees", () => {
-  assert.deepEqual(ids(createTeam(fileWith())), ["secretary", "sysadmin", "pm", "architect", "devops", "security", "analyst", "accountant", ...MARKETING]);
+  assert.deepEqual(ids(createTeam(fileWith())), ["secretary", "sysadmin", "pm", "architect", "devops", "security", "analyst", "accountant", ...MARKETING, ...NEW_ROLES]);
 });
 
 test("an old saved team keeps its edits and conversations and gets the new ones", () => {
   const sessionId = "11111111-2222-3333-4444-555555555555";
   const team = createTeam(fileWith([{ ...person("secretary", "Ольга", "Помощник"), sessionId, folder: "/x" }, person("abc", "Пётр", "Юрист")]));
-  assert.deepEqual(ids(team), ["secretary", "abc", "devops", "security", "analyst", "accountant", ...MARKETING]);
+  assert.deepEqual(ids(team), ["secretary", "abc", "devops", "security", "analyst", "accountant", ...MARKETING, ...NEW_ROLES]);
   assert.equal(team.get("secretary").name, "Ольга");
   assert.equal(team.get("secretary").sessionId, sessionId);
 });
@@ -34,7 +36,7 @@ test("a team saved with six gets the new ones, edits stay", () => {
   const saved = known.map(id => ({ ...person(id, "Имя " + id, "Роль " + id), about: "моё описание", model: "opus" }));
   const file = fileWith({ known, team: saved }), team = createTeam(file);
   assert.deepEqual(team.list().slice(0, 6), saved);
-  assert.deepEqual(ids(team), [...known, "analyst", "accountant", ...MARKETING]);
+  assert.deepEqual(ids(team), [...known, "analyst", "accountant", ...MARKETING, ...NEW_ROLES]);
   assert.equal(team.list().length, MAX_TEAM);
   assert.ok(team.replace(team.list().slice(0, 6)));
   assert.deepEqual(ids(createTeam(file)), known);      // removed on the page: stays removed
@@ -44,15 +46,15 @@ test("a removed employee does not come back", () => {
   const file = fileWith([person("pm", "Дарья", "PM")]);
   const team = createTeam(file);
   assert.ok(team.replace(team.list().filter(m => m.id !== "devops")));
-  assert.deepEqual(ids(createTeam(file)), ["pm", "security", "analyst", "accountant", ...MARKETING]);
+  assert.deepEqual(ids(createTeam(file)), ["pm", "security", "analyst", "accountant", ...MARKETING, ...NEW_ROLES]);
 });
 
 test("someone with the same role is enough", () => {
-  assert.deepEqual(ids(createTeam(fileWith([person("a", "Иван", "DevOps-инженер"), person("b", "Анна", "Кибербезопасность"), person("c", "Олег", "Бизнес-аналитик"), person("d", "Вера", "Главный бухгалтер"), person("e", "Яна", "Директор по маркетингу"), person("f", "Лев", "SMM-менеджер"), person("g", "Ира", "Таргетолог")]))), ["a", "b", "c", "d", "e", "f", "g"]);
+  assert.deepEqual(ids(createTeam(fileWith([person("a", "Иван", "DevOps-инженер"), person("b", "Анна", "Кибербезопасность"), person("c", "Олег", "Бизнес-аналитик"), person("d", "Вера", "Главный бухгалтер"), person("e", "Яна", "Директор по маркетингу"), person("f", "Лев", "SMM-менеджер"), person("g", "Ира", "Таргетолог")]))), ["a", "b", "c", "d", "e", "f", "g", ...NEW_ROLES]);
 });
 
 test("a full team loses nobody", () => {
-  const full = Array.from({ length: 7 }, (_, i) => person("p" + i, "Имя", "Роль"));
+  const full = Array.from({ length: GENERAL_SEATS }, (_, i) => person("p" + i, "Имя", "Роль"));
   const file = fileWith(full), team = createTeam(file);
   assert.deepEqual(ids(team), [...full.map(m => m.id), "accountant", ...MARKETING]);      // they have rooms of their own
   assert.ok(team.replace(team.list().slice(1)));
@@ -61,8 +63,8 @@ test("a full team loses nobody", () => {
 
 test("everybody has a model; a saved team gets one without losing its edits", () => {
   const model = team => Object.fromEntries(team.list().map(m => [m.name, m.model]));
-  assert.deepEqual(model(createTeam(fileWith())), { "Алина": "haiku", "Игорь": "sonnet", "Дарья": "sonnet", "Максим": "opus", "Тимур": "sonnet", "Елена": "opus", "Роман": "sonnet", "Ольга": "sonnet", "Виктория": "sonnet", "Артём": "sonnet", "Полина": "sonnet" });
-  const file = fileWith({ known: ["secretary", "sysadmin", "pm", "architect", "devops", "security", "analyst", "accountant", ...MARKETING], team: [person("secretary", "Ольга", "Старший секретарь"), person("x1", "Пётр", "Юрист")] });
+  assert.deepEqual(model(createTeam(fileWith())), { "Алина": "haiku", "Игорь": "sonnet", "Дарья": "sonnet", "Максим": "opus", "Тимур": "sonnet", "Елена": "opus", "Роман": "sonnet", "Ольга": "sonnet", "Виктория": "sonnet", "Артём": "sonnet", "Полина": "sonnet", "Кирилл": "sonnet", "Мила": "sonnet", "Лев": "sonnet", "Надежда": "sonnet" });
+  const file = fileWith({ known: ["secretary", "sysadmin", "pm", "architect", "devops", "security", "analyst", "accountant", ...MARKETING, ...NEW_ROLES], team: [person("secretary", "Ольга", "Старший секретарь"), person("x1", "Пётр", "Юрист")] });
   const team = createTeam(file);
   assert.deepEqual(model(team), { "Ольга": "haiku", "Пётр": "sonnet" });
   assert.ok(team.replace([{ ...person("secretary", "Ольга", "Старший секретарь"), model: "opus" }, { ...person("x1", "Пётр", "Юрист"), model: "gpt" }]));
@@ -72,7 +74,7 @@ test("everybody has a model; a saved team gets one without losing its edits", ()
 
 test("an accountant saved before the sections gets the room, only one does", () => {
   const { section, ...old } = person("x", "Вера", "Бухгалтер"), { section: _, ...second } = person("y", "Инна", "Бухгалтер по зарплате");
-  const team = createTeam(fileWith({ known: ["secretary", "sysadmin", "pm", "architect", "devops", "security", "analyst", "accountant", ...MARKETING], team: [old, second] }));
+  const team = createTeam(fileWith({ known: ["secretary", "sysadmin", "pm", "architect", "devops", "security", "analyst", "accountant", ...MARKETING, ...NEW_ROLES], team: [old, second] }));
   assert.deepEqual(team.list().map(m => [m.id, m.section]), [["x", "accounting"], ["y", ""]]);
 });
 
@@ -163,4 +165,22 @@ test("remove a room atomically with its employees; other projects and persisted 
   assert.throws(()=>reopened.removeProject(a.id,"Alpha"));
   const newRoom=reopened.createProject({name:"Alpha",leadName:"New lead",count:1,color:"#123456"});
   assert.notEqual(newRoom.id,a.id);assert.ok(reopened.members(newRoom.id).every(m=>!former.includes(m.id)));
+});
+
+test("previous full office receives exactly the four new roles, preserves the analyst and custom people",()=>{
+ const old=createTeam(fileWith()).list().filter(m=>!NEW_ROLES.includes(m.id));
+ const analyst=old.find(m=>m.id==="analyst");analyst.name="Custom analyst";analyst.about="Custom scope";
+ const file=fileWith({known:old.map(m=>m.id),team:old});const team=createTeam(file);
+ assert.equal(team.list().length,MAX_TEAM);assert.equal(team.get("analyst").name,"Custom analyst");
+ assert.equal(team.get("analyst").about,"Custom scope");assert.equal(team.list().filter(m=>/аналитик/i.test(m.role)).length,1);
+ for(const id of NEW_ROLES){const m=team.get(id);assert.ok(m);assert.equal(m.section,"");assert.ok(!m.projectId);}
+ assert.ok(team.replace(team.list().filter(m=>m.id!=="qa")));
+ assert.equal(createTeam(file).get("qa"),undefined);
+});
+test("existing custom QA and AML are not duplicated on upgrade",()=>{
+ const old=createTeam(fileWith()).list().filter(m=>!NEW_ROLES.includes(m.id)&&m.id!=="devops"&&m.id!=="security");
+ old.push(person("customqa","Existing QA","QA Engineer"),person("customaml","Existing AML","AML"));
+ const known=[...old.map(m=>m.id),"devops","security"];
+ const team=createTeam(fileWith({known,team:old}));assert.ok(!team.get("qa"));assert.ok(!team.get("aml"));
+ assert.ok(team.get("customqa"));assert.ok(team.get("customaml"));assert.ok(team.get("designer"));assert.ok(team.get("support"));
 });
