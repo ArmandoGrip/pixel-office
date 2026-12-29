@@ -38,10 +38,10 @@ function harness(storage=new Map()){
     performance:{now:()=>now},requestAnimationFrame:fn=>frames.push(fn),
     Office,Scene,People:people,TaskBoard:{latest:()=>1},
     localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
-    SecretaryWindow:{hit:(x,y)=>x>=1120&&x<=1195&&y>=238&&y<=281,revision:()=>0,open:()=>notes++},JournalWindow:{enabled:()=>true,hit:(x,y)=>x>=1249&&x<=1355&&y>=238&&y<=281,revision:()=>0,openJournal:()=>journal++,openRanking:()=>ranking++},Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
+    SecretaryWindow:{hit:(x,y)=>x>=1120&&x<=1195&&y>=238&&y<=281,revision:()=>0,open:()=>notes++},JournalWindow:{enabled:()=>true,hit:(x,y)=>x>=1265&&x<=1348&&y>=240&&y<=282,revision:()=>0,openJournal:()=>journal++,openRanking:()=>ranking++},Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
     WorkerWindow:{onRead:noop},ProjectRooms:{onMapFocus:noop,create:()=>created++,spriteUrl:()=>new Promise(()=>{})},
     SPRITES:{load:()=>Promise.resolve(),setScale:noop,draw:noop},EventSource:class{}});
-  for(const name of ["floor","project-map","camera","main"]){
+  for(const name of ["floor","workstations","project-map","camera","main"]){
     if(name==="main")vm.runInContext('ProjectMap.sync([{id:"p",name:"Demo",color:"#407bc0"}])',context);
     vm.runInContext(fs.readFileSync(new URL("../public/js/"+name+".js",import.meta.url),"utf8"),context);
   }

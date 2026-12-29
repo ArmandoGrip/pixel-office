@@ -181,6 +181,8 @@ employees in their own offices. Subagents still come and go in the development r
   system administrator prepares commands but does not run them.
 
 
+Role-based desk equipment is selected automatically from each employee's role. Seventeen vector variants cover common specialties, including developer, DevOps, QA, accountant, analyst, designer, marketing, security and project lead. The same role uses the same style, empty desks stay generic, and changing a role changes the equipment without moving the desk. A project lead has the planning desk. The artwork can be regenerated with `python scripts/generate-workstations.py` (optional; not required to run the office).
+
 ### Project rooms
 
 In `--tasks` mode, open **Проекты → Новый проект** to create a named room with a

@@ -26,7 +26,8 @@
       <button id="team-open" class="top-btn hidden" type="button">Команда</button>
       <button id="archive-open" class="top-btn hidden" type="button">Архив</button>
       <button id="secretary-open" class="top-btn hidden" type="button">Секретарь</button>
-      <button id="journal-open" class="top-btn hidden" type="button">Журнал и ROI</button>
+      <button id="journal-open" class="top-btn hidden" type="button">Журнал задач</button>
+      <button id="roi-open" class="top-btn hidden" type="button">ROI</button>
       <button id="reports-open" class="top-btn hidden" type="button">Отчёты</button>
       <button id="tasks-open" class="top-btn" type="button">Доска задач</button>
       <button id="boss-open" class="top-btn" type="button">Дать задачу</button>
@@ -277,22 +278,35 @@
   </dialog>
 
   <dialog id="journal-dialog" class="win" aria-labelledby="journal-title">
-    <div class="win-head"><h2 id="journal-title">Журнал босса · ROI</h2><button id="journal-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-head"><h2 id="journal-title">Журнал задач босса</h2><button id="journal-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
     <div class="win-body">
-      <p class="win-note">ROI = (ценность принятой работы − затраты на AI и проверку) / затраты × 100%. Все суммы в USD. Введите свои оценки по фактическим результатам; токены не равны денежному счёту.</p>
       <div class="journal-controls">
-        <label>Период <select id="journal-days"><option value="7">7 дней</option><option value="30">30 дней</option><option value="0">Всё время</option></select></label>
-        <label>Команда проекта <select id="journal-project"><option value="">Все проекты</option></select></label>
+        <label>Период <select id="journal-days"><option value="7">7 дней</option><option value="30">30 дней</option><option value="0" selected>Всё время</option></select></label>
+        <label>Проект <select id="journal-project"><option value="">Все проекты</option></select></label>
         <label>Сотрудник <select id="journal-person"><option value="">Все</option></select></label>
         <button id="journal-refresh" class="win-close" type="button">Обновить</button>
       </div>
       <p id="journal-error" class="win-error hidden" role="alert"></p>
-      <div class="usage-period" role="group" aria-label="Раздел журнала"><button id="journal-tab-entries" type="button">Журнал задач</button><button id="journal-tab-ranking" type="button">Рейтинг ROI</button></div>
-      <section id="journal-ranking-pane">
+      <div id="journal-entries"></div>
+    </div>
+  </dialog>
+  <dialog id="roi-dialog" class="win" aria-labelledby="roi-title">
+    <div class="win-head"><h2 id="roi-title">Рейтинг эффективности · ROI</h2><button id="roi-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-body">
+      <p class="win-note">ROI = (ценность принятой работы − затраты на AI и проверку) / затраты × 100%. Все суммы в USD. Введите свои оценки по фактическим результатам; токены не равны денежному счёту.</p>
+      <div class="journal-controls">
+        <label>Период <select id="roi-days"><option value="7">7 дней</option><option value="30">30 дней</option><option value="0">Всё время</option></select></label>
+        <label>Команда проекта <select id="roi-project"><option value="">Все проекты</option></select></label>
+        <label>Сотрудник <select id="roi-person"><option value="">Все</option></select></label>
+        <button id="roi-refresh" class="win-close" type="button">Обновить</button>
+      </div>
+      <p id="roi-error" class="win-error hidden" role="alert"></p>
+      <div class="usage-period" role="group" aria-label="Раздел рейтинга"><button id="roi-tab-ranking" type="button">Рейтинг</button><button id="roi-tab-assessments" type="button">Оценка результатов</button></div>
+      <section id="roi-ranking-pane">
         <h3>Рейтинг сотрудников</h3><p id="journal-total" class="journal-total"></p><div id="journal-ranking"></div>
-        <p class="win-note">В рейтинге участвуют только сотрудники с оценёнными завершёнными задачами и ненулевыми затратами. Незавершённые оценки отмечены отдельно. * Предварительный ROI.</p>
+        <p class="win-note">Место показано в общем рейтинге. Только завершённые оценки с ненулевыми затратами участвуют в рейтинге. * Предварительный ROI.</p>
       </section>
-      <section id="journal-entries-pane"><h3>Журнал задач</h3><div id="journal-entries"></div></section>
+      <section id="roi-assessments-pane" class="hidden"><h3>Оценка завершённых задач</h3><div id="roi-assessments"></div></section>
     </div>
   </dialog>
   <dialog id="reports-dialog" class="win" aria-labelledby="reports-title">
@@ -352,6 +366,7 @@
   </div>
 
   <script src="/js/floor.js"></script>
+  <script src="/js/workstations.js"></script>
   <script src="/js/sprites.js"></script>
   <script src="/js/bubbles.js"></script>
   <script src="/js/scene.js"></script>

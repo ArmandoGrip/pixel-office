@@ -910,6 +910,11 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       }
       else if (pathname === "/api/boss/secretary/refresh") {await readJson(req);void secretary.poll(true);send(200,secretary.snapshot(true));}
       else if (pathname === "/api/boss/secretary/read") {const b=await readJson(req);secretary.readBriefs(b?.ids);send(200,secretary.snapshot(true));}
+      else if (pathname === "/api/boss/journal/tasks") {
+        const body=await readJson(req),{days,entries}=journal.report({days:body?.days??0});
+        // Task journal is a metadata-only projection, not a financial/ROI report.
+        send(200,{days,entries:entries.map(({reviews,revision,tokens,...task})=>task)});
+      }
       else if (pathname === "/api/boss/journal") {
         const body=await readJson(req);
         if(body?.summary===true){const {ranking}=journal.report({days:7});send(200,{ranking});}

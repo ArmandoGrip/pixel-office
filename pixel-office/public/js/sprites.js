@@ -41,6 +41,8 @@ const SPRITES = (() => {
     fridge:        ["fridge.svg", 84],
     table:         ["table.svg", 156],
   };
+  // Role-specific desk variants keep the base 165px footprint.
+  for(const kind of Workstations.kinds)MANIFEST["desk_"+kind]=["desk-"+kind+".svg",165];
   // the same poses for women: woman_<pose>
   for (const [name, [file, width]] of Object.entries(MANIFEST)) {
     if (file.startsWith("worker_")) MANIFEST["woman_" + name] = [file.replace("worker_", "woman_"), width];

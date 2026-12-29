@@ -16,6 +16,7 @@ test("room removal is explicit, typed confirmation, cancel and successful map up
     BossPanel:{api:async(path,body)=>{apiCalls.push({path,body});return {ok:true};}},TaskBoard:{latest:()=>1},ProjectMap:{sync:p=>syncs.push(p)},setupDialog:()=>{},
     Option:class{constructor(text,value){this.text=text;this.value=value;}},WorkerWindow:{open(){}},errorText:e=>e.message,
     fetch:()=>new Promise(()=>{}),requestAnimationFrame:()=>{},console});
+  vm.runInContext(fs.readFileSync(new URL("../public/js/workstations.js",import.meta.url),"utf8"),context);
   const ui=vm.runInContext(source+"\nProjectRooms",context);
   ui.snapshot({tasks:true,projects:[{id:"alpha",name:"Alpha",color:"#123456"},{id:"beta",name:"Beta",color:"#234567"}]});
   ui.show("alpha");
