@@ -144,6 +144,7 @@
       let msg;
       try { msg = JSON.parse(e.data); } catch { return; }
       const now = performance.now();
+      stale = true;
       const person = msg.id != null ? People.all.get(msg.id) : null;
       switch (msg.type) {
         case "snapshot":
@@ -349,17 +350,27 @@
     scene.setScale(scale);
   }
 
+  /* The picture is drawn again only when it has changed. Swaying at a desk needs no
+     more than 30 pictures a second, and so does everything behind an open window. */
+  let stale = true, drawnAt = 0, drawnAs = "", moved = 0;
   function frame(now) {
+    requestAnimationFrame(frame);
     fit();
-    const kx = canvas.width / LAYOUT.W * view.z, ky = canvas.height / LAYOUT.H * view.z;
-    ctx.setTransform(kx, 0, 0, ky, -view.x * kx, -view.y * ky);
     const dt = Math.min(100, now - last);
     last = now;
     office.update(now, dt);
+    const motion = office.motion(now), unread = People.unread(), reports = BossPanel.isEnabled();
+    const as = [canvas.width, canvas.height, scale, view.z, view.x, view.y, overBoard, overArchive, overFolder, unread, reports].join(" ");
+    if (motion < moved || as !== drawnAs) stale = true;        // what has just stopped is drawn at rest
+    moved = motion;
+    const wait = !motion ? 1000 : motion === 1 || document.querySelector("dialog[open]") ? 31 : 12;
+    if (!stale && now - drawnAt < wait) return;
+    stale = false; drawnAt = now; drawnAs = as;
+    const kx = canvas.width / LAYOUT.W * view.z, ky = canvas.height / LAYOUT.H * view.z;
+    ctx.setTransform(kx, 0, 0, ky, -view.x * kx, -view.y * ky);
     ctx.clearRect(0, 0, LAYOUT.W, LAYOUT.H);
-    scene.draw(ctx, { hover: overBoard, unread: People.unread() });
-    office.draw(ctx, now, { overArchive, reports: BossPanel.isEnabled(), overReports: overFolder });
-    requestAnimationFrame(frame);
+    scene.draw(ctx, { hover: overBoard, unread });
+    office.draw(ctx, now, { overArchive, reports, overReports: overFolder });
   }
 
   ctx.fillStyle = "#4a3d5c";
