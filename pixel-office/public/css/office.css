@@ -108,7 +108,7 @@ body {
 .boss-body p { margin: 0 0 12px; overflow-wrap: anywhere; }
 .boss-body code { background: #efe4e0; padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
 .boss-body button, #boss-close { font: inherit; cursor: pointer; }
-#boss-close, #boss-files button {
+#boss-close, #boss-files button, #worker-files button {
   border: 1px solid var(--wood-d); background: #fff; border-radius: 6px; padding: 1px 9px;
 }
 .boss-row { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin-bottom: 8px; }
@@ -271,6 +271,14 @@ dialog :focus-visible, .top-btn:focus-visible { outline: 3px solid var(--blue); 
 #boss-form .boss-models select { font-weight: 400; }
 .boss-body .boss-models-note { margin: -8px 0 14px; }
 .model-note { margin: 8px 0; padding: 8px 12px; background: #fdf1d3; color: #6b4a10; border-radius: 8px; font-size: 13.5px; }
+
+#worker-form > textarea { margin-bottom: 8px; }
+#worker-file { display: block; width: 100%; font: inherit; font-size: 13.5px; }
+#worker-files { margin: 6px 0 0; padding: 0; max-height: 96px; overflow: auto; list-style: none; font-size: 13.5px; }
+#worker-files:empty { display: none; }
+#worker-files li { margin-bottom: 4px; overflow-wrap: anywhere; }
+#worker-files button { font: inherit; cursor: pointer; }
+#worker-files-note { margin-top: 4px; }
 
 /* ---- permanent employees ---- */
 .win-choice { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 6px; }

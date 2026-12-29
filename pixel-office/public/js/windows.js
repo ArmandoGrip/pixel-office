@@ -90,6 +90,9 @@ const WorkerWindow = (() => {
     $("worker-kind-reply").textContent = `Ответить по задаче №${person.no}`;
     const fresh = form.elements.kind.value === "new";
     $("worker-place").classList.toggle("hidden", !fresh);
+    const section = person.staff && BossPanel.rooms().find(r => r.id && r.id === person.section);
+    $("worker-files-note").textContent = section ? `Если файл ещё понадобится отделу, напишите «сохрани в архив»: сотрудник положит его в закрытый раздел «${section.title}».` : "";
+    $("worker-files-note").classList.toggle("hidden", !section);
     $("worker-message-label").textContent = fresh ? "Новая задача" : pass ? "Что сделать с результатом" : "Написать этому сотруднику";
     input.placeholder = fresh ? "Что сделать" : pass ? "Например: сверь с проектом и сохрани в архив" : "Спросите о результате или дайте доработку";
     form.classList.toggle("hidden", !can);
@@ -112,6 +115,8 @@ const WorkerWindow = (() => {
     $("worker-note").textContent = text || "";
     $("worker-note").classList.toggle("hidden", !text);
   }
+  const files = filePicker({ input: $("worker-file"), list: $("worker-files"), dialog, text: input, onError: showError,
+    active: () => !!person && !form.classList.contains("hidden") });
   $("worker-walk").onclick = async () => {
     showError(""); showNote("");
     try { showNote((await BossPanel.api("/walk", { agent: person.id, back: !!person.walk })).note); } catch (e) { showError(errorText(e)); }
@@ -183,7 +188,7 @@ const WorkerWindow = (() => {
 
   function open(p) {
     if (person !== p) {
-      if (!person || person.id !== p.id) { input.value = ""; showError(""); showNote(""); $("worker-model").value = $("worker-pass-model").value = ""; }
+      if (!person || person.id !== p.id) { input.value = ""; files.clear(); showError(""); showNote(""); $("worker-model").value = $("worker-pass-model").value = ""; }
       person = p; shownTurns = -1;
       $("worker-history").replaceChildren();
       $("worker-progress").open = p.state === "working" && !p.turns.length;
@@ -211,22 +216,25 @@ const WorkerWindow = (() => {
   form.addEventListener("submit", async ev => {
     ev.preventDefault();
     if (sending || !person || !input.value.trim()) return;
-    const id = person.id;
+    const id = person.id, message = input.value, kind = form.elements.kind.value;
+    const place = { folder: $("worker-folder").value, mode: $("worker-mode").value, model: $("worker-model").value };
+    const pass = { to: $("worker-to").value, model: $("worker-pass-model").value };
     sending = true; showError(""); showNote(""); renderState();
     let res;
     try {
-      if (form.elements.kind.value === "new") {
-        res = await BossPanel.api("/staff", { agent: id, message: input.value, folder: $("worker-folder").value, mode: $("worker-mode").value, model: $("worker-model").value });
+      const body = { agent: id, message, files: await files.data() };
+      if (kind === "new") {
+        res = await BossPanel.api("/staff", { ...body, ...place });
         form.elements.kind.value = "reply";
         $("worker-mode").value = "read";      // editing is allowed for one task at a time
         $("worker-model").value = "";
-      } else if (form.elements.kind.value === "pass") {
-        res = await BossPanel.api("/handoff", { agent: id, to: $("worker-to").value, message: input.value, model: $("worker-pass-model").value });
+      } else if (kind === "pass") {
+        res = await BossPanel.api("/handoff", { ...body, ...pass });
         $("worker-pass-model").value = "";
         form.elements.kind.value = "reply";
-      } else res = await BossPanel.api("/reply", { agent: id, message: input.value });
+      } else res = await BossPanel.api("/reply", body);
       if (person.id === id) {
-        input.value = "";
+        input.value = ""; files.clear();
         showNote(res.note || (res.waiting && res.n ? `Задача №${res.n} встала в очередь.` : ""));
       }
     } catch (e) {

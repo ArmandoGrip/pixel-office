@@ -86,10 +86,13 @@ test("the tools: no deleting, reading only when asked for, no copying out of a s
     return { tools: list.tools.map(x => x.name.slice(8)), results: rest };
   };
   const steal = ["archive_add_file", { source: path.join(root, "Бухгалтерия", "Акт.md"), path: "Core/b.md" }];
-  const common = await session({}, ["archive_list", {}], ["archive_list", { folder: "Бухгалтерия" }], steal);
+  fs.writeFileSync(path.join(base, "Счёт.pdf"), "%PDF");
+  const common = await session({}, ["archive_list", {}], ["archive_list", { folder: "Бухгалтерия" }], steal, ["archive_add_file", { source: path.join(base, "Счёт.pdf"), path: "Core/Счёт.pdf" }]);
   assert.deepEqual(common.tools, ["list", "search", "read", "save", "add_file"]);
   assert.match(common.results[0].content[0].text, /^Core\/a\.md [^\n]*$/);
   assert.ok(common.results[1].isError && common.results[2].isError);
+  assert.match(common.results[2].content[0].text, /закрыт/);
+  assert.match(common.results[3].content[0].text, /^Файл сохранён: Core\/Счёт\.pdf/);
   const guest = await session({ PIXEL_ARCHIVE_SECTION: "accounting", PIXEL_ARCHIVE_READONLY: "1" }, ["archive_read", { path: "Бухгалтерия/Акт.md" }], ["archive_save", { path: "Бухгалтерия/x.md", content: "x" }]);
   assert.deepEqual(guest.tools, ["list", "search", "read"]);
   assert.match(guest.results[0].content[0].text, /закрытый баланс/);

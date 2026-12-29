@@ -60,6 +60,10 @@
         <label id="worker-message-label" for="worker-message">Написать этому сотруднику</label>
         <textarea id="worker-message" rows="3" maxlength="50000" required
           placeholder="Спросите о результате или дайте доработку"></textarea>
+        <label for="worker-file">Файлы (до 10, вместе до 25 МБ)</label>
+        <input id="worker-file" type="file" multiple>
+        <ul id="worker-files"></ul>
+        <p id="worker-files-note" class="win-note hidden"></p>
         <div id="worker-pass" class="win-place hidden">
           <label>Кому <select id="worker-to"></select></label>
           <label>Модель <select id="worker-pass-model"></select></label>
