@@ -257,3 +257,37 @@ dialog :focus-visible, .top-btn:focus-visible { outline: 3px solid var(--blue); 
 .team-row textarea { resize: vertical; }
 #team-add { margin: 0; padding: 5px 14px; }
 @media (max-width: 760px) { .status { flex-wrap: wrap; justify-content: flex-end; } .session-label { display: none; } .team-row { grid-template-columns: 1fr; } }
+
+/* ---- knowledge archive ---- */
+#archive-dialog { height: 88vh; }
+.archive-body { flex: 1 1 auto; min-height: 0; display: grid; grid-template-columns: minmax(220px, 300px) 1fr; }
+.archive-body nav { display: flex; flex-direction: column; min-height: 0; padding: 12px; border-right: 1px solid #eaddd7; background: #f7efec; }
+.archive-body nav input, .archive-add input {
+  width: 100%; padding: 6px 9px; font: inherit; font-size: 14px; font-weight: 400; color: inherit;
+  background: #fff; border: 1px solid #d3bfb6; border-radius: 6px;
+}
+#archive-list { flex: 1; min-height: 0; overflow: auto; margin-top: 8px; }
+#archive-list h3 { margin: 12px 0 4px; font-size: 13px; color: #5a4a78; overflow-wrap: anywhere; }
+.doc {
+  display: block; width: 100%; padding: 6px 9px; margin-bottom: 3px; font: inherit; text-align: left; color: inherit;
+  cursor: pointer; background: none; border: 1px solid transparent; border-radius: 8px;
+}
+.doc:hover { background: #fdf3da; }
+.doc-open { background: #fff; border-color: #d3bfb6; }
+.doc span { display: block; overflow-wrap: anywhere; }
+.doc .win-note { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.doc-name { font-size: 14px; font-weight: 600; }
+.doc-deleted { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin: 4px 0; font-size: 13px; }
+.doc-deleted span { min-width: 0; overflow-wrap: anywhere; }
+.doc-deleted button { flex: none; }
+#archive-view { min-width: 0; min-height: 0; overflow: auto; padding: 14px 18px 18px; font-size: 14.5px; }
+#archive-view > details { margin-top: 18px; border-top: 1px solid #eaddd7; padding-top: 8px; }
+#archive-view > .win-note { margin-bottom: 12px; overflow-wrap: anywhere; }
+#archive-view img { display: block; max-width: 100%; background: #fff; }
+.doc-head { display: flex; align-items: center; gap: 8px; }
+.doc-head h3 { flex: 1; min-width: 0; margin: 0; font-size: 19px; overflow-wrap: anywhere; }
+.doc-head .win-close { margin: 0; font-size: 13.5px; color: inherit; text-decoration: none; }
+.archive-add { margin: 0 0 6px; }
+.archive-add label { flex: 1; display: flex; align-items: center; gap: 8px; margin: 0; }
+#archive-error { white-space: pre-line; }
+@media (max-width: 760px) { .archive-body { grid-template-columns: 1fr; grid-template-rows: 40% 1fr; } .archive-body nav { border-right: 0; border-bottom: 1px solid #eaddd7; } }

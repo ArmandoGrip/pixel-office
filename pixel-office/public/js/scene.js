@@ -163,6 +163,22 @@ class Scene {
     return Math.abs(x - b.x) <= b.w / 2 + 4 && y >= b.bottom - b.h - 4 && y <= b.bottom + 20;
   }
 
+  hitArchive(x, y) {
+    const a = LAYOUT.archive;
+    return Math.abs(x - a.x) <= a.w / 2 + 2 && y >= a.bottom - a.h - 2 && y <= a.bottom;
+  }
+
+  /** over the furniture: the plate on the bookshelf that is the archive */
+  static archivePlate(ctx, hover) {
+    const a = LAYOUT.archive;
+    if (hover) {
+      ctx.strokeStyle = "#f0bd4a";
+      ctx.lineWidth = 3;
+      ctx.beginPath(); ctx.roundRect(a.x - a.w / 2, a.bottom - a.h, a.w, a.h, 8); ctx.stroke();
+    }
+    Scene.sign(ctx, a.x, a.bottom - a.h + 2, "АРХИВ");
+  }
+
   /** unread: results nobody has opened yet */
   draw(ctx, { hover = false, unread = 0 } = {}) {
     if (!this.built) this.build();

@@ -145,7 +145,8 @@ files, and pick a folder. This needs a signed-in `claude` command, found through
   subagents. Run without `--tasks` to watch other sessions.
 - Agents can only read files by default. The second mode lets them edit files in
   the chosen folder, on the current git branch. Shell commands, git, web access,
-  project hooks, and MCP servers are always off (`claude --restricted`).
+  project hooks, and other MCP servers are always off (`claude --restricted`). The only
+  exception is the shared [knowledge archive](#knowledge-archive).
 - Agents can read everything in the folder, including `.env` files.
 - Every request needs the key from the terminal, which changes on each start.
 - Only the `--tasks` folder and folders Claude Code already worked in are offered.
@@ -168,6 +169,21 @@ employees in their own offices. Subagents still come and go in the development r
   animation only and costs nothing; `--walk-every 60` slows it down, `0` turns it off.
 - Permissions are the same as for the boss. Shell commands stay blocked, so the
   system administrator prepares commands but does not run them.
+
+### Knowledge archive
+
+With `--tasks` all employees share an archive of project notes, decisions, documents,
+and diagrams in `~/.pixel-office/archive` (`--archive FOLDER`), outside the projects.
+
+- Agents search it before work and save what other tasks can use, in the read-only mode
+  too. They reach it only through the tools of `server/archive-mcp.mjs` and cannot delete.
+- Open it with the "Архив" button or the bookshelf next to the boss: search, view, add
+  files up to 25 MB, delete. Files can also be put straight into the folder.
+- Replaced (up to 50 versions per document) and deleted files stay in `.history` and can
+  be restored in the same window. Changes made outside the office are not recorded there.
+- `.env`, key files, and texts that look like passwords or tokens are refused. The check
+  does not catch everything and skips files put into the folder by hand.
+- The page needs the key from the terminal. Files are not encrypted or backed up.
 
 Zoom with the mouse wheel and drag to move around.
 
@@ -230,6 +246,8 @@ pixel-office/
 ├── skills/pixel-office/            Implicit invocation and sidebar behavior
 ├── server/server.mjs               Rollout parser, state bridge, SSE, static server
 ├── server/boss.mjs                 Runs tasks from the page (`--tasks`)
+├── server/archive.mjs              Knowledge archive: files, versions, search
+├── server/archive-mcp.mjs          The archive as tools for the agents
 ├── server/guard.mjs                Lets a reply reach only the chosen subagent
 ├── server/claude.mjs               Claude Code transcript reader
 ├── server/mcp.mjs                  MCP status tool and bridge bootstrap
@@ -260,6 +278,8 @@ edit it and run:
 ```bash
 node tools/draw_assets.mjs
 ```
+
+Run the archive tests with `node --test test/*.mjs`.
 
 Use the demo and replay modes to verify employee click targets, output-history
 updates, bubble anchors, delivery order, rest positions, recall, and failure

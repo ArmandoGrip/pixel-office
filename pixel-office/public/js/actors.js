@@ -659,7 +659,7 @@ class Office {
     Boss.update(now, this.anyWorking());
   }
 
-  draw(ctx, now) {
+  draw(ctx, now, { overArchive = false } = {}) {
     // z-order: boss (back) -> entities sorted by feet y -> bubbles on top
     Boss.draw(ctx, now);
 
@@ -698,6 +698,7 @@ class Office {
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) e.draw();
 
+    Scene.archivePlate(ctx, overArchive);
     for (const room of LAYOUT.rooms) Scene.sign(ctx, room.sign, room.y - 34, room.name);
     LAYOUT.staffDesks.forEach((d, i) => {
       const w = owners.get(d);

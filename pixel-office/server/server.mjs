@@ -13,7 +13,8 @@
  * Usage:
  *   node server.mjs [--port 8791] [--demo] [--replay FILE [--speed N]]
  *                   [--sessions-dir DIR] [--claude-dir DIR]
- *                   [--tasks [FOLDER] [--claude-bin FILE] [--team-file FILE] [--parallel 3]]
+ *                   [--tasks [FOLDER] [--claude-bin FILE] [--team-file FILE] [--parallel 3]
+ *                    [--archive FOLDER]]
  *                   [--walk-every SECONDS]  (0: free employees stay at their desks)
  *
  * --tasks lets the page give tasks to the boss (see boss.mjs) and shows only the
@@ -28,6 +29,7 @@ import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { createBoss, findClaude } from "./boss.mjs";
 import { createTeam } from "./team.mjs";
+import { createArchive } from "./archive.mjs";
 import { agentEvents, listSubagents, newestSession, parentOutcome, sessionFile } from "./claude.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -143,7 +145,11 @@ function walk({ ids, kind, ms, back }) {
   return notes.join(" ") + " Claude для этого не запускался.";
 }
 
+// knowledge shared by all employees; outside of the projects, so git never sees it
+const archive = TASKS ? createArchive(opt("archive", path.join(os.homedir(), ".pixel-office", "archive"))) : null;
+
 const boss = TASKS ? createBoss({
+  archive,
   team, parallel: Math.max(1, Math.min(6, Number(opt("parallel", 3)) || 3)),
   folder: TASKS_FOLDER, claudeBin: opt("claude-bin", null), projectsDir: CLAUDE_DIR,
   origins: new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]),
@@ -1019,7 +1025,7 @@ const server = http.createServer((req, res) => {
   }
   if (TASKS) {
     res.setHeader("Content-Security-Policy",
-      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+      "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
     res.setHeader("Referrer-Policy", "no-referrer");
   }
 
@@ -1078,6 +1084,7 @@ server.listen(PORT, HOST, () => {
     if (boss) {
       console.log("[pixel-office] Задачи боссу включены. Откройте эту ссылку и никому её не давайте:");
       console.log(`[pixel-office]   http://localhost:${PORT}/#key=${boss.key}`);
+      console.log(`[pixel-office] Архив знаний: ${archive.root}`);
       if (!findClaude(opt("claude-bin", null))) {
         console.log("[pixel-office] Команда claude не найдена. Установка: https://code.claude.com/docs/en/setup");
       }
