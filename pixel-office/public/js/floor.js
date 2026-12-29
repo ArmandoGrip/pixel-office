@@ -13,8 +13,8 @@ const LAYOUT = {
   // Its front tabletop edge starts at SVG y=50, logical y≈235.
   bossDeskProps: {
     surfaceY: 236,
-    notes: { x: 1114, y: 207, w: 60, h: 29 },
-    journal: { x: 1237, y: 204, w: 63, h: 32 },
+    notes: { x: 1055, y: 207, w: 60, h: 29 },
+    journal: { x: 1287, y: 204, w: 63, h: 32 },
     delivered: { x: 1176, y: 236, w: 20 },
   },
   // the queue goes from the boss through his door to the entrance hall

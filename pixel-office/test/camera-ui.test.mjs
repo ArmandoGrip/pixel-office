@@ -38,7 +38,7 @@ function harness(storage=new Map()){
     performance:{now:()=>now},requestAnimationFrame:fn=>frames.push(fn),
     Office,Scene,People:people,TaskBoard:{latest:()=>1},
     localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
-    SecretaryWindow:{hit:(x,y)=>x>=1114&&x<=1174&&y>=207&&y<=236,revision:()=>0,open:()=>notes++},JournalWindow:{enabled:()=>true,hit:(x,y)=>x>=1237&&x<=1300&&y>=204&&y<=236,revision:()=>0,openJournal:()=>journal++,openRanking:()=>ranking++},Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
+    SecretaryWindow:{hit:(x,y)=>x>=1055&&x<=1115&&y>=207&&y<=236,revision:()=>0,open:()=>notes++},JournalWindow:{enabled:()=>true,hit:(x,y)=>x>=1287&&x<=1350&&y>=204&&y<=236,revision:()=>0,openJournal:()=>journal++,openRanking:()=>ranking++},Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
     WorkerWindow:{onRead:noop},ProjectRooms:{onMapFocus:noop,create:()=>created++,spriteUrl:()=>new Promise(()=>{})},
     SPRITES:{load:()=>Promise.resolve(),setScale:noop,draw:noop},EventSource:class{}});
   for(const name of ["floor","workstations","project-map","camera","main"]){
@@ -102,7 +102,7 @@ test("minimap panel can be hidden and restored, and its visibility survives relo
 
 test("clicking the actual boss desk journal or existing award opens the correct window",async()=>{
  const h=harness();await Promise.resolve();await Promise.resolve();h.tick();
- for(const [x,y] of [[1268,220],[922,80],[1144,222]]){
+ for(const [x,y] of [[1317,220],[922,80],[1085,222]]){
    const t=h.transform(),sx=(x*t[0]+t[4])/2,sy=(y*t[3]+t[5])/2+50;
    h.stage.emit("pointerdown",{clientX:sx,clientY:sy});h.stage.emit("pointerup",{clientX:sx,clientY:sy});h.stage.emit("click",{clientX:sx,clientY:sy});
  }
