@@ -1,4 +1,4 @@
-/* sprite loader + shared layout constants */
+/* sprite loader; where things stand is in floor.js */
 "use strict";
 
 const SPRITES = (() => {
@@ -33,8 +33,17 @@ const SPRITES = (() => {
     trash:         ["trash.svg", 34],
     clock:         ["prop_clock.svg", 40],
     water:         ["prop_water.svg", 46],
-    cushion:       ["cushion.svg", 66],
+    pouf:          ["pouf.svg", 74],
+    billiard:      ["billiard.svg", 310],
+    tv:            ["tv.svg", 220],
+    kitchen:       ["kitchen.svg", 380],
+    fridge:        ["fridge.svg", 84],
+    table:         ["table.svg", 156],
   };
+  // the same poses for women: woman_<pose>
+  for (const [name, [file, width]] of Object.entries(MANIFEST)) {
+    if (file.startsWith("worker_")) MANIFEST["woman_" + name] = [file.replace("worker_", "woman_"), width];
+  }
   const images = {};
   let loaded = 0, total = Object.keys(MANIFEST).length;
 
@@ -89,41 +98,3 @@ const SPRITES = (() => {
 
   return { load, setScale, get, draw };
 })();
-
-/* office layout (logical 1280x720) */
-const LAYOUT = {
-  W: 1280, H: 720,
-  wallBottom: 150,
-  boss: { x: 640, deskBottom: 352, chairBottom: 305, bossBottom: 256,
-          headX: 640, headY: 180, frontY: 396 },
-  // two columns in the aisle, then two more beside them for a long queue
-  queueSlots: [
-    { x: 640, y: 396 }, { x: 596, y: 472 }, { x: 684, y: 472 },
-    { x: 596, y: 550 }, { x: 684, y: 550 }, { x: 596, y: 628 }, { x: 684, y: 628 },
-    { x: 596, y: 706 }, { x: 684, y: 706 },
-    { x: 530, y: 452 }, { x: 742, y: 452 }, { x: 530, y: 620 }, { x: 742, y: 620 },
-    { x: 530, y: 700 }, { x: 742, y: 700 },
-  ],
-  // the picture on the wall behind the boss opens the task board
-  board: { x: 452, bottom: 120, w: 100, h: 76 },
-  door: { x: 640, y: 706 },
-  aisleX: 640,
-  chaise: { x: 1160, y: 712 },
-  // rest corner: chaise, floor cushions, then coffee spots by the water cooler
-  restSpots: [
-    { x: 1160, y: 700, kind: "chaise" },
-    { x: 1052, y: 706, kind: "cushion" },
-    { x: 986,  y: 710, kind: "cushion" },
-    { x: 100,  y: 340, kind: "coffee" },
-    { x: 152,  y: 346, kind: "coffee" },
-    { x: 916,  y: 712, kind: "cushion" },
-    { x: 86,   y: 392, kind: "coffee" },
-    { x: 130,  y: 370, kind: "coffee" },
-  ],
-  cushions: [ {x: 1052, y: 710}, {x: 986, y: 714}, {x: 916, y: 716} ],
-  trashBins: [ {x: 838, y: 372}, {x: 520, y: 495}, {x: 760, y: 495} ],
-  desks: [
-    { x: 140,  y: 490 }, { x: 375,  y: 490 }, { x: 845,  y: 490 }, { x: 1080, y: 490 },
-    { x: 140,  y: 645 }, { x: 375,  y: 645 }, { x: 845,  y: 645 }, { x: 1080, y: 645 },
-  ],
-};

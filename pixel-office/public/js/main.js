@@ -37,11 +37,11 @@
       BossPanel.snapshot(snapshot);
     }
     // below the canvas, so it can never cover the boss
-    const idle = gotSnapshot && n === 0 && !People.all.size;
+    const idle = gotSnapshot && [...People.all.values()].every(p => p.staff && p.state === "idle" && !p.waiting);
     hint.classList.toggle("idle", idle);
     hint.textContent = !idle ? HINT
       : BossPanel.isRunning() ? "Босс разбирает задачу, сотрудники скоро придут"
-      : BossPanel.isEnabled() ? "Нажмите на босса, чтобы дать задачу. Сотрудники придут, когда он её раздаст"
+      : BossPanel.isEnabled() ? "Нажмите на босса или на постоянного сотрудника, чтобы дать задачу. Колесо мыши приближает офис"
       : "Сейчас никто не работает. Сотрудники придут, когда Codex или Claude Code запустит субагентов";
     Boss.invite(idle && BossPanel.isEnabled() && !BossPanel.isRunning());
   }
@@ -52,6 +52,22 @@
   /** make the picture in the office match what is known about a worker */
   function place(p) {
     const seen = People.isSeen(p), latest = TaskBoard.latest();
+    if (p.staff) {
+      // the secretary sits at the entrance, the others have offices
+      const staff = [...People.all.values()].filter(x => x.staff);
+      const front = staff.find(x => x.id === "st-secretary") || staff.find(x => /^секретар/i.test(x.role));
+      const rest = staff.filter(x => x !== front);
+      const w = office.seat(p, p === front ? LAYOUT.secretary : rest.indexOf(p));
+      w.setText(p.text || "");
+      if (p.state === "working") w.state = "working";
+      else if (p.state === "failed" && !seen) { w.state = "failed_idle"; w.bubble.mood = "error"; }
+      else if (p.state === "completed" && !seen) {
+        w.onCompleted();
+        const slot = w.queueSlot();
+        w.x = slot.x; w.y = slot.y; w.waypoints = [];
+      }
+      return;
+    }
     if (p.state !== "working" && seen && latest && p.no !== latest) return;   // went home
     const w = office.spawn(p.id, p.name, p.no);
     w.setText(p.text || "");
@@ -64,7 +80,7 @@
     } else {
       w.state = "resting";
       const s = w.restSpot = claimRestSpot(w.id);
-      w.x = s.kind === "chaise" ? s.x - 46 : s.x;
+      w.x = s.x;
       w.y = s.y;
       w.bubble.mood = "dim";
     }
@@ -126,6 +142,13 @@
           changed(p);
           break;
         }
+        case "person": {                      // new work for a permanent employee
+          const p = msg.person, w = office.get(p.id);
+          People.all.set(p.id, p);
+          if (w) { w.no = p.no; w.setText("Приступаю к работе…"); }
+          changed(p);
+          break;
+        }
         case "task":
           if (person) { person.task = msg.task; changed(person); }
           break;
@@ -155,7 +178,7 @@
             w?.onFailed(now);
           }
           changed(person);                    // an open window marks it as read
-          if (msg.state === "completed" && People.isSeen(person)) w?.onRead(now);
+          if (msg.state !== "recalled" && People.isSeen(person)) w?.onRead(now);
           break;
         }
         case "task-update": {
@@ -193,6 +216,45 @@
     TaskBoard.render();
   });
 
+  /* zoom with the wheel, move by dragging; x, y is the top left corner shown */
+  const view = { z: 1, x: 0, y: 0 };
+  function clampView() {
+    view.x = Math.max(0, Math.min(LAYOUT.W * (1 - 1 / view.z), view.x));
+    view.y = Math.max(0, Math.min(LAYOUT.H * (1 - 1 / view.z), view.y));
+    document.getElementById("zoom-reset").classList.toggle("hidden", view.z === 1);
+  }
+  function zoomAt(point, z) {
+    view.z = Math.max(1, Math.min(3, z));
+    if (view.z < 1.02) view.z = 1;
+    view.x = point.x - point.sx / view.z;
+    view.y = point.y - point.sy / view.z;
+    clampView();
+  }
+  canvas.addEventListener("wheel", ev => {
+    const point = canvasPoint(ev);
+    if (!point) return;
+    ev.preventDefault();
+    zoomAt(point, view.z * Math.exp(-Math.max(-100, Math.min(100, ev.deltaY)) * 0.002));
+  }, { passive: false });
+  let drag = null, dragged = false;
+  canvas.addEventListener("pointerdown", ev => {
+    dragged = false;
+    const point = canvasPoint(ev);
+    drag = point && ev.button === 0 ? { sx: point.sx, sy: point.sy, x: view.x, y: view.y } : null;
+  });
+  window.addEventListener("pointerup", () => { drag = null; });
+  window.addEventListener("pointermove", ev => {
+    const point = drag && canvasPoint(ev);
+    if (!point) return;
+    const dx = point.sx - drag.sx, dy = point.sy - drag.sy;
+    if (!dragged && Math.hypot(dx, dy) < 8) return;
+    dragged = view.z > 1;
+    view.x = drag.x - dx / view.z;
+    view.y = drag.y - dy / view.z;
+    clampView();
+  });
+  document.getElementById("zoom-reset").onclick = () => { view.z = 1; clampView(); };
+
   function canvasPoint(ev) {
     const r = canvas.getBoundingClientRect();
     const scale = Math.min(r.width / LAYOUT.W, r.height / LAYOUT.H);
@@ -201,12 +263,12 @@
     const x = (ev.clientX - left) / scale;
     const y = (ev.clientY - top) / scale;
     if (x < 0 || x > LAYOUT.W || y < 0 || y > LAYOUT.H) return null;
-    return { x, y };
+    return { x: view.x + x / view.z, y: view.y + y / view.z, sx: x, sy: y };
   }
 
   canvas.addEventListener("click", (ev) => {
     const point = canvasPoint(ev);
-    if (!point) return;
+    if (!point || dragged) return;
     // Employees with lower feet are drawn later, so test those first.
     const workers = [...office.workers.values()].sort((a, b) => {
       const ab = a.hitBounds(), bb = b.hitBounds();
@@ -217,33 +279,41 @@
     }
     if (scene.hitBoard(point.x, point.y)) TaskBoard.open();
     else if (Boss.hitTest(point.x, point.y)) BossPanel.open();
+    else if (BossPanel.isEnabled() && office.freeOffice(point)) TeamWindow.open();
   });
   let overBoard = false;
   canvas.addEventListener("mousemove", (ev) => {
     const point = canvasPoint(ev);
     overBoard = !!point && scene.hitBoard(point.x, point.y);
-    canvas.style.cursor = point && (overBoard || Boss.hitTest(point.x, point.y) || [...office.workers.values()]
+    canvas.style.cursor = point && (overBoard || Boss.hitTest(point.x, point.y) || (BossPanel.isEnabled() && office.freeOffice(point)) || [...office.workers.values()]
       .some(w => w.hitTest(point.x, point.y))) ? "pointer" : "default";
   });
 
   /* ------------------------------------------------------------ loop */
   let last = performance.now();
-  let scale = 0;
+  let scale = 0, wanted = 0, wantedAt = 0;
   /** draw at the real number of screen pixels, so that the picture stays sharp */
   function fit() {
     const r = canvas.getBoundingClientRect();
-    const want = Math.max(0.5, Math.min(3, Math.min(r.width / LAYOUT.W, r.height / LAYOUT.H) * (devicePixelRatio || 1)));
-    if (!r.width || Math.abs(want - scale) < 0.005) return;
+    const base = Math.max(0.4, Math.min(3, Math.min(r.width / LAYOUT.W, r.height / LAYOUT.H) * (devicePixelRatio || 1)));
+    if (!r.width) return;
+    if (canvas.width !== Math.round(LAYOUT.W * base)) {
+      canvas.width = Math.round(LAYOUT.W * base);
+      canvas.height = Math.round(LAYOUT.H * base);
+    }
+    // pictures are redrawn for the new size once zooming stops
+    const want = Math.min(3, base * view.z), now = performance.now();
+    if (want !== wanted) { wanted = want; wantedAt = now; }
+    if (Math.abs(want - scale) < 0.005 || (scale && now - wantedAt < 160)) return;
     scale = want;
-    canvas.width = Math.round(LAYOUT.W * scale);
-    canvas.height = Math.round(LAYOUT.H * scale);
     SPRITES.setScale(scale);
     scene.setScale(scale);
   }
 
   function frame(now) {
     fit();
-    ctx.setTransform(canvas.width / LAYOUT.W, 0, 0, canvas.height / LAYOUT.H, 0, 0);
+    const kx = canvas.width / LAYOUT.W * view.z, ky = canvas.height / LAYOUT.H * view.z;
+    ctx.setTransform(kx, 0, 0, ky, -view.x * kx, -view.y * ky);
     const dt = Math.min(100, now - last);
     last = now;
     office.update(now, dt);
@@ -253,7 +323,7 @@
     requestAnimationFrame(frame);
   }
 
-  ctx.fillStyle = "#3a2c1e";
+  ctx.fillStyle = "#4a3d5c";
   ctx.fillRect(0, 0, LAYOUT.W, LAYOUT.H);
   ctx.fillStyle = "#ffe9c9";
   ctx.font = "16px sans-serif";

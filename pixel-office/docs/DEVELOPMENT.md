@@ -248,12 +248,12 @@ app 浏览器侧边栏的本地服务器列表。
 
 ### 6.1 分层与渲染
 
-- 逻辑分辨率 1280×720，`image-rendering: pixelated` + 
+- 逻辑分辨率 2400×1350，`image-rendering: pixelated` + 
   `imageSmoothingEnabled=false` 保证像素锐利。
 - 每帧顺序：静态层（scene.js 离屏 canvas，仅构建一次）→ Boss →
   实体数组按脚底 y 排序绘制（正确遮挡）→ 气泡层（永远最上）。
-- 资源清单与全部布局坐标集中在 `sprites.js`（`MANIFEST` + `LAYOUT`），
-  改布局只动这一个文件。
+- 资源清单在 `sprites.js`（`MANIFEST`）；房间、墙、家具、座位坐标与寻路在
+  `floor.js`（`LAYOUT` 2400×1350 + `route()`），改布局只动 `floor.js`。
 
 ### 6.2 员工状态机（actors.js `Worker`）
 
@@ -426,7 +426,9 @@ node server/server.mjs --replay ~/.codex/sessions/2026/08/16/rollout-....jsonl -
 | `server/server.mjs` | 631 | 桥接：日志索引/tail、状态机、SSE、静态服务、侧边栏注册、demo/replay |
 | `server/mcp.mjs` | 165 | 插件 MCP：拉起桥接、状态工具 |
 | `scripts/launch_pixel_office_mcp` | 34 | MCP 的 node 查找启动器 |
-| `public/js/sprites.js` | 116 | 资源清单 + LAYOUT 全部坐标 |
+| `public/js/sprites.js` | 116 | 资源清单 |
+| `public/js/floor.js` | — | 平面图 LAYOUT、绕墙寻路 route() |
+| `server/team.mjs` | — | 常驻员工名单（~/.pixel-office/team.json） |
 | `public/js/scene.js` | 77 | 静态背景层（地板/墙/装饰） |
 | `public/js/actors.js` | 495 | 员工/老板状态机、动画、z-order、名牌 |
 | `public/js/bubbles.js` | 281 | 云朵/喊话气泡引擎、换行/滚动/裁剪 |

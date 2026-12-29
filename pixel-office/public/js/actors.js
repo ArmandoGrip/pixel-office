@@ -6,7 +6,7 @@
 */
 "use strict";
 
-const WALK_SPEED = 150;         // px/s
+const WALK_SPEED = 210;         // px/s
 const FRAME_MS = 170;           // walk frame flip
 const ZZZ_MS = 950;
 
@@ -29,15 +29,37 @@ function releaseRestSpot(id) {
   for (const [i, owner] of restSpotOwners) if (owner === id) restSpotOwners.delete(i);
 }
 
-function corridorY(deskY) { return deskY + 20; }
+/** small light sign with a status dot, used on desks */
+function plate(ctx, x, y, label, color) {
+  ctx.save();
+  ctx.font = "16px 'Segoe UI','Helvetica Neue',sans-serif";
+  const w = ctx.measureText(label).width + 28;
+  ctx.fillStyle = "#fff6dc";
+  ctx.shadowColor = "rgba(58,32,60,.35)";
+  ctx.shadowBlur = 5;
+  ctx.beginPath();
+  ctx.roundRect(x, y, w, 23, 8);
+  ctx.fill();
+  ctx.shadowColor = "transparent";
+  ctx.fillStyle = "#3a2c3c";
+  ctx.textBaseline = "middle";
+  ctx.fillText(label, x + 20, y + 12.5);
+  ctx.fillStyle = color;
+  ctx.beginPath();
+  ctx.arc(x + 11, y + 11.5, 4, 0, Math.PI * 2);
+  ctx.fill();
+  ctx.restore();
+}
 
 class Worker {
-  constructor(id, name, deskIdx, no) {
+  constructor(id, name, deskIdx, no, staff = false) {
     this.id = id;
+    this.look = "";                           // sprite prefix
+    this.staff = staff;                      // permanent: has an own desk, never leaves
     this.no = no || null;                    // task number, worn on the back
     this.name = name;
     this.deskIdx = deskIdx;                  // -1 => no desk (overflow)
-    this.desk = deskIdx >= 0 ? LAYOUT.desks[deskIdx] : null;
+    this.desk = deskIdx >= 0 ? (staff ? LAYOUT.staffDesks : LAYOUT.desks)[deskIdx] : null;
     this.state = "spawning";
     this.x = LAYOUT.door.x;
     this.y = LAYOUT.door.y;
@@ -55,23 +77,12 @@ class Worker {
       this.waypoints = this.pathTo(this.desk.x - 12, this.desk.y + 4);
     } else {
       // overflow: stand by the door with a briefcase
-      this.waypoints = [{ x: LAYOUT.door.x - 180 + (id.charCodeAt(3) % 5) * 46, y: LAYOUT.door.y - 6 }];
+      this.waypoints = [{ x: LAYOUT.door.x - 100 + (id.charCodeAt(3) % 5) * 50, y: LAYOUT.door.y - 6 }];
     }
   }
 
   /* ---------- movement ---------------------------------------------- */
-  pathTo(x, y) {
-    // L-shaped walk through the aisle so he never crosses desks
-    const pts = [];
-    const corr = this.y <= 567 ? 512 : 668;
-    if (Math.abs(this.x - LAYOUT.aisleX) > 40) {
-      pts.push({ x: this.x, y: corr });
-      pts.push({ x: LAYOUT.aisleX, y: corr });
-    }
-    pts.push({ x: LAYOUT.aisleX, y });
-    pts.push({ x, y });
-    return pts;
-  }
+  pathTo(x, y) { return route(this, { x, y }); }
 
   moveStep(now, dt) {
     if (!this.waypoints.length) return false;
@@ -114,19 +125,34 @@ class Worker {
 
   /** the user opened the result: hand the paper over and go to rest */
   onRead(now) {
+    if (this.staff && this.state.startsWith("failed")) { this.goHome(); return; }
     if (this.state !== "delivering") return;
     this.leaveQueue();
     deliveredPile = Math.min(deliveredPile + 1, 6);
     Boss.nod(now);
+    if (this.staff) { this.goHome(); return; }
     this.state = "rest_walk";
     this.restSpot = claimRestSpot(this.id);
     const s = this.restSpot;
-    this.waypoints = this.pathTo(s.kind === "chaise" ? s.x - 46 : s.x, s.y);
+    this.waypoints = this.pathTo(s.x, s.y);
+  }
+
+  /** a permanent employee returns to the own desk and waits for work */
+  goHome() {
+    this.throwAnim = null;
+    this.bubble.mood = "normal";
+    this.state = "returning";
+    this.waypoints = this.seated() ? [] : this.pathTo(this.desk.x - 12, this.desk.y + 4);
+  }
+
+  /** already at the desk */
+  seated() {
+    return !!this.desk && Math.abs(this.x - this.desk.x + 12) < 3 && Math.abs(this.y - this.desk.y - 4) < 3;
   }
 
   /** a new task has begun and this one is finished: go home */
   onLeave() {
-    if (this.state === "leaving") return;
+    if (this.staff || this.state === "leaving") return;
     this.leaveQueue();
     releaseRestSpot(this.id);
     this.throwAnim = null;
@@ -143,7 +169,7 @@ class Worker {
     this.bubble.mood = "normal";
     releaseRestSpot(this.id);
     this.restSpot = null;
-    if (this.desk) this.waypoints = this.pathTo(this.desk.x - 12, this.desk.y + 4);
+    if (this.desk) this.waypoints = this.seated() ? [] : this.pathTo(this.desk.x - 12, this.desk.y + 4);
   }
 
   onFailed(now) {
@@ -162,7 +188,7 @@ class Worker {
       }
     }
     this.bin = bin;
-    this.waypoints = this.pathTo(bin.x - 20, bin.y + 12);
+    this.waypoints = this.pathTo(bin.x + 24, bin.y + 20);
     this.bubble.mood = "error";
   }
 
@@ -222,6 +248,10 @@ class Worker {
         if (!this.moveStep(now, dt)) this.state = "failed_idle";
         break;
       case "failed_idle":
+      case "idle":
+        break;
+      case "returning":
+        if (!this.moveStep(now, dt)) this.state = "idle";
         break;
       case "leaving":
         if (!this.moveStep(now, dt)) this.gone = true;
@@ -232,7 +262,7 @@ class Worker {
   /* ---------- drawing ------------------------------------------------ */
   isWalking() {
     return this.waypoints.length > 0 &&
-      ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back", "leaving"].includes(this.state);
+      ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back", "leaving", "returning"].includes(this.state);
   }
 
   /** task number on the shirt; y is the middle of the back */
@@ -257,12 +287,12 @@ class Worker {
       let name;
       if (Math.abs(dx) >= Math.abs(dy)) {
         name = this.frame ? "walk_side_a" : "walk_side_b";
-        SPRITES.draw(ctx, name, this.x, this.y, { flip: this.facing === 1, alpha: this.alpha });
+        SPRITES.draw(ctx, this.look + name, this.x, this.y, { flip: this.facing === 1, alpha: this.alpha });
       } else {
         name = dy < 0 ? "walk_back" : "walk_front";
         // subtle 2-frame hop so vertical walks don't look static
         const y = this.y + (this.frame ? -2 : 0);
-        SPRITES.draw(ctx, name, this.x, y, { alpha: this.alpha });
+        SPRITES.draw(ctx, this.look + name, this.x, y, { alpha: this.alpha });
         if (dy < 0) this.drawNo(ctx, this.x - 1, y - 37);
       }
       return;
@@ -271,7 +301,7 @@ class Worker {
     switch (this.state) {
       case "delivering": {
         // facing the boss with the result in his hand
-        SPRITES.draw(ctx, "stand_back", this.x, this.y);
+        SPRITES.draw(ctx, this.look + "stand_back", this.x, this.y);
         this.drawNo(ctx, this.x - 1, this.y - 37);
         ctx.save();
         ctx.translate(this.x + 22, this.y - 32 + Math.sin(now / 500 + this.bobT) * 1.5);
@@ -289,60 +319,72 @@ class Worker {
         break;
       }
       case "failed": {
-        SPRITES.draw(ctx, "documents", this.x, this.y);
+        SPRITES.draw(ctx, this.look + "documents", this.x, this.y);
         break;
       }
       case "resting": {
-        // lounging depends on the spot: chaise tilt / cushion sit / coffee stand
-        const kind = this.restSpot ? this.restSpot.kind : "cushion";
+        // chaise tilt / sitting on a pouf / playing at the TV / billiards / coffee
+        const kind = this.restSpot ? this.restSpot.kind : "coffee";
         if (kind === "chaise") {
-          SPRITES.draw(ctx, "sit_naked", this.x + 38, this.y - 4, { rotate: -0.16 });
-        } else if (kind === "cushion") {
-          SPRITES.draw(ctx, "sit_naked", this.x, this.y - 4);
+          SPRITES.draw(ctx, this.look + "sit_naked", this.x, this.y - 24, { rotate: -0.16 });
+        } else if (kind === "pouf") {
+          SPRITES.draw(ctx, this.look + "sit_naked", this.x, this.y - 22);
+        } else if (kind === "game") {
+          SPRITES.draw(ctx, this.look + "upper_back", this.x, this.y - 24 + Math.sin(now / 180 + this.bobT) * 1.2);
+        } else if (kind === "billiard") {
+          SPRITES.draw(ctx, this.look + "stand_back", this.x, this.y);
+          ctx.save();                         // the cue
+          ctx.lineCap = "round";
+          for (const [color, width, k] of [["#e8c48e", 4, 1], ["#6b4030", 5, 0.4]]) {
+            ctx.strokeStyle = color; ctx.lineWidth = width;
+            ctx.beginPath();
+            ctx.moveTo(this.x + 25, this.y - 4); ctx.lineTo(this.x + 25 + 9 * k, this.y - 4 - 96 * k);
+            ctx.stroke();
+          }
+          ctx.restore();
         } else {
-          SPRITES.draw(ctx, "coffee", this.x, this.y);
+          SPRITES.draw(ctx, this.look + "coffee", this.x, this.y);
         }
         break;
       }
       case "failed_idle": {
         // face-down on the desk: slumped low, only the back of the head shows
         if (this.desk) {
-          SPRITES.draw(ctx, "upper_back", this.desk.x - 8, this.desk.y - 18);
+          SPRITES.draw(ctx, this.look + "upper_back", this.desk.x - 8, this.desk.y - 18);
           this.drawNo(ctx, this.desk.x - 9, this.desk.y - 36);
-        } else SPRITES.draw(ctx, "stand_front", this.x, this.y);
+        } else SPRITES.draw(ctx, this.look + "stand_front", this.x, this.y);
         break;
       }
+      case "idle":
+      case "returning":
+      case "recalled":
       case "working": {
         if (this.desk) {
-          const bob = Math.sin(this.bobT / 140) * 1.6;
-          SPRITES.draw(ctx, "upper_back", this.desk.x - 8, this.desk.y + 2 + bob);
-          this.drawNo(ctx, this.desk.x - 9, this.desk.y - 16 + bob);
+          const bob = this.state === "working" ? Math.sin(this.bobT / 140) * 1.6 : 0;
+          SPRITES.draw(ctx, this.look + "upper_back", this.desk.x - 8, this.desk.y + 2 + bob);
+          if (this.state !== "idle") this.drawNo(ctx, this.desk.x - 9, this.desk.y - 16 + bob);
         } else {
-          SPRITES.draw(ctx, "briefcase", this.x, this.y);
+          SPRITES.draw(ctx, this.look + "briefcase", this.x, this.y);
         }
         break;
       }
       default:
-        SPRITES.draw(ctx, "stand_front", this.x, this.y, { alpha: this.alpha });
+        SPRITES.draw(ctx, this.look + "stand_front", this.x, this.y, { alpha: this.alpha });
     }
   }
 
   visualPose() {
     if (this.isWalking()) return { x: this.x, y: this.y, sprite: "walk_front" };
-    if (this.state === "working" && this.desk) {
+    if (["working", "idle", "returning", "recalled"].includes(this.state) && this.desk) {
       return { x: this.desk.x - 8, y: this.desk.y + 2, sprite: "upper_back" };
     }
     if (this.state === "failed_idle" && this.desk) {
       return { x: this.desk.x - 8, y: this.desk.y - 18, sprite: "upper_back" };
     }
     if (this.state === "resting") {
-      const kind = this.restSpot ? this.restSpot.kind : "cushion";
-      if (kind === "chaise") {
-        return { x: this.x + 38, y: this.y - 4, sprite: "sit_naked", pad: 14 };
-      }
-      if (kind === "cushion") {
-        return { x: this.x, y: this.y - 4, sprite: "sit_naked" };
-      }
+      const kind = this.restSpot ? this.restSpot.kind : "coffee";
+      if (kind === "chaise" || kind === "pouf") return { x: this.x, y: this.y - 22, sprite: "sit_naked" };
+      if (kind === "game") return { x: this.x, y: this.y - 24, sprite: "upper_back" };
       return { x: this.x, y: this.y, sprite: "coffee" };
     }
     if (this.state === "working" && !this.desk) {
@@ -357,7 +399,7 @@ class Worker {
   headPos() {
     const pose = this.visualPose();
     const sprite = SPRITES.get(pose.sprite);
-    return { x: pose.x, y: pose.y - (sprite?.h || 90) + 20 };
+    return { x: pose.x, y: pose.y - (sprite?.h || 90) + 14 };
   }
 
   hitBounds() {
@@ -377,16 +419,16 @@ class Worker {
   /** name over the head of a worker waiting in the queue */
   drawTag(ctx, x, y) {
     ctx.save();
-    ctx.font = "bold 11px 'Segoe UI','Helvetica Neue',sans-serif";
+    ctx.font = "bold 15px 'Segoe UI','Helvetica Neue',sans-serif";
     let label = this.name;
-    while (label.length > 2 && ctx.measureText(label).width > 72) label = label.slice(0, -1);
+    while (label.length > 2 && ctx.measureText(label).width > 82) label = label.slice(0, -1);
     if (label !== this.name) label = label.slice(0, -1).trimEnd() + "…";
     const w = ctx.measureText(label).width + 10;
     ctx.fillStyle = "#fff6dc";
     ctx.shadowColor = "rgba(58,32,60,.35)";
     ctx.shadowBlur = 5;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - 8, w, 16, 6);
+    ctx.roundRect(x - w / 2, y - 11, w, 22, 8);
     ctx.fill();
     ctx.shadowColor = "transparent";
     ctx.fillStyle = "#3a2c3c";
@@ -399,7 +441,7 @@ class Worker {
   drawBubble(ctx, now) {
     // no bubble in the queue or on the way anywhere: it would cover the boss.
     // Those who rest have been read already.
-    const hidden = ["delivering", "resting"].includes(this.state) || this.isWalking();
+    const hidden = ["delivering", "resting", "idle"].includes(this.state) || this.isWalking();
     this.bubble.visible = !hidden;
     const h = this.headPos();
     if (this.state === "delivering" && !this.waypoints.length) this.drawTag(ctx, h.x, this.y - 88);
@@ -512,6 +554,18 @@ class Office {
     this.usedDesks = new Map(); // id -> deskIdx
   }
 
+  /** a permanent employee, sitting at the desk number i */
+  seat(p, i) {
+    const w = new Worker(p.id, p.name, i, p.no, true);
+    w.role = p.role || "";
+    if (p.look === "woman") w.look = "woman_";
+    w.x = w.desk.x - 12; w.y = w.desk.y + 4;
+    w.waypoints = [];
+    w.state = "idle";
+    this.workers.set(p.id, w);
+    return w;
+  }
+
   spawn(id, name, no) {
     if (this.workers.has(id)) return this.workers.get(id);
     const deskIdx = this.freeDesks.length ? this.freeDesks.shift() : -1;
@@ -522,6 +576,12 @@ class Office {
   }
 
   get(id) { return this.workers.get(id); }
+
+  /** the desk of an office nobody has yet */
+  freeOffice(p) {
+    return LAYOUT.staffDesks.some(d => Math.abs(p.x - d.x) <= 90 && p.y > d.y - 110 && p.y < d.y + 20
+      && ![...this.workers.values()].some(w => w.desk === d));
+  }
 
   remove(id) {
     if (!this.workers.delete(id)) return;
@@ -562,31 +622,27 @@ class Office {
     Boss.draw(ctx, now);
 
     const ents = [];
-    ents.push({ y: LAYOUT.chaise.y, draw: () => SPRITES.draw(ctx, "chaise", LAYOUT.chaise.x, LAYOUT.chaise.y) });
-    for (const c of LAYOUT.cushions) {
-      ents.push({
-        y: c.y,
-        draw: () => SPRITES.draw(ctx, "cushion", c.x, c.y + 6),
-      });
-    }
+    for (const [name, x, y] of LAYOUT.furniture) ents.push({ y, draw: () => SPRITES.draw(ctx, name, x, y) });
+    for (const w of LAYOUT.walls) ents.push({ y: w.x == null ? w.y : w.y1, draw: () => Scene.wall(ctx, w) });
     for (const b of LAYOUT.trashBins) {
       ents.push({ y: b.y, draw: () => SPRITES.draw(ctx, "trash", b.x, b.y) });
     }
-    // every occupied desk is its own entity
-    for (const [id, deskIdx] of this.usedDesks) {
-      const w = this.workers.get(id);
-      const d = LAYOUT.desks[deskIdx];
+    // desks always stand there, name plates only on the taken ones
+    const owners = new Map();
+    for (const w of this.workers.values()) if (w.desk) owners.set(w.desk, w);
+    for (const d of [...LAYOUT.desks, ...LAYOUT.staffDesks]) {
       ents.push({
         y: d.y,
         draw: () => {
           SPRITES.draw(ctx, "desk", d.x, d.y);
-          if (w) this.drawNameplate(ctx, w);
+          if (owners.has(d)) this.drawNameplate(ctx, owners.get(d));
         },
       });
+      if (!owners.has(d)) ents.push({ y: d.y + 16, draw: () => SPRITES.draw(ctx, "chair", d.x - 8, d.y + 18) });
     }
     // workers: seated ones sit on a chair in front of their desk
     for (const w of this.workers.values()) {
-      const seated = w.desk && ["working", "failed_idle"].includes(w.state);
+      const seated = w.desk && ["working", "failed_idle", "idle"].includes(w.state) && !w.waypoints.length;
       if (seated) {
         ents.push({
           y: w.desk.y + 16,
@@ -600,40 +656,25 @@ class Office {
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) e.draw();
 
+    for (const room of LAYOUT.rooms) Scene.sign(ctx, room.sign, room.y - 34, room.name);
+    LAYOUT.staffDesks.forEach((d, i) => {
+      const w = owners.get(d);
+      if (i !== LAYOUT.secretary) Scene.sign(ctx, d.x, 452, w ? w.role : "Свободный кабинет");
+      else Scene.sign(ctx, d.x, d.y - 122, w ? w.role : "Секретарь");
+    });
+
     // bubbles above everything
     for (const w of this.workers.values()) w.drawBubble(ctx, now);
     Boss.drawBubble(ctx, now);
   }
 
   drawNameplate(ctx, w) {
-    const d = w.desk;
-    ctx.save();
-    const name = w.name.length > 10 ? w.name.slice(0, 9).trimEnd() + "…" : w.name;
-    const label = w.no ? `№${w.no} ${name}` : name;
-    ctx.font = "11px 'Segoe UI','Helvetica Neue',sans-serif";
-    const tw = Math.max(46, ctx.measureText(label).width + 20);
-    // bottom-right corner of the desk front, clear of the seated worker
-    const x = Math.max(d.x + 82 - tw, d.x + 22), y = d.y - 8;
-    ctx.fillStyle = "#fff6dc";
-    ctx.shadowColor = "rgba(58,32,60,.35)";
-    ctx.shadowBlur = 5;
-    ctx.beginPath();
-    ctx.roundRect(x, y, tw, 16, 6);
-    ctx.fill();
-    ctx.shadowColor = "transparent";
-    ctx.fillStyle = "#3a2c3c";
-    ctx.textBaseline = "middle";
-    ctx.fillText(label, x + 12, y + 8.5);
-    // state LED
+    const max = w.staff ? 12 : 11;
+    const name = w.name.length > max ? w.name.slice(0, max - 1).trimEnd() + "…" : w.name;
     const colors = {
       working: "#5fce5f", spawning: "#e8c94a", delivering: "#e8c94a",
-      resting: "#6a9fd8", failed: "#e05a4a", failed_idle: "#e05a4a",
-      completed: "#e8c94a", recalled: "#5fce5f",
+      resting: "#6a9fd8", failed: "#e05a4a", failed_idle: "#e05a4a", failed_back: "#e05a4a", recalled: "#5fce5f",
     };
-    ctx.fillStyle = colors[w.state] || "#999";
-    ctx.beginPath();
-    ctx.arc(x + 7, y + 8, 3, 0, Math.PI * 2);
-    ctx.fill();
-    ctx.restore();
+    plate(ctx, w.desk.x + 22, w.desk.y - 11, w.no && w.state !== "idle" ? `№${w.no} ${name}` : name, colors[w.state] || "#a9adc0");
   }
 }

@@ -39,11 +39,34 @@ class Scene {
       ctx.fillStyle = "rgba(255,245,235,.16)";
       ctx.fillRect(0, y + 1.5, W, 1.5);
     }
-    // light from the window
-    ctx.fillStyle = gradient(0, wallBottom, 0, 420, "rgba(255,244,220,.20)", "rgba(255,244,220,0)");
-    ctx.beginPath();
-    ctx.moveTo(180, wallBottom); ctx.lineTo(322, wallBottom); ctx.lineTo(450, 420); ctx.lineTo(230, 420);
-    ctx.fill();
+    // rooms with their own floor
+    for (const r of LAYOUT.rooms) {
+      ctx.save();
+      ctx.beginPath(); ctx.rect(r.x, r.y, r.w, r.h); ctx.clip();
+      ctx.fillStyle = gradient(r.x, r.y, r.x + r.w * 0.4, r.y + r.h, r.from, r.to);
+      ctx.fillRect(r.x, r.y, r.w, r.h);
+      if (r.floor === "tiles") {
+        ctx.fillStyle = "rgba(120,160,150,.28)";
+        for (let y = r.y, j = 0; y < r.y + r.h; y += 40, j++) for (let x = r.x + (j % 2) * 40; x < r.x + r.w; x += 80) ctx.fillRect(x, y, 40, 40);
+      } else {
+        ctx.strokeStyle = "rgba(255,255,255,.35)";
+        ctx.lineWidth = 2;
+        ctx.beginPath(); ctx.roundRect(r.x + 18, r.y + 18, r.w - 36, r.h - 36, 18); ctx.stroke();
+      }
+      ctx.restore();
+    }
+    for (const r of LAYOUT.offices) {
+      ctx.fillStyle = gradient(r.x, wallBottom, r.x + 100, 500, "#a99cc9", "#8576ad");
+      ctx.fillRect(r.x, wallBottom, r.w, 350);
+    }
+    // light from the windows
+    ctx.fillStyle = gradient(0, wallBottom, 0, 420, "rgba(255,244,220,.22)", "rgba(255,244,220,0)");
+    const windows = LAYOUT.offices.map(r => r.x + r.w / 2);
+    for (const x of windows) {
+      ctx.beginPath();
+      ctx.moveTo(x - 70, wallBottom); ctx.lineTo(x + 72, wallBottom); ctx.lineTo(x + 140, 420); ctx.lineTo(x - 50, 420);
+      ctx.fill();
+    }
 
     // wall and baseboard
     ctx.fillStyle = gradient(0, 0, 0, wallBottom, "#f7e8dd", "#f1ddcf", "#e6cbbb");
@@ -54,8 +77,8 @@ class Scene {
     ctx.fillRect(0, wallBottom, W, 14);
 
     // wall decor — all fully inside the wall band
-    SPRITES.draw(ctx, "window", 250, 138);       // bottom y=138 < 150
-    SPRITES.draw(ctx, "certificate", 66, 128);
+    for (const x of windows) SPRITES.draw(ctx, "window", x, 138);
+    SPRITES.draw(ctx, "certificate", 922, 124);
     const b = LAYOUT.board;
     SPRITES.draw(ctx, "chart", b.x, b.bottom);
     ctx.fillStyle = gradient(0, b.bottom + 2, 0, b.bottom + 17, "#f6d077", "#dfa63a");
@@ -69,21 +92,70 @@ class Scene {
     ctx.fillText("ЗАДАЧИ", b.x, b.bottom + 10);
     ctx.textAlign = "start";
     ctx.textBaseline = "alphabetic";
-    SPRITES.draw(ctx, "clock", 560, 92);
-    SPRITES.draw(ctx, "ac", 996, 70);
+    SPRITES.draw(ctx, "clock", 1310, 92);
 
-    // floor-standing furniture, bottom-anchored
-    SPRITES.draw(ctx, "bookshelf", 1162, 396);   // right wall, stands on floor
-    SPRITES.draw(ctx, "plant2", 1046, 318);
-    SPRITES.draw(ctx, "plant1", 66, 214);
-    SPRITES.draw(ctx, "copier", 74, 600);
-    SPRITES.draw(ctx, "water", 70, 376);
-    SPRITES.draw(ctx, "plant1", 1006, 706);
+    // doormat at the entrance
+    const mat = LAYOUT.door.x;
+    ctx.fillStyle = gradient(0, 1290, 0, H, "#8d5a68", "#6f4354");
+    ctx.beginPath(); ctx.roundRect(mat - 90, 1290, 180, 80, 12); ctx.fill();
+    ctx.fillStyle = "rgba(255,244,220,.85)";
+    ctx.font = "bold 20px 'Segoe UI','Helvetica Neue',sans-serif";
+    ctx.textAlign = "center";
+    ctx.fillText("ВХОД", mat, 1326);
+    ctx.textAlign = "start";
 
     // rug under the boss zone
     SPRITES.draw(ctx, "rug", LAYOUT.boss.x, LAYOUT.boss.deskBottom + 44);
 
     this.built = true;
+  }
+
+  /** inner wall: a solid lower part, glass above it, a wooden rail on top */
+  static wall(ctx, w) {
+    const h = LAYOUT.wallHeight, face = (x, y, width) => {
+      ctx.fillStyle = "rgba(205,228,240,.50)";
+      ctx.fillRect(x, y - h, width, h * 0.5);
+      ctx.fillStyle = "#eadccf";
+      ctx.fillRect(x, y - h * 0.5, width, h * 0.5);
+      ctx.fillStyle = "#b98770";
+      ctx.fillRect(x, y - 5, width, 5);
+    };
+    ctx.fillStyle = "rgba(60,30,50,.16)";
+    if (w.x == null) {
+      ctx.fillRect(w.x0, w.y, w.x1 - w.x0, 7);
+      face(w.x0, w.y, w.x1 - w.x0);
+      ctx.fillStyle = "#a8745a";
+      ctx.fillRect(w.x0, w.y - h - 5, w.x1 - w.x0, 9);
+      ctx.fillStyle = "rgba(255,255,255,.28)";
+      ctx.fillRect(w.x0, w.y - h - 5, w.x1 - w.x0, 2);
+    } else {
+      ctx.fillRect(w.x + 6, w.y0 - h, 7, w.y1 - w.y0 + h);
+      face(w.x - 6, w.y1, 12);
+      ctx.fillStyle = "#a8745a";
+      ctx.fillRect(w.x - 6, w.y0 - h - 5, 12, w.y1 - w.y0 + 9);
+      ctx.fillStyle = "rgba(255,255,255,.28)";
+      ctx.fillRect(w.x - 6, w.y0 - h - 5, 3, w.y1 - w.y0 + 9);
+    }
+  }
+
+  /** the name of a room or the role of an employee, centered at x */
+  static sign(ctx, x, y, text, max = 264) {
+    ctx.save();
+    ctx.font = "bold 17px 'Segoe UI','Helvetica Neue',sans-serif";
+    let t = text;
+    while (t.length > 2 && ctx.measureText(t).width > max) t = t.slice(0, -1);
+    if (t !== text) t = t.slice(0, -1).trimEnd() + "…";
+    const w = ctx.measureText(t).width + 26;
+    ctx.fillStyle = "#4b3f68";
+    ctx.shadowColor = "rgba(58,32,60,.35)";
+    ctx.shadowBlur = 5;
+    ctx.beginPath(); ctx.roundRect(x - w / 2, y - 14, w, 28, 8); ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#fff3d6";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(t, x, y + 1);
+    ctx.restore();
   }
 
   hitBoard(x, y) {

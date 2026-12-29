@@ -13,7 +13,7 @@
  * Usage:
  *   node server.mjs [--port 8791] [--demo] [--replay FILE [--speed N]]
  *                   [--sessions-dir DIR] [--claude-dir DIR]
- *                   [--tasks [FOLDER] [--claude-bin FILE]]
+ *                   [--tasks [FOLDER] [--claude-bin FILE] [--team-file FILE]]
  *
  * --tasks lets the page give tasks to the boss (see boss.mjs) and shows only the
  * subagents of those tasks; without it the server only reads logs.
@@ -26,6 +26,7 @@ import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
 import { createBoss, findClaude } from "./boss.mjs";
+import { createTeam } from "./team.mjs";
 import { agentEvents, listSubagents, newestSession, parentOutcome, sessionFile } from "./claude.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -70,12 +71,35 @@ function broadcast(type, data) {
   }
 }
 
+const team = TASKS || DEMO
+  ? createTeam(DEMO ? path.join(os.tmpdir(), "pixel-office-demo", "none.json")
+    : opt("team-file", path.join(os.homedir(), ".pixel-office", "team.json"))) : null;
+
+/** permanent employees are always in the office, busy or not */
+function syncTeam() {
+  const old = new Map([...agents].filter(([, a]) => a.staff));
+  const rest = [...agents].filter(([, a]) => !a.staff);
+  agents.clear();
+  for (const m of team.list()) {
+    const id = "st-" + m.id;
+    const a = old.get(id) || { id, staff: true, threadId: null, direct: false, state: "idle", text: "", task: "", history: [], turns: [], no: null, since: Date.now(), spawnedAt: Date.now() };
+    agents.set(id, Object.assign(a, { name: m.name, role: m.role, about: m.about, look: m.look }));
+  }
+  for (const [id, a] of rest) agents.set(id, a);
+}
+
+/** a permanent employee gets new work */
+function assign(a, { no, threadId, direct, task }) {
+  Object.assign(a, { no, threadId, direct, task, history: [], hasPrompt: false, bornAt: 0, lastRecordAt: 0, waiting: false });
+}
+
 const boss = TASKS ? createBoss({
+  team,
   folder: TASKS_FOLDER, claudeBin: opt("claude-bin", null), projectsDir: CLAUDE_DIR,
   origins: new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]),
   findAgent: id => {
     const a = agents.get(id);
-    return a && { id: a.id, threadId: a.threadId, no: a.no, busy: a.state === "working" };
+    return a && { id: a.id, threadId: a.threadId, no: a.no, busy: a.state === "working", staff: !!a.staff, direct: !!a.direct };
   },
   hooks: {
     task: task => broadcast("task-update", { item: task }),
@@ -95,6 +119,20 @@ const boss = TASKS ? createBoss({
       else addTurn(a, "user", text);
       recall(a);
     },
+    staffStart: (id, task, text) => {
+      const a = agents.get(id);
+      const queued = a.waiting;
+      if (a.no !== task.n) assign(a, { no: task.n, threadId: null, direct: true, task: text });
+      a.waiting = false;
+      if (!queued) a.turns.push({ who: "user", text });
+      broadcast("person", { person: publicAgent(a) });
+      recall(a);
+    },
+    staffRecord: (id, rec) => {
+      if (rec.type !== "assistant") return;
+      for (const ev of agentEvents(rec)) if (ev.kind === "text") onAgentText(agents.get(id), ev.text, { tool: ev.tool });
+    },
+    teamChanged: () => { syncTeam(); broadcast("snapshot", snapshot()); },
     replyEnd: (id, reason) => {
       const a = agents.get(id);
       poll();
@@ -107,16 +145,22 @@ const boss = TASKS ? createBoss({
 }) : null;
 if (boss) {
   process.on("exit", () => boss.close());
+  syncTeam();
   for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(0));
+}
+
+function publicAgent(a) {
+  return {
+    id: a.id, name: a.name, state: a.state, text: a.text,
+    task: a.task, history: [...(a.history || [])],
+    no: a.no || null, turns: a.turns || [], waiting: !!a.waiting, since: a.since || null,
+    staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man",
+  };
 }
 
 function snapshot() {
   return {
-    agents: [...agents.values()].map(a => ({
-      id: a.id, name: a.name, state: a.state, text: a.text,
-      task: a.task, history: [...(a.history || [])],
-      no: a.no || null, turns: a.turns || [], waiting: !!a.waiting,
-    })),
+    agents: [...agents.values()].map(publicAgent),
     sessionActive, sessionLabel, demo: DEMO || !!REPLAY,
     tasks: TASKS, taskList: boss ? boss.tasks() : DEMO ? DEMO_TASKS : [], busy: boss ? boss.busy() : null,
   };
@@ -513,10 +557,25 @@ function lineTs(line) {
 const CLAUDE_STALE_MS = 30 * 60e3;      // do not replay long finished subagents
 const CLAUDE_ROOT_TAIL = 8 * 1024 * 1024;
 
+const staffThreads = new Map();         // subagent id -> permanent employee who ran it
+
 function claudeAgent(info) {
   let a = [...agents.values()].find(x => x.threadId === info.id);
+  if (!a && staffThreads.has(info.id)) return null;   // that employee has moved on
   if (a || Date.now() - info.mtime > CLAUDE_STALE_MS) return a;
   const name = String(info.meta.description || info.meta.agentType || "agent-" + ++anonCounter);
+  const employee = boss && agents.get(String(info.meta.agentType || "").replace(/^staff-/, "st-"));
+  if (employee && employee.staff && employee.state !== "working" && !employee.waiting) {
+    const task = boss.current();
+    staffThreads.set(info.id, employee.id);
+    assign(employee, { no: task.n, threadId: info.id, direct: false, task: name });
+    if (!task.team.includes(employee.id)) task.team.push(employee.id);
+    employee.turns.push({ who: "boss", text: name });
+    broadcast("task-update", { item: task });
+    broadcast("person", { person: publicAgent(employee) });
+    recall(employee);
+    return employee;
+  }
   a = {
     id: "cc-" + info.id, name, threadId: info.id, state: "working",
     text: "Приступаю к работе…", task: name, history: [], spawnedAt: Date.now(),
@@ -594,7 +653,7 @@ function pollClaude() {
 /** --tasks: the office is empty until the boss gets a task */
 function pollTask() {
   const task = boss.current();
-  if (!task) return;
+  if (!task || !task.sessionId) return;
   if (rootId !== task.sessionId) { rootFile = null; rootId = task.sessionId; }
   if (!rootFile) {
     rootFile = sessionFile(CLAUDE_DIR, rootId);
@@ -790,6 +849,7 @@ async function runDemo() {
   console.log("[pixel-office] demo mode");
   sessionActive = true;
   sessionLabel = "Демо-сессия";
+  syncTeam();
   const loop = async () => {
     for (const spec of DEMO_AGENTS) {
       await sleep(spec.delay * 1000 * (spec.delay === 1.5 ? 1 : 0.3) + 800);
@@ -823,7 +883,9 @@ async function runDemo() {
     await sleep(120000);                      // time to read the results
     if (agents.size) {
       agents.clear();
+      syncTeam();
       broadcast("reset", {});
+      broadcast("snapshot", snapshot());
       sessionActive = true;
     }
     loop();

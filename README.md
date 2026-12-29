@@ -24,7 +24,7 @@ official OpenAI product.
 | You click the picture behind the Boss | The task board lists tasks, their employees, and unread results |
 | An existing subagent receives more work | The employee is recalled to its desk |
 | The task fails, pauses, or is interrupted | The employee discards the documents, returns to the desk, and enters a red failed state |
-| More than eight subagents are active | Additional employees wait near the entrance with briefcases |
+| More than twelve subagents are active | Additional employees wait near the entrance with briefcases |
 
 The Boss displays a short speech bubble every 20-40 seconds while at least one
 employee is working.
@@ -146,6 +146,23 @@ files, and pick a folder. This needs a signed-in `claude` command, found through
 - Agents can read everything in the folder, including `.env` files.
 - Every request needs the key from the terminal, which changes on each start.
 - Only the `--tasks` folder and folders Claude Code already worked in are offered.
+
+### Permanent employees
+
+With `--tasks` the office always has a team: a secretary at the entrance and
+employees in their own offices. Subagents still come and go in the development room.
+
+- The sample team is a secretary, a system administrator, a project manager, and a
+  technical architect. Edit names, roles, and instructions with the "Команда"
+  button; up to 7 people, stored in `~/.pixel-office/team.json` (`--team-file`).
+- An idle employee starts no Claude process and spends nothing.
+- Click an employee to give a task directly, or give it to the boss, who knows the
+  roles and may delegate to them. A direct conversation continues later, also after
+  a restart.
+- Permissions are the same as for the boss. Shell commands stay blocked, so the
+  system administrator prepares commands but does not run them.
+
+Zoom with the mouse wheel and drag to move around.
 
 ## Architecture
 

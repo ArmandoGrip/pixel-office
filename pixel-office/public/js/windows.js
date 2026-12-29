@@ -13,21 +13,24 @@ const People = {
     try { this.seen = new Map(JSON.parse(localStorage.getItem(this.KEY)) || []); } catch { /* first visit */ }
   },
   /** turns up to the last answer; the user's own message is not news to them */
-  answered(p) { return p.turns.findLastIndex(t => t.who !== "user") + 1; },
-  isSeen(p) { return (this.seen.get(p.id) || 0) >= this.answered(p); },
+  answered(p) { return p.turns.findLastIndex(t => t.who === "agent" || t.who === "error") + 1; },
+  /** a permanent employee keeps the id, but starts from no turns with every server start */
+  key(p) { return p.since ? p.id + "@" + p.since : p.id; },
+  isSeen(p) { return (this.seen.get(this.key(p)) || 0) >= this.answered(p); },
   markSeen(p) {
     if (this.isSeen(p)) return;
-    this.seen.delete(p.id);
-    this.seen.set(p.id, this.answered(p));
+    this.seen.delete(this.key(p));
+    this.seen.set(this.key(p), this.answered(p));
     if (!this.persist) return;
     try { localStorage.setItem(this.KEY, JSON.stringify([...this.seen].slice(-300))); } catch { /* full or off */ }
   },
-  forget() { for (const id of this.all.keys()) this.seen.delete(id); this.all.clear(); },
-  unread() { return [...this.all.values()].filter(p => p.state !== "working" && !this.isSeen(p)).length; },
+  forget() { for (const p of this.all.values()) this.seen.delete(this.key(p)); this.all.clear(); },
+  unread() { return [...this.all.values()].filter(p => p.state !== "working" && p.state !== "idle" && !p.waiting && !this.isSeen(p)).length; },
   /** [text, pill class] */
   status(p) {
     if (p.waiting) return ["Ждёт, когда босс освободится", "st-delivering"];
     if (p.state === "working") return ["Работает", "st-working"];
+    if (p.state === "idle") return ["Свободен", "st-resting"];
     if (p.state === "failed" || p.state === "failed_idle") return ["Ошибка", "st-failed"];
     return this.isSeen(p) ? ["Результат прочитан", "st-resting"] : ["Ждёт вас с результатом", "st-delivering"];
   },
@@ -40,6 +43,10 @@ function setupDialog(dialog, closeButton) {
   let outside = false;                        // selecting text may end outside
   dialog.addEventListener("pointerdown", ev => { outside = ev.target === dialog; });
   dialog.addEventListener("click", ev => { if (outside && ev.target === dialog) dialog.close(); });
+}
+
+function errorText(e) {
+  return e.status === 401 ? "Нужен ключ: откройте ссылку с #key=, которую сервер напечатал при запуске." : e.message;
 }
 
 const WorkerWindow = (() => {
@@ -57,7 +64,16 @@ const WorkerWindow = (() => {
     const [text, cls] = People.status(person), pill = $("worker-state");
     pill.textContent = text;
     pill.className = "pill " + cls;
-    const can = BossPanel.isEnabled() && !!person.no;
+    const can = BossPanel.isEnabled() && (person.staff || !!person.no);
+    // a permanent employee takes new tasks too; those need a folder and rights
+    const both = person.staff && !!person.no;
+    if (!both) form.elements.kind.value = person.staff ? "new" : "reply";
+    $("worker-kind").classList.toggle("hidden", !both);
+    $("worker-kind-reply").textContent = `Ответить по задаче №${person.no}`;
+    const fresh = form.elements.kind.value === "new";
+    $("worker-place").classList.toggle("hidden", !fresh);
+    $("worker-message-label").textContent = fresh ? "Новая задача" : "Написать этому сотруднику";
+    input.placeholder = fresh ? "Что сделать" : "Спросите о результате или дайте доработку";
     form.classList.toggle("hidden", !can);
     $("worker-noreply").classList.toggle("hidden", can);
     const occupied = person.state === "working" || person.waiting;
@@ -72,10 +88,10 @@ const WorkerWindow = (() => {
     const box = $("worker-turns");
     box.replaceChildren(...person.turns.map(turn => {
       const item = document.createElement("article"), text = document.createElement("div");
-      item.className = "turn turn-" + (turn.who === "user" ? "user" : turn.who === "error" ? "error" : "agent");
+      item.className = "turn turn-" + (turn.who === "user" || turn.who === "boss" ? "user" : turn.who === "error" ? "error" : "agent");
       if (turn.who !== "agent") {
         const who = document.createElement("h3");
-        who.textContent = turn.who === "user" ? "Вы" : "Ошибка";
+        who.textContent = { user: "Вы", boss: "Босс" }[turn.who] || "Ошибка";
         item.append(who);
       }
       if (turn.who === "agent") renderMarkdown(text, turn.text || "Работа закончена, но текста в ответе нет.");
@@ -86,7 +102,7 @@ const WorkerWindow = (() => {
     if (!person.turns.length) {
       const p = document.createElement("p");
       p.className = "win-note";
-      p.textContent = "Результата пока нет. Что сотрудник делает сейчас, видно в разделе «Ход работы».";
+      p.textContent = person.staff && !person.no ? person.about : "Результата пока нет. Что сотрудник делает сейчас, видно в разделе «Ход работы».";
       box.append(p);
     }
     if (grew && box.lastElementChild) box.lastElementChild.scrollIntoView({ block: "start" });
@@ -107,7 +123,10 @@ const WorkerWindow = (() => {
 
   function render() {
     if (!person) return;
-    $("worker-title").textContent = (person.no ? `№${person.no} · ` : "") + person.name;
+    $("worker-title").textContent = (person.no && person.state !== "idle" ? `№${person.no} · ` : "") + person.name
+      + (person.role ? ", " + person.role.toLowerCase() : "");
+    $("worker-task-box").classList.toggle("hidden", person.staff && !person.no);
+    $("worker-progress").classList.toggle("hidden", person.staff && !person.no);
     $("worker-task").textContent = person.task || "Описание задачи не указано";
     renderTurns();
     renderProgress();
@@ -127,6 +146,7 @@ const WorkerWindow = (() => {
       $("worker-history").replaceChildren();
       $("worker-progress").open = p.state === "working" && !p.turns.length;
     }
+    if (p.staff && BossPanel.isEnabled()) loadFolders();
     const wasOpen = dialog.open;
     if (!wasOpen) dialog.showModal();
     render();
@@ -135,6 +155,15 @@ const WorkerWindow = (() => {
     if (!wasOpen) dialog.querySelector(".win-body").scrollTop = 0;
   }
 
+  async function loadFolders() {
+    const select = $("worker-folder"), old = select.value;
+    try {
+      const { folders } = await BossPanel.api("");
+      select.replaceChildren(...folders.map(f => new Option(f.path + (f.branch ? ` (${f.branch})` : ""), f.path)));
+      if (folders.some(f => f.path === old)) select.value = old;
+    } catch (e) { showError(errorText(e)); }
+  }
+  form.addEventListener("change", () => { if (person) renderState(); });
   $("worker-progress").addEventListener("toggle", () => { if (person) renderProgress(); });
   form.addEventListener("submit", async ev => {
     ev.preventDefault();
@@ -142,10 +171,14 @@ const WorkerWindow = (() => {
     const id = person.id;
     sending = true; showError(""); renderState();
     try {
-      await BossPanel.api("/reply", { agent: id, message: input.value });
+      if (form.elements.kind.value === "new") {
+        await BossPanel.api("/staff", { agent: id, message: input.value, folder: $("worker-folder").value, mode: $("worker-mode").value });
+        form.elements.kind.value = "reply";
+        $("worker-mode").value = "read";      // editing is allowed for one task at a time
+      } else await BossPanel.api("/reply", { agent: id, message: input.value });
       if (person.id === id) input.value = "";
     } catch (e) {
-      showError(e.status === 401 ? "Нужен ключ: откройте ссылку с #key=, которую сервер напечатал при запуске." : e.message);
+      showError(errorText(e));
     }
     sending = false; renderState();
   });
@@ -178,7 +211,7 @@ const TaskBoard = (() => {
   setupDialog(dialog, $("tasks-close"));
 
   const STATUS = {
-    running: ["Работает", "st-working"], done: ["Готово", "st-resting"],
+    waiting: ["В очереди", "st-delivering"], running: ["Работает", "st-working"], done: ["Готово", "st-resting"],
     failed: ["Ошибка", "st-failed"], stopped: ["Остановлено", "st-failed"],
   };
   function el(tag, className, text) {
@@ -202,15 +235,17 @@ const TaskBoard = (() => {
     for (const p of workers) {
       const b = el("button", "person"), [text, cls] = People.status(p);
       b.type = "button";
-      b.append(el("span", "person-name", p.name), el("span", "pill " + cls, text));
+      b.append(el("span", "person-name", p.name));
+      // a permanent employee may be busy with a later task already
+      if (!p.staff || p.no === task.n) b.append(el("span", "pill " + cls, text));
       b.onclick = () => WorkerWindow.open(p);
       people.append(b);
     }
     if (!workers.length) people.append(el("p", "win-note", task.status === "running" ? "Босс ещё не раздал задачу" : "Сотрудников не было"));
     node.append(people);
-    if (task.text && task.status !== "running") {
+    if (task.text && task.status !== "running" && task.status !== "waiting") {
       const more = el("details"), body = el("div");
-      more.append(el("summary", "", task.status === "failed" ? "Что случилось" : "Итог босса"), body);
+      more.append(el("summary", "", task.status === "failed" ? "Что случилось" : task.staff ? "Ответ сотрудника" : "Итог босса"), body);
       more.open = opened.has(task.n);
       const fill = () => { if (more.open && !body.firstChild) renderMarkdown(body, task.text); };
       more.addEventListener("toggle", () => { opened[more.open ? "add" : "delete"](task.n); fill(); });
@@ -224,8 +259,8 @@ const TaskBoard = (() => {
     if (!dialog.open) return;
     const people = [...People.all.values()];
     const cards = [...tasks.values()].sort((a, b) => b.n - a.n)
-      .map(t => card(t, people.filter(p => p.no === t.n)));
-    const rest = people.filter(p => !tasks.has(p.no));
+      .map(t => card(t, people.filter(p => (p.staff ? (t.team || []).includes(p.id) : p.no === t.n))));
+    const rest = people.filter(p => !p.staff && !tasks.has(p.no));
     if (rest.length) cards.push(card({ task: label || "Текущая сессия" }, rest));
     const active = people.filter(p => p.state === "working").length;
     $("tasks-summary").textContent = cards.length
@@ -245,4 +280,61 @@ const TaskBoard = (() => {
     latest: () => Math.max(0, ...tasks.keys()),
     get: n => tasks.get(n),
   };
+})();
+
+/** editor of the permanent employees */
+const TeamWindow = (() => {
+  const $ = id => document.getElementById(id);
+  const dialog = $("team-dialog"), list = $("team-list"), MAX = 7;
+  let sending = false;
+  setupDialog(dialog, $("team-close"));
+
+  function field(label, name, value, max, tag = "input") {
+    const box = document.createElement("label"), input = document.createElement(tag);
+    input.name = name; input.value = value; input.maxLength = max;
+    if (tag === "textarea") input.rows = 2;
+    else input.required = true;
+    box.append(label, input);
+    return box;
+  }
+  function row(p) {
+    const node = document.createElement("article"), del = document.createElement("button");
+    node.className = "team-row";
+    node.dataset.id = p.id || "";
+    del.type = "button"; del.className = "win-close"; del.textContent = "Убрать";
+    del.onclick = () => { node.remove(); refresh(); };
+    const look = document.createElement("label"), select = document.createElement("select");
+    select.name = "look";
+    select.append(new Option("Мужчина", "man"), new Option("Женщина", "woman"));
+    select.value = p.look === "woman" ? "woman" : "man";
+    look.append("Персонаж", select);
+    node.append(field("Имя", "name", p.name || "", 40), field("Роль", "role", p.role || "", 60), look, del,
+      field("Что делает и как работает", "about", p.about || "", 1500, "textarea"));
+    return node;
+  }
+  function refresh() { $("team-add").disabled = list.children.length >= MAX; }
+  function showError(text) { $("team-error").textContent = text; $("team-error").classList.toggle("hidden", !text); }
+
+  $("team-add").onclick = () => { const node = row({}); list.append(node); refresh(); node.querySelector("input").focus(); };
+  $("team-form").addEventListener("submit", async ev => {
+    ev.preventDefault();
+    if (sending) return;
+    sending = true; showError("");
+    const value = (node, name) => node.querySelector(`[name=${name}]`).value;
+    try {
+      await BossPanel.api("/team", { team: [...list.children].map(node => ({
+        id: node.dataset.id, name: value(node, "name"), role: value(node, "role"), look: value(node, "look"), about: value(node, "about"),
+      })) });
+      dialog.close();
+    } catch (e) { showError(errorText(e)); }
+    sending = false;
+  });
+  function open() {
+    list.replaceChildren(...[...People.all.values()].filter(p => p.staff)
+      .map(p => row({ ...p, id: p.id.replace(/^st-/, "") })));
+    refresh(); showError("");
+    dialog.showModal();
+  }
+  $("team-open").onclick = open;
+  return { open };
 })();
