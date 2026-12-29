@@ -735,7 +735,8 @@ class Office {
     for (const room of LAYOUT.rooms) Scene.sign(ctx, room.sign, room.y - 34, room.name);
     LAYOUT.staffDesks.forEach((d, i) => {
       const w = owners.get(d);
-      if (i !== LAYOUT.secretary) Scene.sign(ctx, d.x, 452, w ? w.role : d.free || "Свободный кабинет");
+      if (d.sign) Scene.sign(ctx, d.x, d.y - d.sign, w ? w.role : d.free, 200);
+      else if (i !== LAYOUT.secretary) Scene.sign(ctx, d.x, 452, w ? w.role : d.free || "Свободный кабинет");
       else Scene.sign(ctx, d.x, d.y - 122, w ? w.role : "Секретарь");
     });
 

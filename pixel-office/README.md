@@ -163,8 +163,8 @@ With `--tasks` the office always has a team: a secretary at the entrance and
 employees in their own offices. Subagents still come and go in the development room.
 
 - The sample team is a secretary, a system administrator, a project manager,
-  a technical architect, DevOps, cyber security, an analyst, and an accountant. Edit names, roles, and instructions with the "Команда"
-  button; 8 places (seven in the common office and the accountant's room), stored in `~/.pixel-office/team.json` (`--team-file`).
+  a technical architect, DevOps, cyber security, an analyst, an accountant, and three people in marketing. Edit names, roles, and instructions with the "Команда"
+  button; 11 places (seven in the common office, the accountant's room, three in marketing), stored in `~/.pixel-office/team.json` (`--team-file`).
 - An idle employee starts no Claude process and spends nothing.
 - Click an employee to give a task directly, or give it to the boss, who knows the
   roles and may delegate to them. A direct conversation continues later, also after
@@ -199,10 +199,10 @@ and diagrams in `~/.pixel-office/archive` (`--archive FOLDER`), outside the proj
 
 ### Closed sections of the archive
 
-The bookshelf in the accountant's room opens the `Бухгалтерия` folder of the archive. The
-same rules apply, but only the user, the boss, and the people of that department see it
+The bookshelves in the accountant's room and in marketing open the `Бухгалтерия` and
+`Маркетинг` folders of the archive. The same rules apply, but only the user, the boss, and the people of that department see it
 (`server/sections.mjs`). Others get it for reading, for one task, when the user's message
-asks for it openly, such as «посмотри в архиве бухгалтерии». A section is an MCP server of
+asks for it openly, such as «посмотри в архиве маркетинга». A section is an MCP server of
 its own; `server/section-guard.mjs` checks the subagents of the boss, and permission rules
 keep the file tools out of the folder.
 

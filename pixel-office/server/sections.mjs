@@ -17,6 +17,11 @@ export const SECTIONS = [
     stem: "бухгалтер(?:а|и[июя]|ией|ск\\p{L}*)", example: "посмотри в архиве бухгалтерии",
     about: "акты, счета, договоры, выписки, отчётность",
   },
+  {
+    id: "marketing", title: "Маркетинг", folder: "Маркетинг", seats: 3, role: /маркетолог|маркетинг|\bsmm\b|реклам|marketing/i,
+    stem: "(?:маркетинг(?:а|у|ов\\p{L}*)?|маркетолог(?:а|ов))", example: "посмотри в архиве маркетинга",
+    about: "исследования рынка и аудитории, рекламные кампании и их показатели, контент-планы, материалы бренда",
+  },
 ];
 
 export const MAX_TEAM = GENERAL_SEATS + SECTIONS.reduce((n, s) => n + s.seats, 0);
@@ -31,7 +36,7 @@ const same = (a, b) => a.normalize("NFC").toLowerCase() === b.normalize("NFC").t
 /** the section whose folder has this name, whatever the case */
 export const sectionByFolder = name => SECTIONS.find(s => same(s.folder, name));
 
-const PLACE = "(?:архив|раздел|папк|документ)\\p{L}*", LINK = "(?:\\s+(?:из|в|по|раздел\\p{L}*|архив\\p{L}*))?";
+const PLACE = "(?:архив|раздел|папк|документ)\\p{L}*", LINK = "(?:\\s+(?:из|в|по|раздел\\p{L}*|архив\\p{L}*|данны\\p{L}*)){0,2}";
 const NOT = /(^|\s)(не|без|кроме|нельзя)(\s|$)/;
 
 /**
