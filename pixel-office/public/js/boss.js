@@ -15,16 +15,67 @@ const Models = {
   },
 };
 
+function toBase64(file) {
+  return new Promise((resolve, fail) => {
+    const r = new FileReader();
+    r.onload = () => resolve(String(r.result).split(",")[1] || "");
+    r.onerror = () => fail(new Error("Не удалось прочитать " + file.name));
+    r.readAsDataURL(file);
+  });
+}
+
+/** files chosen for a message: a file input with a list under it, dropping and pasting */
+function filePicker({ input, list, dialog, text, onError, active = () => true }) {
+  const MAX_FILES = 10, MAX_BYTES = 25 * 1024 * 1024;
+  let files = [];
+
+  function render() {
+    list.replaceChildren(...files.map((f, i) => {
+      const li = document.createElement("li"), del = document.createElement("button");
+      li.textContent = `${f.name} (${Math.max(1, Math.round(f.size / 1024))} КБ) `;
+      del.type = "button"; del.textContent = "×"; del.setAttribute("aria-label", "Убрать " + f.name);
+      del.onclick = () => { files.splice(i, 1); render(); };
+      li.append(del);
+      return li;
+    }));
+  }
+
+  function add(more) {
+    onError("");
+    for (const f of more) {
+      if (files.length >= MAX_FILES) { onError(`Не больше ${MAX_FILES} файлов`); break; }
+      if (files.reduce((n, x) => n + x.size, f.size) > MAX_BYTES) { onError("Файлы вместе больше 25 МБ"); break; }
+      files.push(f);
+    }
+    render();
+  }
+
+  input.onchange = ev => { add(ev.target.files); ev.target.value = ""; };
+  dialog.addEventListener("dragover", ev => ev.preventDefault());
+  dialog.addEventListener("drop", ev => { ev.preventDefault(); if (active()) add(ev.dataTransfer.files); });
+  text.addEventListener("paste", ev => {
+    if (ev.clipboardData.files.length) { ev.preventDefault(); add(ev.clipboardData.files); }
+  });
+  return {
+    clear() { files = []; render(); },
+    /** as the server takes them */
+    async data() {
+      const out = [];
+      for (const f of files) out.push({ name: f.name, data: await toBase64(f) });
+      return out;
+    },
+  };
+}
+
 const BossPanel = (() => {
   const $ = id => document.getElementById(id);
   const dialog = $("boss-dialog"), form = $("boss-form");
   const KEY = "pixel-office-key";
-  const MAX_FILES = 10, MAX_BYTES = 25 * 1024 * 1024;
   const STATUS = {
     done: ["Готово", "st-resting"],
     failed: ["Ошибка", "st-failed"], stopped: ["Остановлено", "st-failed"],
   };
-  let enabled = false, busy = [], sections = [], seats = 7, jobsShape = "", answer = null, files = [], folders = [], sending = false;
+  let enabled = false, busy = [], sections = [], seats = 7, jobsShape = "", answer = null, folders = [], sending = false;
 
   function takeKey() {
     const m = /^#key=([\w-]+)$/.exec(location.hash);
@@ -60,27 +111,6 @@ const BossPanel = (() => {
         : mode === "pr" ? "Копия делается от основной ветки на GitHub. Ваша папка не изменится, а незакоммиченные правки агенты не увидят."
         : "Файлы не изменятся.") + (pr.disabled && f ? " Для PR выберите папку git-проекта." : "");
     $("boss-branch").classList.toggle("warn", edit);
-  }
-
-  function renderFiles() {
-    $("boss-files").replaceChildren(...files.map((f, i) => {
-      const li = document.createElement("li"), del = document.createElement("button");
-      li.textContent = `${f.name} (${Math.max(1, Math.round(f.size / 1024))} КБ) `;
-      del.type = "button"; del.textContent = "×"; del.setAttribute("aria-label", "Убрать " + f.name);
-      del.onclick = () => { files.splice(i, 1); renderFiles(); };
-      li.append(del);
-      return li;
-    }));
-  }
-
-  function addFiles(list) {
-    showError("");
-    for (const f of list) {
-      if (files.length >= MAX_FILES) { showError(`Не больше ${MAX_FILES} файлов`); break; }
-      if (files.reduce((n, x) => n + x.size, f.size) > MAX_BYTES) { showError("Файлы вместе больше 25 МБ"); break; }
-      files.push(f);
-    }
-    renderFiles();
   }
 
   const tasks = new Map();                    // number -> task
@@ -165,28 +195,17 @@ const BossPanel = (() => {
     load();
   }
 
-  function toBase64(file) {
-    return new Promise((resolve, fail) => {
-      const r = new FileReader();
-      r.onload = () => resolve(String(r.result).split(",")[1] || "");
-      r.onerror = () => fail(new Error("Не удалось прочитать " + file.name));
-      r.readAsDataURL(file);
-    });
-  }
-
   form.addEventListener("submit", async ev => {
     ev.preventDefault();
     if (sending) return;
     sending = true; showError(""); showNote(""); renderTask();
     try {
-      const data = [];
-      for (const f of files) data.push({ name: f.name, data: await toBase64(f) });
       const res = await api("/task", {
         prompt: $("boss-prompt").value, folder: $("boss-folder").value,
-        mode: form.elements.mode.value, files: data, model: $("boss-model").value, subModel: $("boss-submodel").value,
+        mode: form.elements.mode.value, files: await files.data(), model: $("boss-model").value, subModel: $("boss-submodel").value,
       });
       const folder = $("boss-folder").value;
-      form.reset(); $("boss-model").value = "sonnet"; files = []; $("boss-folder").value = folder; renderFiles(); renderFolder();
+      form.reset(); $("boss-model").value = "sonnet"; files.clear(); $("boss-folder").value = folder; renderFolder();
       showNote(res.note || (res.waiting ? `Задача №${res.n} встала в очередь. Можно дать следующую.` : `Босс взял задачу №${res.n}. Можно дать следующую.`));
     } catch (e) { showError(e.message); }
     sending = false; renderTask();
@@ -198,12 +217,7 @@ const BossPanel = (() => {
   $("boss-open").onclick = open;
   $("boss-folder").onchange = renderFolder;
   form.addEventListener("change", renderFolder);
-  $("boss-file").onchange = ev => { addFiles(ev.target.files); ev.target.value = ""; };
-  dialog.addEventListener("dragover", ev => ev.preventDefault());
-  dialog.addEventListener("drop", ev => { ev.preventDefault(); addFiles(ev.dataTransfer.files); });
-  $("boss-prompt").addEventListener("paste", ev => {
-    if (ev.clipboardData.files.length) { ev.preventDefault(); addFiles(ev.clipboardData.files); }
-  });
+  const files = filePicker({ input: $("boss-file"), list: $("boss-files"), dialog, text: $("boss-prompt"), onError: showError });
   window.addEventListener("hashchange", () => { if (takeKey()) open(); });
 
   takeKey();

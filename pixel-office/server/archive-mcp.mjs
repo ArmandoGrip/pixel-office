@@ -17,7 +17,7 @@
  */
 import fs from "node:fs";
 import path from "node:path";
-import { ArchiveError, createArchive, MAX_FILE } from "./archive.mjs";
+import { ArchiveError, cleanPath, createArchive, MAX_FILE } from "./archive.mjs";
 import { sectionById } from "./sections.mjs";
 
 const { PIXEL_ARCHIVE, PIXEL_ARCHIVE_BY = "", PIXEL_ARCHIVE_INBOX, PIXEL_ARCHIVE_SOURCES = "[]", PIXEL_ARCHIVE_SECTION = "", PIXEL_ARCHIVE_READONLY } = process.env;
@@ -64,14 +64,15 @@ const ALL_TOOLS = [
     + (section ? `Путь: ${section.folder}/Подраздел/Название.md. ` : "Путь: Проект/Название.md, для общего — Общее/Название.md. ")
     + "Сначала поищи похожий документ и дополни его, а не создавай второй. "
     + "Чтобы изменить документ, прочитай его и передай полный новый текст и version. Прежняя версия сохранится.",
-    { path: str("Путь в архиве, например Core/Как считаются лимиты.md"), content: str("Полный текст документа"), version: str("version из archive_read, если документ уже есть") },
+    { path: str(`Путь в архиве, например ${section ? section.folder + "/Заметки" : "Core/Как считаются лимиты"}.md`), content: str("Полный текст документа"), version: str("version из archive_read, если документ уже есть") },
     ["path", "content"], ({ path: p, content, version }) => {
       if (typeof content !== "string" || !content.trim()) throw new ArchiveError("Документ пустой");
       const r = archive.write(p, content, { by: PIXEL_ARCHIVE_BY, version });
       return `${r.created ? "Создан" : "Сохранён"} документ ${r.path}, version: ${r.version}`;
     }),
-  tool("archive_add_file", "Копирует в архив знаний готовый файл из папки проекта или приложенный к задаче: PDF, картинку, таблицу, документ. Разрешено всем и всегда, даже если файлы проекта можно только читать.",
-    { source: str("Полный путь к файлу"), path: str("Путь в архиве, например Core/Договор.pdf"), version: str("version из archive_read, если такой файл в архиве уже есть") },
+  tool("archive_add_file", "Копирует в архив знаний готовый файл из папки проекта или приложенный к задаче: PDF, картинку, таблицу, документ. Разрешено всем и всегда, даже если файлы проекта можно только читать."
+    + (section ? ` Путь начинается с ${section.folder}/.` : ""),
+    { source: str("Полный путь к файлу"), path: str(`Путь в архиве, например ${section ? section.folder : "Core"}/Договор.pdf`), version: str("version из archive_read, если такой файл в архиве уже есть") },
     ["source", "path"], ({ source, path: p, version }) => {
       let file;
       try { file = fs.realpathSync(path.resolve(sources[0], String(source))); } catch { throw new ArchiveError("Такого файла нет"); }
@@ -82,7 +83,8 @@ const ALL_TOOLS = [
       if (!path.isAbsolute(own) && own.split(path.sep)[0] !== "..") archive.check(own);
       const st = fs.statSync(file);
       if (!st.isFile() || st.size > MAX_FILE) throw new ArchiveError("Это не файл или он больше 25 МБ");
-      cleanPath(path.basename(file));         // .env stays forbidden under another name
+      // .env stays forbidden under another name; "2-" is what boss.mjs puts before a repeated one
+      cleanPath(path.basename(file).replace(/^\d+-(?=[^.])/, ""));
       const r = archive.write(p, fs.readFileSync(file), { by: PIXEL_ARCHIVE_BY, version });
       return `Файл сохранён: ${r.path}, version: ${r.version}`;
     }),
