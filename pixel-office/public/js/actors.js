@@ -14,13 +14,14 @@ const deliveryQueue = [];       // worker ids waiting at the boss
 let deliveredPile = 0;          // paper stack on the boss desk
 const restSpotOwners = new Map(); // spotIndex -> workerId
 
-function claimRestSpot(id) {
+function claimRestSpot(id, kind = "") {
   for (let i = 0; i < LAYOUT.restSpots.length; i++) {
-    if (!restSpotOwners.has(i)) {
+    if (!restSpotOwners.has(i) && (!kind || LAYOUT.restSpots[i].kind === kind)) {
       restSpotOwners.set(i, id);
       return { idx: i, ...LAYOUT.restSpots[i] };
     }
   }
+  if (kind) return claimRestSpot(id);       // that place is taken: any other will do
   // all taken: squeeze beside the last spot with a small offset
   const s = LAYOUT.restSpots[LAYOUT.restSpots.length - 1];
   return { idx: -1, ...s, x: s.x - 26 };
@@ -137,8 +138,20 @@ class Worker {
     this.waypoints = this.pathTo(s.x, s.y);
   }
 
+  /** a break of a permanent employee */
+  goRest(kind) {
+    this.leaveQueue();
+    releaseRestSpot(this.id);
+    this.throwAnim = null;
+    this.state = "rest_walk";
+    this.restSpot = claimRestSpot(this.id, kind);
+    this.waypoints = this.pathTo(this.restSpot.x, this.restSpot.y);
+  }
+
   /** a permanent employee returns to the own desk and waits for work */
   goHome() {
+    releaseRestSpot(this.id);
+    this.restSpot = null;
     this.throwAnim = null;
     this.bubble.mood = "normal";
     this.state = "returning";

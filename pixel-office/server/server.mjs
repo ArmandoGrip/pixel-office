@@ -13,7 +13,7 @@
  * Usage:
  *   node server.mjs [--port 8791] [--demo] [--replay FILE [--speed N]]
  *                   [--sessions-dir DIR] [--claude-dir DIR]
- *                   [--tasks [FOLDER] [--claude-bin FILE] [--team-file FILE]]
+ *                   [--tasks [FOLDER] [--claude-bin FILE] [--team-file FILE] [--parallel 3]]
  *
  * --tasks lets the page give tasks to the boss (see boss.mjs) and shows only the
  * subagents of those tasks; without it the server only reads logs.
@@ -93,8 +93,30 @@ function assign(a, { no, threadId, direct, task }) {
   Object.assign(a, { no, threadId, direct, task, history: [], hasPrompt: false, bornAt: 0, lastRecordAt: 0, waiting: false });
 }
 
+/** a permanent employee takes a break; `walk` is {kind, until} while it lasts */
+function setWalk(a, walk) {
+  clearTimeout(a.walkTimer);
+  if (!a.walk && !walk) return;
+  a.walk = walk;
+  if (walk) a.walkTimer = setTimeout(() => setWalk(a, null), walk.until - Date.now());
+  broadcast("walk", { id: a.id, walk });
+}
+
+const WALK_TO = { billiard: "к бильярду", game: "к приставке", coffee: "на кухню", chaise: "на шезлонг", pouf: "на пуфики", "": "в зону отдыха" };
+
+function walk({ ids, kind, ms, back }) {
+  const notes = [];
+  for (const a of ids.map(id => agents.get("st-" + id)).filter(Boolean)) {
+    if (a.state === "working" || a.waiting) { notes.push(`${a.name}: сейчас занят работой, перерыв позже.`); continue; }
+    if (back) { setWalk(a, null); notes.push(`${a.name}: возвращение на место.`); continue; }
+    setWalk(a, { kind, until: Date.now() + ms + 8000 });   // the way there does not count
+    notes.push(`${a.name}: ${WALK_TO[kind]}, на ${ms < 60e3 ? Math.round(ms / 1000) + " с" : Math.round(ms / 60e3) + " мин"}.`);
+  }
+  return notes.join(" ") + " Claude для этого не запускался.";
+}
+
 const boss = TASKS ? createBoss({
-  team,
+  team, parallel: Math.max(1, Math.min(6, Number(opt("parallel", 3)) || 3)),
   folder: TASKS_FOLDER, claudeBin: opt("claude-bin", null), projectsDir: CLAUDE_DIR,
   origins: new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]),
   findAgent: id => {
@@ -104,6 +126,7 @@ const boss = TASKS ? createBoss({
   hooks: {
     task: task => broadcast("task-update", { item: task }),
     busy: busy => broadcast("busy", { busy }),
+    walk,
     runEnd: (task, reason) => {
       poll();
       // its subagents ended with it and will not report that themselves
@@ -154,7 +177,7 @@ function publicAgent(a) {
     id: a.id, name: a.name, state: a.state, text: a.text,
     task: a.task, history: [...(a.history || [])],
     no: a.no || null, turns: a.turns || [], waiting: !!a.waiting, since: a.since || null,
-    staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man",
+    staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man", walk: a.walk || null,
   };
 }
 
@@ -162,7 +185,7 @@ function snapshot() {
   return {
     agents: [...agents.values()].map(publicAgent),
     sessionActive, sessionLabel, demo: DEMO || !!REPLAY,
-    tasks: TASKS, taskList: boss ? boss.tasks() : DEMO ? DEMO_TASKS : [], busy: boss ? boss.busy() : null,
+    tasks: TASKS, taskList: boss ? boss.tasks() : DEMO ? DEMO_TASKS : [], busy: boss ? boss.jobs() : [],
   };
 }
 
@@ -271,6 +294,7 @@ function addTurn(a, who, text) {
 }
 
 function recall(a) {
+  if (a.staff) setWalk(a, null);
   a.answer = "";
   setAgent(a.id, { state: "working" });
   broadcast("state", { id: a.id, state: "recalled" });
@@ -559,14 +583,14 @@ const CLAUDE_ROOT_TAIL = 8 * 1024 * 1024;
 
 const staffThreads = new Map();         // subagent id -> permanent employee who ran it
 
-function claudeAgent(info) {
+function claudeAgent(info, bossTask) {
   let a = [...agents.values()].find(x => x.threadId === info.id);
   if (!a && staffThreads.has(info.id)) return null;   // that employee has moved on
   if (a || Date.now() - info.mtime > CLAUDE_STALE_MS) return a;
   const name = String(info.meta.description || info.meta.agentType || "agent-" + ++anonCounter);
   const employee = boss && agents.get(String(info.meta.agentType || "").replace(/^staff-/, "st-"));
   if (employee && employee.staff && employee.state !== "working" && !employee.waiting) {
-    const task = boss.current();
+    const task = bossTask;
     staffThreads.set(info.id, employee.id);
     assign(employee, { no: task.n, threadId: info.id, direct: false, task: name });
     if (!task.team.includes(employee.id)) task.team.push(employee.id);
@@ -579,7 +603,7 @@ function claudeAgent(info) {
   a = {
     id: "cc-" + info.id, name, threadId: info.id, state: "working",
     text: "Приступаю к работе…", task: name, history: [], spawnedAt: Date.now(),
-    no: boss ? boss.current().n : null,
+    no: bossTask ? bossTask.n : null,
   };
   // A fork starts with a copy of its parent's history: skip that part.
   if (info.meta.agentType === "fork") {
@@ -628,10 +652,10 @@ function processClaudeParentLine(line) {
   else if (a.state === "working") onAgentComplete(a, "", at);
 }
 
-function pollClaude() {
+function pollClaude(rootFile, bossTask = null) {
   const parentLines = [];
   for (const info of listSubagents(rootFile)) {
-    const a = claudeAgent(info);
+    const a = claudeAgent(info, bossTask);
     if (!a) continue;
     for (const line of readNewLines(info.file)) {
       processClaudeAgentLine(a, line);
@@ -640,6 +664,7 @@ function pollClaude() {
   }
   for (const line of readNewLines(rootFile)) {
     parentLines.push(line);
+    if (bossTask) continue;             // several folders at once: no common label
     const cwd = (/"cwd":("(?:[^"\\]|\\.)*")/.exec(line) || [])[1];
     const label = cwd && `${path.basename(safeParse(cwd) || "") || "сессия"} · Claude Code`;
     if (label && label !== sessionLabel) {
@@ -650,21 +675,23 @@ function pollClaude() {
   for (const line of parentLines) processClaudeParentLine(line);
 }
 
-/** --tasks: the office is empty until the boss gets a task */
-function pollTask() {
-  const task = boss.current();
-  if (!task || !task.sessionId) return;
-  if (rootId !== task.sessionId) { rootFile = null; rootId = task.sessionId; }
-  if (!rootFile) {
-    rootFile = sessionFile(CLAUDE_DIR, rootId);
-    if (!rootFile) return;                    // Claude Code is still starting
-    sessionActive = true;
+const taskFiles = new Map();            // task number -> its session file
+
+/** --tasks: the office shows only the work the boss is doing */
+function pollTasks() {
+  for (const task of boss.active()) {
+    if (!taskFiles.has(task.n)) {
+      const file = sessionFile(CLAUDE_DIR, task.sessionId);
+      if (!file) continue;                    // Claude Code is still starting
+      taskFiles.set(task.n, file);
+      sessionActive = true;
+    }
+    pollClaude(taskFiles.get(task.n), task);
   }
-  pollClaude();
 }
 
 function poll() {
-  if (boss) { pollTask(); return; }
+  if (boss) { pollTasks(); return; }
   if (Date.now() - lastIndexBuild > 5000) {
     rebuildIndex();
     claudeNewest = newestSession(CLAUDE_DIR);
@@ -700,7 +727,7 @@ function poll() {
     }
     sessionActive = true;
   }
-  if (rootSource === "claude") { pollClaude(); return; }
+  if (rootSource === "claude") { pollClaude(rootFile); return; }
   if (rootFile) {
     for (const line of readNewLines(rootFile)) processRootLine(line);
   }
@@ -1023,7 +1050,7 @@ server.listen(PORT, HOST, () => {
       }
       if (TASKS_FOLDER && !fs.existsSync(TASKS_FOLDER)) console.log(`[pixel-office] Нет такой папки: ${TASKS_FOLDER}`);
     }
-    setInterval(poll, POLL_MS);
+    setInterval(() => { poll(); if (boss) boss.pump(); }, POLL_MS);
     poll();
   }
 });

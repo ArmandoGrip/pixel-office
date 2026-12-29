@@ -428,6 +428,7 @@ node server/server.mjs --replay ~/.codex/sessions/2026/08/16/rollout-....jsonl -
 | `scripts/launch_pixel_office_mcp` | 34 | MCP 的 node 查找启动器 |
 | `public/js/sprites.js` | 116 | 资源清单 |
 | `public/js/floor.js` | — | 平面图 LAYOUT、绕墙寻路 route() |
+| `server/walk.mjs` | — | 识别“去休息”之类的请求，不启动 Claude |
 | `server/team.mjs` | — | 常驻员工名单（~/.pixel-office/team.json） |
 | `public/js/scene.js` | 77 | 静态背景层（地板/墙/装饰） |
 | `public/js/actors.js` | 495 | 员工/老板状态机、动画、z-order、名牌 |
