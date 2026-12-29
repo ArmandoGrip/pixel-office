@@ -6,11 +6,13 @@
  * - Tails ~/.codex/sessions rollout JSONL files to track subagents:
  *     root file:  spawn_agent calls, sub_agent_activity events
  *     agent file: assistant messages (streaming output), task_complete
+ * - Does the same for local Claude Code sessions (see claude.mjs); the most
+ *   recently active session of either tool is shown.
  * - Pushes state to the page over SSE.
  *
  * Usage:
  *   node server.mjs [--port 8791] [--demo] [--replay FILE [--speed N]]
- *                   [--sessions-dir DIR]
+ *                   [--sessions-dir DIR] [--claude-dir DIR]
  */
 "use strict";
 
@@ -19,6 +21,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { agentEvents, listSubagents, newestSession, parentOutcome } from "./claude.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -35,6 +38,8 @@ const DEMO = args.includes("--demo");
 const REPLAY = opt("replay", null);
 const SPEED = Number(opt("speed", 20));
 const SESSIONS_DIR = opt("sessions-dir", path.join(os.homedir(), ".codex", "sessions"));
+const CLAUDE_DIR = opt("claude-dir",
+  path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "projects"));
 
 const PUBLIC = path.join(__dirname, "..", "public");
 const POLL_MS = 700;
@@ -202,6 +207,9 @@ function onRootComplete() {
 
 // ---------------------------------------------------------------- tailing
 const fileOffsets = new Map();      // file -> bytes read
+let lastReadAt = 0;
+let claudeNewest = null;            // newest Claude Code session, see claude.mjs
+let rootSource = "codex";
 let rootFile = null;
 let rootId = null;
 let lastIndexBuild = 0;
@@ -288,10 +296,14 @@ function readNewLines(file) {
   const fd = fs.openSync(file, "r");
   const len = stat.size - off;
   const buf = Buffer.alloc(len);
-  fs.readSync(fd, buf, 0, len, off);
+  const got = fs.readSync(fd, buf, 0, len, off);
   fs.closeSync(fd);
-  fileOffsets.set(file, stat.size);
-  return buf.toString("utf8").split("\n").filter(l => l.trim());
+  // consume whole lines only: the writer may be in the middle of a record
+  const end = buf.subarray(0, got).lastIndexOf(10) + 1;
+  if (!end) return [];
+  fileOffsets.set(file, off + end);
+  lastReadAt = Date.now();
+  return buf.subarray(0, end).toString("utf8").split("\n").filter(l => l.trim());
 }
 
 function safeParse(line) {
@@ -320,6 +332,7 @@ function processRootLine(line) {
   if (rec.type === "session_meta") {
     sessionLabel = `${p.cwd ? path.basename(p.cwd) : "сессия"} · ${p.cli_version || ""}`.trim();
     sessionActive = true;
+    broadcast("session", { active: true, label: sessionLabel });
     return;
   }
   if (rec.type === "response_item" && p.type === "function_call"
@@ -431,18 +444,118 @@ function lineTs(line) {
   return m ? new Date(m[1]).getTime() : 0;
 }
 
+// ---------------------------------------------------------------- claude code
+const CLAUDE_STALE_MS = 30 * 60e3;      // do not replay long finished subagents
+const CLAUDE_ROOT_TAIL = 8 * 1024 * 1024;
+
+function claudeAgent(info) {
+  let a = [...agents.values()].find(x => x.threadId === info.id);
+  if (a || Date.now() - info.mtime > CLAUDE_STALE_MS) return a;
+  const name = String(info.meta.description || info.meta.agentType || "agent-" + ++anonCounter);
+  a = {
+    id: "cc-" + info.id, name, threadId: info.id, state: "working",
+    text: "Приступаю к работе…", task: name, history: [], spawnedAt: Date.now(),
+  };
+  // A fork starts with a copy of its parent's history: skip that part.
+  if (info.meta.agentType === "fork") {
+    try { a.bornAt = fs.statSync(info.file).birthtimeMs || 0; } catch { /* gone */ }
+  }
+  agents.set(a.id, a);
+  broadcast("spawn", { id: a.id, name, state: "working", task: a.task });
+  return a;
+}
+
+function claudeResume(a) {
+  if (a.state === "working") return;
+  setAgent(a.id, { state: "working" });
+  broadcast("state", { id: a.id, state: "recalled" });
+}
+
+function processClaudeAgentLine(a, line) {
+  const rec = safeParse(line);
+  if (!rec) return;
+  const at = rec.timestamp ? new Date(rec.timestamp).getTime() : Date.now();
+  if (a.bornAt && at < a.bornAt - 2000) return;
+  for (const ev of agentEvents(rec)) {
+    a.lastRecordAt = at;
+    if (ev.kind === "completed") onAgentComplete(a, "", at);
+    else if (ev.kind === "failed") onAgentFailed(a, ev.reason);
+    else if (ev.kind === "text") onAgentText(a, ev.text, { at });
+    else {
+      claudeResume(a);
+      if (ev.kind === "prompt" && !a.hasPrompt) {
+        a.hasPrompt = true;
+        setAgent(a.id, { task: ev.text });
+        broadcast("task", { id: a.id, task: ev.text });
+      }
+    }
+  }
+}
+
+function processClaudeParentLine(line) {
+  const rec = safeParse(line);
+  if (!rec) return;
+  const out = parentOutcome(rec);
+  const a = out && [...agents.values()].find(x => x.threadId === out.id);
+  if (!a) return;
+  // the subagent may have been given new work after this report
+  const at = rec.timestamp ? new Date(rec.timestamp).getTime() : Date.now();
+  if ((a.lastRecordAt || 0) > at + 1000) return;
+  if (!out.ok) onAgentFailed(a, out.reason);
+  else if (a.state === "working") onAgentComplete(a, "", at);
+}
+
+function pollClaude() {
+  const parentLines = [];
+  for (const info of listSubagents(rootFile)) {
+    const a = claudeAgent(info);
+    if (!a) continue;
+    for (const line of readNewLines(info.file)) {
+      processClaudeAgentLine(a, line);
+      parentLines.push(line);           // it can have subagents of its own
+    }
+  }
+  for (const line of readNewLines(rootFile)) {
+    parentLines.push(line);
+    const cwd = (/"cwd":("(?:[^"\\]|\\.)*")/.exec(line) || [])[1];
+    const label = cwd && `${path.basename(safeParse(cwd) || "") || "сессия"} · Claude Code`;
+    if (label && label !== sessionLabel) {
+      sessionLabel = label;
+      broadcast("session", { active: true, label });
+    }
+  }
+  for (const line of parentLines) processClaudeParentLine(line);
+}
+
 function poll() {
-  if (Date.now() - lastIndexBuild > 5000) rebuildIndex();
+  if (Date.now() - lastIndexBuild > 5000) {
+    rebuildIndex();
+    claudeNewest = newestSession(CLAUDE_DIR);
+  }
 
   // the root session = newest non-subagent rollout
   let newest = null, newestM = 0, newestId = null;
   for (const [id, info] of sessionIndex) {
     if (!info.isSub && info.mtime > newestM) { newestM = info.mtime; newest = info.file; newestId = id; }
   }
-  if (newest && (newest !== rootFile)) {
+  let source = "codex";
+  if (claudeNewest && claudeNewest.mtime > newestM) {
+    source = "claude"; newest = claudeNewest.file; newestId = claudeNewest.id;
+  }
+  // With Claude Code involved two sessions can easily run side by side: do not
+  // flip between them while the current one has busy subagents.
+  const busy = (source === "claude" || rootSource === "claude")
+    && Date.now() - lastReadAt < 60000
+    && [...agents.values()].some(a => a.state === "working");
+  if (newest && newest !== rootFile && !(rootFile && busy)) {
     const switching = rootFile !== null;
-    rootFile = newest; rootId = newestId;
-    fileOffsets.set(rootFile, 0);
+    rootFile = newest; rootId = newestId; rootSource = source;
+    fileOffsets.clear();
+    if (source === "claude") {
+      let size = 0;
+      try { size = fs.statSync(rootFile).size; } catch { /* gone */ }
+      fileOffsets.set(rootFile, Math.max(0, size - CLAUDE_ROOT_TAIL));
+    }
     if (switching) {
       agents.clear();
       pendingSpawns.clear();
@@ -450,6 +563,7 @@ function poll() {
     }
     sessionActive = true;
   }
+  if (rootSource === "claude") { pollClaude(); return; }
   if (rootFile) {
     for (const line of readNewLines(rootFile)) processRootLine(line);
   }
@@ -749,7 +863,9 @@ server.listen(PORT, HOST, () => {
   if (DEMO) runDemo();
   else if (REPLAY) replay(REPLAY, SPEED);
   else {
-    console.log(`[pixel-office] watching ${SESSIONS_DIR}`);
+    for (const [tool, dir] of [["Codex", SESSIONS_DIR], ["Claude Code", CLAUDE_DIR]]) {
+      console.log(`[pixel-office] ${tool}: ${dir}${fs.existsSync(dir) ? "" : " (папки пока нет)"}`);
+    }
     setInterval(poll, POLL_MS);
     poll();
   }
