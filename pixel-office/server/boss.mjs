@@ -48,6 +48,7 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { createJournal, JournalError } from "./journal.mjs";
 import { ArchiveError, hasSecret } from "./archive.mjs";
 import { sessionFile } from "./claude.mjs";
 import { parseHandoff } from "./handoff.mjs";
@@ -252,10 +253,12 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
   const jobs = [];
 
   const copies = createCopies(copiesDir);
+  const journal = createJournal({archiveRoot:archive.root,team});
   const sources = new Map();                // task number -> number of the task whose result was handed over
   const sending = new Set();                // tasks whose changes are being sent or removed
 
-  const update = (task, patch) => { Object.assign(task, patch); hooks.task(task); };
+  const recordTask = (task, extra=null, reopen=false) => journal.sync(task,{active:jobs.some(j=>j.task===task),extra,reopen});
+  const update = (task, patch) => { Object.assign(task, patch); recordTask(task); hooks.task(task); };
   const jobList = () => jobs.map(j => ({ no: j.task.n, agent: j.agentId, waiting: !j.running }));
 
   function sameFolder(a, b) {
@@ -306,6 +309,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     if (jobs.filter(j => !j.running).length >= MAX_WAITING) throw new HttpError(409, `В очереди уже ${MAX_WAITING} задач`);
     const full = { agentId: null, direct: false, running: false, proc: null, stopping: false, ...job };
     jobs.push(full);
+    recordTask(full.task,null,!!full.reopen);
     pump();
     if (full.running || !jobs.includes(full)) return false;
     if (onWait) onWait();
@@ -316,6 +320,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
   function finish(job) {
     const i = jobs.indexOf(job);
     if (i >= 0) jobs.splice(i, 1);
+    recordTask(job.task);
     hooks.busy(jobList());
     setImmediate(pump);
   }
@@ -588,6 +593,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
 
   function runReply(job, { threadId, message, names }) {
     const { task, agentId } = job;
+    update(task,{status:"running",queue:"",startedAt:Date.now(),endedAt:null});
     hooks.replyStart(agentId, withNames(message, names));
     let misdirected = false, sent = false;
     const guard = { type: "command", command: process.execPath, args: [GUARD, threadId] };
@@ -607,9 +613,11 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
           else { misdirected = true; kill(job); }
         }
       },
-      onEnd: reason => hooks.replyEnd(agentId, misdirected ? "босс хотел написать не этому сотруднику, поэтому я его остановил"
-        : reason || (sent ? null : "босс не передал сообщение сотруднику. Отправьте его ещё раз")),
-    }), why => hooks.replyEnd(agentId, why));
+      onEnd: reason => {
+        const why=misdirected?"босс хотел написать не этому сотруднику, поэтому я его остановил":reason||(sent?null:"босс не передал сообщение сотруднику. Отправьте его ещё раз");
+        update(task,outcome(job,why));hooks.replyEnd(agentId,why);
+      },
+    }), why => {update(task,outcome(job,why));hooks.replyEnd(agentId,why);});
   }
 
   function reply(body) {
@@ -631,9 +639,9 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const names = files.length ? saveFiles(files, fileDirs.get(task.n)).names : [];
     task.files.push(...names.map(n => path.basename(n)));
     const waiting = enqueue({
-      task, agentId: agent.id, direct: agent.direct,
+      task, agentId: agent.id, direct: agent.direct, reopen:true,
       run: job => (agent.direct ? runStaff(job, message, { names }) : runReply(job, { threadId: agent.threadId, message, names })),
-      drop: () => hooks.replyEnd(agent.id, "остановлено, сообщение не передано"),
+      drop: () => {update(task,{status:"stopped",endedAt:Date.now()});hooks.replyEnd(agent.id,"остановлено, сообщение не передано");},
     }, () => hooks.replyQueued(agent.id, withNames(message, names)));
     return { ok: true, waiting };
   }
@@ -875,11 +883,17 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       else if (pathname === "/api/boss/pr") send(200, await publish(await readJson(req)));
       else if (pathname === "/api/boss/discard") send(200, await discard(await readJson(req)));
       else if (pathname === "/api/boss/walk") send(200, walk(await readJson(req)));
+      else if (pathname === "/api/boss/journal") {
+        const body=await readJson(req);
+        if(body?.summary===true){const {ranking}=journal.report({days:7});send(200,{ranking});}
+        else {await usage.refresh();send(200,journal.report({days:body?.days??7,usage:usage.report().rows}));}
+      }
+      else if (pathname === "/api/boss/journal/assess") send(200,journal.assess(await readJson(req)));
       else if (pathname === "/api/boss/usage") { await readJson(req); await usage.refresh(); send(200, usage.report()); }
       else if (pathname.startsWith("/api/boss/archive/")) send(200, archiveApi(pathname.slice(18), (await readJson(req)) || {}));
       else throw new HttpError(404, "Не найдено");
     } catch (e) {
-      const known = e instanceof HttpError || e instanceof ArchiveError;
+      const known = e instanceof HttpError || e instanceof ArchiveError || e instanceof JournalError;
       if (!known) console.warn("[pixel-office] boss:", e.message);
       if (!req.complete) { res.setHeader("Connection", "close"); req.resume(); }
       send(e.status || 500, { error: known ? e.message : "Не получилось, подробности в окне сервера" });
@@ -892,6 +906,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
 
   return {
     handle,
+    recordTask,
     /** on server exit: nothing may keep running or stay on disk */
     close: () => {
       for (const job of jobs) if (job.proc) job.proc.kill();

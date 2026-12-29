@@ -31,3 +31,4 @@ dudu-state.json
 *.keystore
 *.kdbx
 auth/
+.journal/

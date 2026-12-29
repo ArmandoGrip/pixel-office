@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/css/office.css">
 <link rel="stylesheet" href="/css/dudu.css">
 <link rel="stylesheet" href="/css/projects.css">
+<link rel="stylesheet" href="/css/journal.css">
 </head>
 <body>
   <header id="topbar">
@@ -24,6 +25,7 @@
       <button id="projects-open" class="top-btn hidden" type="button">Проекты</button>
       <button id="team-open" class="top-btn hidden" type="button">Команда</button>
       <button id="archive-open" class="top-btn hidden" type="button">Архив</button>
+      <button id="journal-open" class="top-btn hidden" type="button">Журнал и ROI</button>
       <button id="reports-open" class="top-btn hidden" type="button">Отчёты</button>
       <button id="tasks-open" class="top-btn" type="button">Доска задач</button>
       <button id="boss-open" class="top-btn" type="button">Дать задачу</button>
@@ -79,7 +81,7 @@
   <dialog id="worker-dialog" class="win" aria-labelledby="worker-title">
     <div class="win-head">
       <h2 id="worker-title">—</h2>
-      <span id="worker-state" class="pill">—</span>
+      <span id="worker-state" class="pill">—</span><button id="worker-roi" class="top-btn hidden" type="button">ROI —</button>
       <button id="worker-close" class="win-close" type="button" aria-label="Закрыть">×</button>
     </div>
     <div class="win-body">
@@ -259,6 +261,25 @@
     </div>
   </dialog>
 
+  <dialog id="journal-dialog" class="win" aria-labelledby="journal-title">
+    <div class="win-head"><h2 id="journal-title">Журнал босса · ROI</h2><button id="journal-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-body">
+      <p class="win-note">ROI = (ценность принятой работы − затраты на AI и проверку) / затраты × 100%. Все суммы в USD. Введите свои оценки по фактическим результатам; токены не равны денежному счёту.</p>
+      <div class="journal-controls">
+        <label>Период <select id="journal-days"><option value="7">7 дней</option><option value="30">30 дней</option><option value="0">Всё время</option></select></label>
+        <label>Команда проекта <select id="journal-project"><option value="">Все проекты</option></select></label>
+        <label>Сотрудник <select id="journal-person"><option value="">Все</option></select></label>
+        <button id="journal-refresh" class="win-close" type="button">Обновить</button>
+      </div>
+      <p id="journal-error" class="win-error hidden" role="alert"></p>
+      <div class="usage-period" role="group" aria-label="Раздел журнала"><button id="journal-tab-entries" type="button">Журнал задач</button><button id="journal-tab-ranking" type="button">Рейтинг ROI</button></div>
+      <section id="journal-ranking-pane">
+        <h3>Рейтинг сотрудников</h3><p id="journal-total" class="journal-total"></p><div id="journal-ranking"></div>
+        <p class="win-note">В рейтинге участвуют только сотрудники с оценёнными завершёнными задачами и ненулевыми затратами. Незавершённые оценки отмечены отдельно. * Предварительный ROI.</p>
+      </section>
+      <section id="journal-entries-pane"><h3>Журнал задач</h3><div id="journal-entries"></div></section>
+    </div>
+  </dialog>
   <dialog id="reports-dialog" class="win" aria-labelledby="reports-title">
     <div class="win-head">
       <h2 id="reports-title">Отчёты: расход токенов</h2>
@@ -314,6 +335,7 @@
   <script src="/js/windows.js"></script>
   <script src="/js/archive.js"></script>
   <script src="/js/reports.js"></script>
+  <script src="/js/journal.js"></script>
   <script src="/js/project-map.js"></script>
   <script src="/js/projects.js"></script>
   <script src="/js/camera.js"></script>

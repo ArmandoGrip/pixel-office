@@ -648,6 +648,7 @@ function claudeAgent(info, bossTask) {
     staffThreads.set(info.id, employee.id);
     assign(employee, { no: task.n, threadId: info.id, direct: false, task: name });
     if (!task.team.includes(employee.id)) task.team.push(employee.id);
+    boss.recordTask(task);
     employee.turns.push({ who: "boss", text: name });
     broadcast("task-update", { item: task });
     broadcast("person", { person: publicAgent(employee) });
@@ -665,6 +666,7 @@ function claudeAgent(info, bossTask) {
     try { a.bornAt = fs.statSync(info.file).birthtimeMs || 0; } catch { /* gone */ }
   }
   agents.set(a.id, a);
+  if(bossTask)boss.recordTask(bossTask,{id:a.id,name});
   broadcast("spawn", { id: a.id, name, state: "working", task: a.task, no: a.no, projectId: a.projectId, shirtColor: a.shirtColor });
   return a;
 }

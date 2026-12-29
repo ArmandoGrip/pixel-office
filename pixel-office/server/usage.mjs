@@ -231,7 +231,7 @@ export function createUsage({ archiveRoot, projectsDir, team }) {
     dir,
     /** before Claude Code starts, so that even a crash leaves a trace; staff: whose own conversation it is */
     begin({ sessionId, task, staff }) {
-      const id = `${office}-${task.n}`, rec = book.get(sessionId);
+      const id = task.journalId || `${office}-${task.n}`, rec = book.get(sessionId);
       const run = { id, title: titleOf(task.task), at: Date.now() };
       if (!rec) book.set(sessionId, { v: 1, owner: staff ? member(staff) : BOSS, runs: [run], files: {} });
       else if (rec.runs.at(-1).id === id) return;
