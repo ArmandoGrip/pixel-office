@@ -8,6 +8,7 @@ class Scene {
     this.layer = document.createElement("canvas");
     this.scale = 1;
     this.built = false;
+    this.extended = false;
   }
 
   setScale(scale) { this.scale = scale; this.built = false; }
@@ -25,20 +26,7 @@ class Scene {
     };
 
     // floor: long planks, each a little different
-    ctx.fillStyle = gradient(0, wallBottom, W * 0.3, H, "#e6bd97", "#dba980", "#c08d6d");
-    ctx.fillRect(0, wallBottom, W, H - wallBottom);
-    for (let y = wallBottom, row = 0; y < H; y += 48, row++) {
-      for (let x = -((row * 137) % 260), i = 0; x < W; x += 260, i++) {
-        ctx.fillStyle = (row * 3 + i * 5) % 4 === 0 ? "rgba(255,240,225,.10)" : (row + i * 3) % 4 === 1 ? "rgba(90,45,40,.05)" : "transparent";
-        ctx.fillRect(x, y, 260, 48);
-        ctx.fillStyle = "rgba(140,85,60,.32)";
-        ctx.fillRect(x, y, 1.5, 48);
-      }
-      ctx.fillStyle = "rgba(140,85,60,.38)";
-      ctx.fillRect(0, y, W, 1.5);
-      ctx.fillStyle = "rgba(255,245,235,.16)";
-      ctx.fillRect(0, y + 1.5, W, 1.5);
-    }
+    Scene.planks(ctx,0,wallBottom,W,H-wallBottom,"#e6bd97","#c08d6d");
     // rooms with their own floor
     for (const r of LAYOUT.rooms) {
       ctx.save();
@@ -94,20 +82,38 @@ class Scene {
     ctx.textBaseline = "alphabetic";
     SPRITES.draw(ctx, "clock", 1310, 92);
 
-    // doormat at the entrance
-    const mat = LAYOUT.door.x;
-    ctx.fillStyle = gradient(0, 1290, 0, H, "#8d5a68", "#6f4354");
-    ctx.beginPath(); ctx.roundRect(mat - 90, 1290, 180, 80, 12); ctx.fill();
-    ctx.fillStyle = "rgba(255,244,220,.85)";
-    ctx.font = "bold 20px 'Segoe UI','Helvetica Neue',sans-serif";
-    ctx.textAlign = "center";
-    ctx.fillText("ВХОД", mat, 1326);
-    ctx.textAlign = "start";
+    // When the building expands the old entry becomes an interior hallway.
+    if (!this.extended) Scene.entrance(ctx,LAYOUT.door.x,H);
 
     // rug under the boss zone
     SPRITES.draw(ctx, "rug", LAYOUT.boss.x, LAYOUT.boss.deskBottom + 44);
 
     this.built = true;
+  }
+
+  /** Shared wood floor, used by both the original building and the extension. */
+  static planks(ctx,x0,y0,w,h,from,to) {
+    ctx.save();ctx.beginPath();ctx.rect(x0,y0,w,h);ctx.clip();
+    const g=ctx.createLinearGradient(x0,y0,x0+w*.3,y0+h);
+    g.addColorStop(0,from);g.addColorStop(.5,"#dba980");g.addColorStop(1,to);
+    ctx.fillStyle=g;ctx.fillRect(x0,y0,w,h);
+    for(let y=y0,row=0;y<y0+h;y+=48,row++){
+      for(let x=x0-((row*137)%260),i=0;x<x0+w;x+=260,i++){
+        ctx.fillStyle=(row*3+i*5)%4===0?"rgba(255,240,225,.10)":(row+i*3)%4===1?"rgba(90,45,40,.05)":"transparent";
+        ctx.fillRect(x,y,260,48);ctx.fillStyle="rgba(140,85,60,.32)";ctx.fillRect(x,y,1.5,48);
+      }
+      ctx.fillStyle="rgba(140,85,60,.38)";ctx.fillRect(x0,y,w,1.5);
+      ctx.fillStyle="rgba(255,245,235,.16)";ctx.fillRect(x0,y+1.5,w,1.5);
+    }
+    ctx.restore();
+  }
+
+  static entrance(ctx,x,bottom){
+    const g=ctx.createLinearGradient(0,bottom-60,0,bottom);
+    g.addColorStop(0,"#8d5a68");g.addColorStop(1,"#6f4354");
+    ctx.save();ctx.fillStyle=g;ctx.beginPath();ctx.roundRect(x-90,bottom-60,180,60,12);ctx.fill();
+    ctx.fillStyle="rgba(255,244,220,.85)";ctx.font="bold 20px 'Segoe UI','Helvetica Neue',sans-serif";
+    ctx.textAlign="center";ctx.fillText("ВХОД",x,bottom-24);ctx.restore();
   }
 
   /** inner wall: a solid lower part, glass above it, a wooden rail on top */
@@ -200,7 +206,8 @@ class Scene {
   }
 
   /** unread: results nobody has opened yet */
-  draw(ctx, { hover = false, unread = 0 } = {}) {
+  draw(ctx, { hover = false, unread = 0, extended = false } = {}) {
+    if(this.extended!==extended){this.extended=extended;this.built=false;}
     if (!this.built) this.build();
     ctx.drawImage(this.layer, 0, 0, LAYOUT.W, LAYOUT.H);
     const b = LAYOUT.board, top = b.bottom - b.h;

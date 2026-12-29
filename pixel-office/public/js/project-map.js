@@ -1,9 +1,9 @@
-/* Dynamic project wing on the same canvas as the original office.
-   The original LAYOUT, route graph and furniture stay untouched. Each room uses
-   the already saved project roster, not a second set of employees. */
+/* Project rooms extend the building along its central hallway, with the same
+   floors, partitions and entrance as the original office. The original seats
+   and route graph stay unchanged; project rosters are not duplicated. */
 "use strict";
 const ProjectMap = (() => {
-  const GAP = 40, ROOM_W = 960;
+  const ROW_H = 1080, HALL_LEFT = 880, HALL_RIGHT = 1520;
   let projects = [], rev = 0;
   const images = new Map();
   const color = c => /^#[0-9a-f]{6}$/i.test(c) ? c : "#407bc0";
@@ -11,26 +11,31 @@ const ProjectMap = (() => {
   const contains = (r,x,y) => x >= r.x && x <= r.x+r.w && y >= r.y && y <= r.y+r.h;
   function geometry(records, people, base) {
     const rooms = records.map((project,i) => {
-      const x = base.W + GAP + i*(ROOM_W+GAP), y = 0, w = ROOM_W, h = base.H;
+      const left = i % 2 === 0;
+      const x = left ? 0 : HALL_RIGHT, y = base.H + Math.floor(i/2)*ROW_H;
+      const w = left ? HALL_LEFT : base.W-HALL_RIGHT, h = ROW_H;
+      const door = {x:left?HALL_LEFT:HALL_RIGHT,y0:y+806,y1:y+1000};
       const staff = people.filter(p => p.projectId === project.id && p.staff);
       const lead = staff.find(p => p.projectLead);
       const employees = staff.filter(p => !p.projectLead);
       const seats = [];
-      if (lead) seats.push({person:lead, lead:true, x:x+w/2, y:y+266, box:rect(x+w/2-132,y+113,264,220)});
+      if (lead) seats.push({person:lead, lead:true, x:x+w/2, y:y+254, box:rect(x+w/2-132,y+105,264,202)});
       // Four columns; centre partially filled rows so 1–12 seats all fit.
       for (let k=0;k<employees.length;k++) {
         const row = Math.floor(k/4), col = k%4, n = Math.min(4, employees.length-row*4);
-        const sx = x+w/2+(col-(n-1)/2)*216, sy=y+490+row*225;
-        seats.push({person:employees[k],lead:false,x:sx,y:sy,box:rect(sx-101,sy-130,202,198)});
+        const sx = x+w/2+(col-(n-1)/2)*Math.min(216,(w-54)/4), sy=y+436+row*179;
+        seats.push({person:employees[k],lead:false,x:sx,y:sy,box:rect(sx-90,sy-115,180,167)});
       }
       const temporary = people.filter(p=>p.projectId===project.id&&!p.staff);
+      const lobbyBox=rect(x+(left?28:116),y+h-194,w-144,172);
+      const spacing=(lobbyBox.w-24)/8;
       const lobby = temporary.slice(0,8).map((person,k) => {
-        const ax=x+100+k*108, ay=y+h-145;
-        return {person,x:ax,y:ay,box:rect(ax-44,ay-35,88,105)};
+        const ax=lobbyBox.x+12+(k+0.5)*spacing, ay=y+h-116;
+        return {person,x:ax,y:ay,box:rect(ax-(spacing-4)/2,ay-35,spacing-4,105)};
       });
-      return {id:project.id,project,x,y,w,h,seats,lobby,temporaryCount:temporary.length,header:rect(x+20,y+12,w-40,72)};
+      return {id:project.id,project,x,y,w,h,door,seats,lobby,lobbyBox,temporaryCount:temporary.length,header:rect(x+20,y+12,w-40,72)};
     });
-    return {W:base.W+rooms.length*(ROOM_W+GAP),H:base.H,rooms};
+    return {W:base.W,H:base.H+Math.ceil(rooms.length/2)*ROW_H,baseH:base.H,rooms};
   }
   function world() {
     // Completed temporary employees can leave after the answer is read and a
@@ -101,56 +106,66 @@ const ProjectMap = (() => {
   function drawRoom(ctx,room,now) {
     const {x,y,w,h,project}=room;
     ctx.save();ctx.beginPath();ctx.rect(x,y,w,h);ctx.clip();
-    // hallway connector between the old and new rooms, visible on the common floor.
-    const floor=ctx.createLinearGradient(x,y,x+w,y+h);
-    floor.addColorStop(0,"#c6c1de");floor.addColorStop(1,"#a79bc5");ctx.fillStyle=floor;ctx.fillRect(x,y,w,h);
-    ctx.strokeStyle="#dfd7f0";ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(x+22,y+94,w-44,h-170,18);ctx.stroke();
-    // Matching wood-and-glass partitions, with a doorway in the lobby.
-    ctx.fillStyle="#eadccf";ctx.fillRect(x,y,w,90);
-    ctx.fillStyle="#b98770";ctx.fillRect(x,y+88,w,10);
-    ctx.fillStyle="#805744";ctx.fillRect(x,y,8,h-104);ctx.fillRect(x+w-8,y,8,h);
-    ctx.fillRect(x,y+h-8,w,h<8?h:8);
-    ctx.fillStyle=color(project.color);ctx.fillRect(x+10,y+6,w-20,8);
-    rounded(ctx,x+174,y+21,w-348,56,10,"#fff6dc","#b98770");
-    text(ctx,project.name,x+w/2,y+41,w-380,28);
-    text(ctx,"ПРОЕКТ · "+room.seats.filter(s=>!s.lead).length+" АГЕНТОВ",x+w/2,y+63,w-380,14,"#7e6491");
-    SPRITES.draw(ctx,"plant1",x+56,y+156);SPRITES.draw(ctx,"plant2",x+w-56,y+156);
-    SPRITES.draw(ctx,"bookshelf",x+w-72,y+330);
-    // Lead has a highlighted office inside the project room.
-    rounded(ctx,x+w/2-150,y+113,300,214,15,"#ead9aa","#b6a070");
-    text(ctx,"РУКОВОДИТЕЛЬ",x+w/2,y+128,268,16,"#684b3e");
-    ctx.strokeStyle="#7e6d9d";ctx.lineWidth=3;ctx.setLineDash([12,10]);
-    ctx.beginPath();ctx.moveTo(x+38,y+347);ctx.lineTo(x+w-38,y+347);ctx.stroke();ctx.setLineDash([]);
+    // Same inset carpet and glass-and-wood wall language as the original rooms.
+    const floor=ctx.createLinearGradient(x,y,x+w*0.4,y+h);
+    floor.addColorStop(0,"#a99cc9");floor.addColorStop(1,"#8576ad");
+    ctx.fillStyle=floor;ctx.fillRect(x,y+58,w,h-58);
+    ctx.strokeStyle="rgba(255,255,255,.35)";ctx.lineWidth=2;
+    ctx.beginPath();ctx.roundRect(x+18,y+76,w-36,h-96,18);ctx.stroke();
+    Scene.wall(ctx,{x0:x,x1:x+w,y:y+58});
+    Scene.sign(ctx,x+w/2,y+24,project.name,w-90);
+    ctx.fillStyle=color(project.color);ctx.fillRect(x+w/2-36,y+46,72,5);
+    SPRITES.draw(ctx,"plant1",x+44,y+128);SPRITES.draw(ctx,"plant2",x+w-44,y+128);
+    SPRITES.draw(ctx,"bookshelf",x+w-72,y+304);
+    text(ctx,"РУКОВОДИТЕЛЬ",x+w/2,y+94,268,16,"#efe6ff");
     for(const seat of room.seats) {
       const p=seat.person,bob=working(p)?Math.sin(now/280+p.name.length)*1.6:0;
       SPRITES.draw(ctx,"desk",seat.x,seat.y);
       SPRITES.draw(ctx,"chair",seat.x-8,seat.y+18);
       drawPerson(ctx,p,"upper_back",seat.x-8,seat.y+4,58,bob);
-      statusPlate(ctx,p,seat.x,seat.y+25,seat.lead?210:182);
+      statusPlate(ctx,p,seat.x,seat.y+25,seat.lead?210:174);
     }
     // Temp workers are on the project floor, not in the old development room.
-    const lobbyY=y+h-232;
-    rounded(ctx,x+28,lobbyY,w-56,186,12,"#cbb9aa","#af9584");
-    text(ctx,room.temporaryCount?"ВРЕМЕННЫЕ СУБАГЕНТЫ ("+room.temporaryCount+")":"ВХОД В ПРОЕКТ",x+w/2,lobbyY+22, w-100,18,"#745b58");
+    const b=room.lobbyBox;
+    rounded(ctx,b.x,b.y,b.w,b.h,12,"#cbb9aa","#af9584");
+    text(ctx,room.temporaryCount?"ВРЕМЕННЫЕ СУБАГЕНТЫ ("+room.temporaryCount+")":"ЗОНА ОЖИДАНИЯ",b.x+b.w/2,b.y+22,b.w-16,18,"#745b58");
     for(const spot of room.lobby){
       const p=spot.person;
-      drawPerson(ctx,p,"stand_front",spot.x,spot.y+45,46,working(p)?Math.sin(now/250)*1.5:0);
-      text(ctx,p.name,spot.x,spot.y+57,96,12);
+      drawPerson(ctx,p,"stand_front",spot.x,spot.y+29,46,working(p)?Math.sin(now/250)*1.5:0);
+      text(ctx,p.name,spot.x,spot.y+44,Math.min(96,spot.box.w-2),12);
     }
-    if(room.temporaryCount>room.lobby.length)text(ctx,"+"+(room.temporaryCount-room.lobby.length)+" · все в карточке проекта",x+w/2,y+h-61,w-80,14,"#745b58");
+    if(room.temporaryCount>room.lobby.length)text(ctx,"+"+(room.temporaryCount-room.lobby.length)+" · все в карточке проекта",b.x+b.w/2,y+h-24,b.w-16,14,"#745b58");
     ctx.restore();
   }
+  // The new floor is continuous with the existing entrance hall. Draw only
+  // visible rows, so zooming into one room doesn't repaint every department.
   function draw(ctx,now,layout=world(),hover=null,visible=null) {
-    for (const room of layout.rooms) {
-      if(visible&&(room.x>visible.x+visible.w||room.x+room.w<visible.x))continue;
-      // A shared wood corridor connects each extension to the existing office.
-      ctx.fillStyle="#c7a18b";ctx.fillRect(room.x-GAP,0,GAP,room.h);
-      ctx.fillStyle="#e1c4aa";ctx.fillRect(room.x-GAP+4,room.h-116,GAP-8,116);
-      drawRoom(ctx,room,now);
-      if(hover?.project===room.id){
-        ctx.strokeStyle="#f0bd4a";ctx.lineWidth=3;ctx.strokeRect(room.x+5,room.y+5,room.w-10,room.h-10);
+    if (!layout.rooms.length) return;
+    const minY=visible?.y??0,maxY=minY+(visible?.h??layout.H);
+    for(let i=0;i<layout.rooms.length;i+=2){
+      const left=layout.rooms[i],right=layout.rooms[i+1],y=left.y,h=left.h;
+      if(y+h<minY||y>maxY)continue;
+      // Grow only the footprint of the actual rooms and the connecting hall.
+      // An odd final row has no fake second room or unused indoor parcel.
+      Scene.planks(ctx,0,y,right?layout.W:HALL_RIGHT,h,"#c08d6d","#dba980");
+      if(!right)Scene.wall(ctx,{x:HALL_RIGHT,y0:y+58,y1:y+h});
+      for(const room of [left,right].filter(Boolean)){
+        drawRoom(ctx,room,now);
+        // Corridor-side wall has a real opening, with no panel over the door.
+        const d=room.door;
+        Scene.wall(ctx,{x:d.x,y0:y+58,y1:d.y0});
+        Scene.wall(ctx,{x:d.x,y0:d.y1,y1:y+h});
+        // End wall of the room; the common hallway remains open.
+        if(i+2>=layout.rooms.length)Scene.wall(ctx,{x0:room.x,x1:room.x+room.w,y:y+h});
+        if(hover?.project===room.id){
+          ctx.strokeStyle="#f0bd4a";ctx.lineWidth=3;ctx.strokeRect(room.x+5,room.y+60,room.w-10,room.h-65);
+        }
       }
+      // Continue the same wooden corridor between the departments.
+      Scene.sign(ctx,(HALL_LEFT+HALL_RIGHT)/2,y+106,"Коридор");
+
     }
+    if(layout.H>=minY&&layout.H-80<=maxY)Scene.entrance(ctx,LAYOUT.door?.x??1200,layout.H);
   }
   return { geometry, sync, world, find, focus, draw, revision:()=>rev };
 })();

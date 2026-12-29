@@ -267,7 +267,7 @@
   }
   function zoomAt(point, z) {
     const world = ProjectMap.world();
-    view.z = Math.max(1, Math.min(Math.max(3, 3 * world.W / LAYOUT.W), z));
+    view.z = Math.max(1, Math.min(Math.max(3, 3 * Math.max(world.W / LAYOUT.W, world.H / LAYOUT.H)), z));
     if (view.z < 1.02) view.z = 1;
     view.x = point.x - point.sx / view.z;
     view.y = point.y - point.sy / view.z;
@@ -299,9 +299,8 @@
   document.getElementById("zoom-reset").onclick = () => { view.z = 1; clampView(); };
   ProjectRooms.onMapFocus(id => {
     const world = ProjectMap.world(), room = ProjectMap.focus(id);
-    // For the first rooms, show the extension next to the original office.
-    // In a large office, centre the new wing so it stays legible.
-    view.z = world.rooms.length <= 2 || !room ? 1 : Math.max(1, world.W / (LAYOUT.W + 1000));
+    // Keep the full building visible initially; in larger buildings focus the new room.
+    view.z = world.rooms.length <= 2 || !room ? 1 : Math.max(1, world.H / (LAYOUT.H + 1080));
     if (room && view.z > 1) {
       view.x = room.x + room.w / 2 - world.W / (2 * view.z);
       view.y = room.y + room.h / 2 - world.H / (2 * view.z);
@@ -406,9 +405,9 @@
     const kx = canvas.width / world.W * view.z, ky = canvas.height / world.H * view.z;
     ctx.setTransform(kx, 0, 0, ky, -view.x * kx, -view.y * ky);
     ctx.clearRect(0, 0, world.W, world.H);
-    scene.draw(ctx, { hover: overBoard, unread });
+    scene.draw(ctx, { hover: overBoard, unread, extended: world.rooms.length>0 });
     office.draw(ctx, now, { overArchive, reports, overReports: overFolder });
-    ProjectMap.draw(ctx, now, world, overProject, {x:view.x,w:world.W/view.z});
+    ProjectMap.draw(ctx, now, world, overProject, {x:view.x,y:view.y,w:world.W/view.z,h:world.H/view.z});
   }
 
   ctx.fillStyle = "#4a3d5c";
