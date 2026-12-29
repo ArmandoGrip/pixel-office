@@ -163,7 +163,7 @@ With `--tasks` the office always has a team: a secretary at the entrance and
 employees in their own offices. Subagents still come and go in the development room.
 
 - The sample team is a secretary, a system administrator, a project manager,
-  a technical architect, DevOps, and cyber security. Edit names, roles, and instructions with the "Команда"
+  a technical architect, DevOps, cyber security, and an analyst. Edit names, roles, and instructions with the "Команда"
   button; up to 7 people, stored in `~/.pixel-office/team.json` (`--team-file`).
 - An idle employee starts no Claude process and spends nothing.
 - Click an employee to give a task directly, or give it to the boss, who knows the

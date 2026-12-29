@@ -16,27 +16,38 @@ const fileWith = data => {
 const person = (id, name, role) => ({ id, name, role, about: "", look: "man" });
 const ids = team => team.list().map(m => m.id);
 
-test("a new office starts with six sample employees", () => {
-  assert.deepEqual(ids(createTeam(fileWith())), ["secretary", "sysadmin", "pm", "architect", "devops", "security"]);
+test("a new office starts with seven sample employees", () => {
+  assert.deepEqual(ids(createTeam(fileWith())), ["secretary", "sysadmin", "pm", "architect", "devops", "security", "analyst"]);
 });
 
 test("an old saved team keeps its edits and conversations and gets the new ones", () => {
   const sessionId = "11111111-2222-3333-4444-555555555555";
   const team = createTeam(fileWith([{ ...person("secretary", "Ольга", "Помощник"), sessionId, folder: "/x" }, person("abc", "Пётр", "Юрист")]));
-  assert.deepEqual(ids(team), ["secretary", "abc", "devops", "security"]);
+  assert.deepEqual(ids(team), ["secretary", "abc", "devops", "security", "analyst"]);
   assert.equal(team.get("secretary").name, "Ольга");
   assert.equal(team.get("secretary").sessionId, sessionId);
+});
+
+test("a team saved with six gets the analyst in the last place, edits stay", () => {
+  const known = ["secretary", "sysadmin", "pm", "architect", "devops", "security"];
+  const saved = known.map(id => ({ ...person(id, "Имя " + id, "Роль " + id), about: "моё описание", model: "opus" }));
+  const file = fileWith({ known, team: saved }), team = createTeam(file);
+  assert.deepEqual(team.list().slice(0, 6), saved);
+  assert.deepEqual(ids(team), [...known, "analyst"]);
+  assert.equal(team.list().length, MAX_TEAM);
+  assert.ok(team.replace(team.list().slice(0, 6)));
+  assert.deepEqual(ids(createTeam(file)), known);      // removed on the page: stays removed
 });
 
 test("a removed employee does not come back", () => {
   const file = fileWith([person("pm", "Дарья", "PM")]);
   const team = createTeam(file);
   assert.ok(team.replace(team.list().filter(m => m.id !== "devops")));
-  assert.deepEqual(ids(createTeam(file)), ["pm", "security"]);
+  assert.deepEqual(ids(createTeam(file)), ["pm", "security", "analyst"]);
 });
 
 test("someone with the same role is enough", () => {
-  assert.deepEqual(ids(createTeam(fileWith([person("a", "Иван", "DevOps-инженер"), person("b", "Анна", "Кибербезопасность")]))), ["a", "b"]);
+  assert.deepEqual(ids(createTeam(fileWith([person("a", "Иван", "DevOps-инженер"), person("b", "Анна", "Кибербезопасность"), person("c", "Олег", "Бизнес-аналитик")]))), ["a", "b", "c"]);
 });
 
 test("a full team loses nobody", () => {
@@ -49,8 +60,8 @@ test("a full team loses nobody", () => {
 
 test("everybody has a model; a saved team gets one without losing its edits", () => {
   const model = team => Object.fromEntries(team.list().map(m => [m.name, m.model]));
-  assert.deepEqual(model(createTeam(fileWith())), { "Алина": "haiku", "Игорь": "sonnet", "Дарья": "sonnet", "Максим": "opus", "Тимур": "sonnet", "Елена": "opus" });
-  const file = fileWith({ known: ["secretary", "sysadmin", "pm", "architect", "devops", "security"], team: [person("secretary", "Ольга", "Старший секретарь"), person("x1", "Пётр", "Юрист")] });
+  assert.deepEqual(model(createTeam(fileWith())), { "Алина": "haiku", "Игорь": "sonnet", "Дарья": "sonnet", "Максим": "opus", "Тимур": "sonnet", "Елена": "opus", "Роман": "sonnet" });
+  const file = fileWith({ known: ["secretary", "sysadmin", "pm", "architect", "devops", "security", "analyst"], team: [person("secretary", "Ольга", "Старший секретарь"), person("x1", "Пётр", "Юрист")] });
   const team = createTeam(file);
   assert.deepEqual(model(team), { "Ольга": "haiku", "Пётр": "sonnet" });
   assert.ok(team.replace([{ ...person("secretary", "Ольга", "Старший секретарь"), model: "opus" }, { ...person("x1", "Пётр", "Юрист"), model: "gpt" }]));
