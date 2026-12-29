@@ -294,3 +294,7 @@ rm "$HOME/Library/LaunchAgents/ai.pixeloffice.bridge.plist"
 ## Лицензия
 
 [MIT](LICENSE)
+
+## Уведомления Dudu
+
+Локальные уведомления ClickUp и Google Calendar: [настройка и демо](docs/DUDU.md).

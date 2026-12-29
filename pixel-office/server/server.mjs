@@ -33,6 +33,7 @@ import { createTeam } from "./team.mjs";
 import { createArchive } from "./archive.mjs";
 import { GENERAL_SEATS, SECTIONS } from "./sections.mjs";
 import { createUsage } from "./usage.mjs";
+import { createDudu } from "./dudu.mjs";
 import { agentEvents, listSubagents, newestSession, parentOutcome, sessionFile } from "./claude.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -48,6 +49,7 @@ const PORT = Number(opt("port", 8791));
 const HOST = "127.0.0.1";
 const DEMO = args.includes("--demo");
 const REPLAY = opt("replay", null);
+const dudu = createDudu({ enabled: args.includes("--dudu") && !DEMO && !REPLAY, demo: args.includes("--dudu-demo") });
 const SPEED = Number(opt("speed", 20));
 const SESSIONS_DIR = opt("sessions-dir", path.join(os.homedir(), ".codex", "sessions"));
 const CLAUDE_DIR = opt("claude-dir",
@@ -1016,7 +1018,7 @@ function registerSidebar() {
 }
 
 const ALLOWED_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
-const API_PATHS = new Set(["/events", "/api/state"]);
+const API_PATHS = new Set(["/events", "/api/state", "/api/dudu/state"]);
 
 function reject(res, status) {
   res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
@@ -1051,6 +1053,7 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (bossPath && boss) { boss.handle(req, res, url.pathname); return; }
+  if (url.pathname === "/api/dudu/state") { dudu.handle(req, res); return; }
   if (req.method !== "GET" && req.method !== "HEAD") { reject(res, 405); return; }
   if (url.pathname === "/events") {
     res.writeHead(200, {
@@ -1082,6 +1085,7 @@ const server = http.createServer((req, res) => {
 server.listen(PORT, HOST, () => {
   console.log(`[pixel-office] Офис открыт: http://localhost:${PORT}`);
   registerSidebar();
+  dudu.start();
   if (DEMO) runDemo();
   else if (REPLAY) replay(REPLAY, SPEED);
   else {
