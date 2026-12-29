@@ -133,15 +133,23 @@ const SecretaryWindow=(()=>{
       updateSummary(r);data=null;selectTab("today");
     }catch(e){showError(errorText(e));}
   };
-  function rect(){return {x:LAYOUT.boss.x-80,y:LAYOUT.boss.deskBottom-114,w:75,h:43};}
+  function rect(){return LAYOUT.bossDeskProps.notes;}
   function hit(x,y){const r=rect();return active&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
   function drawDesk(ctx,hover){
-    if(!active)return;const r=rect();
-    ctx.save();ctx.fillStyle=summary?.unread?"#ffe7a4":"#f8ead3";ctx.strokeStyle=hover?"#d39b37":"#b9a489";ctx.lineWidth=2;
-    ctx.beginPath();ctx.roundRect(r.x,r.y,r.w,r.h,4);ctx.fill();ctx.stroke();
-    ctx.fillStyle="#503d35";ctx.font="bold 12px 'Segoe UI',sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
-    ctx.fillText("ЗАПИСКИ",r.x+r.w/2,r.y+12);ctx.font="11px 'Segoe UI',sans-serif";ctx.fillText("ШЕФУ",r.x+r.w/2,r.y+29);
-    if(summary?.unread){ctx.fillStyle="#da624c";ctx.beginPath();ctx.arc(r.x+r.w-3,r.y+3,6,0,Math.PI*2);ctx.fill();}
+    if(!active)return;const r=rect(),unread=!!summary?.unread;
+    ctx.save();ctx.translate(r.x,r.y);
+    // Flat paper stack standing on the desktop, not a sign on its front panel.
+    ctx.fillStyle="rgba(48,31,35,.18)";ctx.beginPath();ctx.roundRect(2,7,r.w-2,r.h-5,3);ctx.fill();
+    for(let i=0;i<3;i++){
+      const x=2+i*2,y=i*3;
+      ctx.fillStyle=i===2?(unread?"#ffedb9":"#fff7e2"):"#efdebe";
+      ctx.strokeStyle="#b7a58d";ctx.lineWidth=1;
+      ctx.beginPath();ctx.roundRect(x,y+3,r.w-8,r.h-8,2);ctx.fill();ctx.stroke();
+    }
+    ctx.fillStyle="#735d47";ctx.font="bold 9px 'Segoe UI',sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
+    ctx.fillText("ЗАПИСКИ",r.w/2,15);ctx.font="8px 'Segoe UI',sans-serif";ctx.fillText("ШЕФУ",r.w/2,23);
+    if(unread){ctx.fillStyle="#da624c";ctx.beginPath();ctx.arc(r.w-4,9,4,0,Math.PI*2);ctx.fill();}
+    if(hover){ctx.strokeStyle="#d39b37";ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(-1,-1,r.w+2,r.h+2,3);ctx.stroke();}
     ctx.restore();
   }
   function tick(office){
