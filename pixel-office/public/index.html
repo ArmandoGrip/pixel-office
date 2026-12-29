@@ -16,6 +16,7 @@
       <span id="conn-pill" class="pill pill-warn">Подключение…</span>
       <span id="session-label" class="session-label"></span>
       <span id="agent-count" class="pill pill-dim">Сотрудников: 0</span>
+      <button id="boss-open" type="button">Дать задачу</button>
     </div>
   </header>
 
@@ -60,12 +61,57 @@
     </div>
   </aside>
 
-  <footer id="hint">Нажмите на сотрудника, чтобы увидеть его задачу и весь ход работы</footer>
+  <dialog id="boss-dialog" aria-labelledby="boss-title">
+    <div class="boss-head">
+      <h2 id="boss-title">Задача для босса</h2>
+      <button id="boss-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="boss-body">
+      <section id="boss-task" class="hidden">
+        <div class="boss-row"><span id="boss-status" class="pill"></span>
+          <button id="boss-stop" type="button">Остановить</button></div>
+        <p id="boss-task-text"></p>
+        <p id="boss-task-folder" class="boss-note"></p>
+        <pre id="boss-answer" aria-live="polite"></pre>
+      </section>
+      <p id="boss-off" class="hidden">Сейчас офис только показывает агентов. Чтобы давать задачи, остановите сервер
+        (Ctrl+C) и запустите его так, указав папку проекта:<br>
+        <code>node server\server.mjs --tasks C:\projects\Core</code></p>
+      <p id="boss-key" class="hidden">Нужен ключ. Откройте ссылку с <code>#key=</code>, которую сервер напечатал
+        в окне PowerShell. После каждого запуска сервера она новая.</p>
+      <p id="boss-noclaude" class="hidden">Не найдена команда <code>claude</code>. Установите её в PowerShell:<br>
+        <code>irm https://claude.ai/install.ps1 | iex</code><br>
+        Затем запустите <code>claude</code>, войдите в аккаунт и перезапустите сервер офиса.</p>
+      <p id="boss-nofolder" class="hidden">Нет папок для работы. Укажите папку при запуске: <code>--tasks C:\projects\Core</code></p>
+      <form id="boss-form" class="hidden">
+        <label for="boss-prompt">Что сделать</label>
+        <textarea id="boss-prompt" rows="5" maxlength="50000" required
+          placeholder="Например: найди, где считаются лимиты, и опиши возможные ошибки"></textarea>
+        <label for="boss-file">Файлы (до 10, вместе до 25 МБ)</label>
+        <input id="boss-file" type="file" multiple>
+        <ul id="boss-files"></ul>
+        <label for="boss-folder">Папка проекта</label>
+        <select id="boss-folder"></select>
+        <fieldset>
+          <legend>Что можно агентам</legend>
+          <label><input type="radio" name="mode" value="read" checked> Только читать</label>
+          <label><input type="radio" name="mode" value="edit"> Читать и менять файлы в папке</label>
+          <p id="boss-branch" class="boss-note"></p>
+          <p class="boss-note">Команды, git и доступ в интернет агентам закрыты всегда.</p>
+        </fieldset>
+        <button id="boss-send" type="submit">Отдать боссу</button>
+      </form>
+      <p id="boss-error" class="hidden" role="alert"></p>
+    </div>
+  </dialog>
+
+  <footer id="hint">Нажмите на сотрудника, чтобы увидеть его работу, или на босса, чтобы дать задачу</footer>
 
   <script src="/js/sprites.js"></script>
   <script src="/js/bubbles.js"></script>
   <script src="/js/scene.js"></script>
   <script src="/js/actors.js"></script>
+  <script src="/js/boss.js"></script>
   <script src="/js/main.js"></script>
 </body>
 </html>

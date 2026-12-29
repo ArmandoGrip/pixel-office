@@ -63,6 +63,15 @@ export function newestSession(projectsDir) {
   return best;
 }
 
+/** root transcript of a known session id, or null */
+export function sessionFile(projectsDir, id) {
+  for (const p of entries(projectsDir)) {
+    const file = path.join(projectsDir, p.name, id + ".jsonl");
+    if (p.isDirectory() && fs.existsSync(file)) return file;
+  }
+  return null;
+}
+
 function contentText(content) {
   if (typeof content === "string") return content;
   if (!Array.isArray(content)) return "";
