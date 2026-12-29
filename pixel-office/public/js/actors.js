@@ -187,7 +187,7 @@ class Worker {
         if (!this.moveStep(now, dt)) {
           this.state = "resting";
           this.bubble.mood = "dim";
-          if (!this.bubble.text) this.bubble.setText("任务完成，休息中…");
+          if (!this.bubble.text) this.bubble.setText("Готово, отдыхаю…");
         }
         break;
       case "resting":
@@ -529,7 +529,7 @@ class Office {
     const d = w.desk;
     ctx.save();
     const label = w.name.length > 9 ? w.name.slice(0, 9) : w.name;
-    ctx.font = "11px 'PingFang SC', sans-serif";
+    ctx.font = "11px 'Segoe UI','Helvetica Neue',sans-serif";
     const tw = Math.max(46, ctx.measureText(label).width + 20);
     // bottom-right corner of the desk front, clear of the seated worker
     const x = d.x + 82 - tw, y = d.y - 8;

@@ -3,8 +3,8 @@
    drawing is clipped to the bubble path and the text box is inset. */
 "use strict";
 
-const BUBBLE_FONT = "13px 'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif";
-const BOSS_FONT = "bold 15px 'PingFang SC','Hiragino Sans GB','Microsoft YaHei',sans-serif";
+const BUBBLE_FONT = "13px 'Segoe UI','Helvetica Neue',sans-serif";
+const BOSS_FONT = "bold 15px 'Segoe UI','Helvetica Neue',sans-serif";
 
 const BUBBLE = {
   width: 212,
@@ -20,14 +20,14 @@ function isCJK(ch) {
   return /[　-鿿豈-﫿＀-￯]/.test(ch);
 }
 
-/** wrap text into lines that fit maxW; CJK breaks per char, latin per word */
+/** wrap text into lines that fit maxW; CJK breaks per char, latin/cyrillic per word */
 function wrapText(ctx, text, maxW) {
   const lines = [];
   for (const para of String(text).split("\n")) {
     if (!para) { lines.push(""); continue; }
     let cur = "";
-    // tokenize: latin words (with trailing space) or single CJK/punct chars
-    const tokens = para.match(/[A-Za-z0-9_'./:#-]+\s*|\s+|./gu) || [];
+    // tokenize: latin/cyrillic words (with trailing space) or single CJK/punct chars
+    const tokens = para.match(/[\p{Script=Latin}\p{Script=Cyrillic}\p{M}0-9_'"«»().,!?;…/:#-]+\s*|\s+|./gu) || [];
     for (const tk of tokens) {
       const probe = cur + tk;
       if (cur && ctx.measureText(probe).width > maxW) {
@@ -200,10 +200,10 @@ class CloudBubble {
 
 /* ------------------------------------------------ boss square shout bubble */
 const BOSS_PHRASES = [
-  "你不干有的是智能体干",
-  "快点，要是不会让AI干啊",
-  "我们要提质增效",
-  "干完这个任务，提升你为部门经理！",
+  "Не хочешь? Агентов полно!",
+  "Быстрее! Не умеешь, отдай ИИ",
+  "Больше качества и скорости!",
+  "Закончишь, станешь начальником!",
 ];
 
 class BossBubble {
@@ -229,7 +229,7 @@ class BossBubble {
     ctx.save();
     ctx.font = BOSS_FONT;
     const tw = ctx.measureText(this.text).width;
-    const w = Math.min(tw + 30, 300), h = 40;
+    const w = Math.min(tw + 30, 360), h = 40;
     // Align the shout-tail tip with the boss's head instead of placing the
     // bubble in a detached fixed corner.
     const bx = Math.max(8, Math.min(1280 - w - 8, headX - w * 0.24));

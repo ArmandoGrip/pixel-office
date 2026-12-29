@@ -1,6 +1,6 @@
 # Pixel Office
 
-English | [简体中文](README_zh.md)
+English | [Русский](README_ru.md)
 
 Watch Codex subagents work in a live pixel-art office. Each subagent becomes
 an employee with a desk, a moving speech bubble, a task drawer, delivery and
@@ -80,7 +80,7 @@ uses Codex collaboration/subagents. Employees will appear as those subagents
 start working.
 
 If the sidebar does not open automatically, open the local-server entry named
-**Pixel Office · 子智能体办公室** or visit:
+**Pixel Office · Офис субагентов** or visit:
 
 <http://localhost:8791/>
 

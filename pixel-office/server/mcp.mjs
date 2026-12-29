@@ -83,7 +83,7 @@ async function callTool(name) {
       running: st.running,
       justStarted: st.started,
       url: `${BASE}/`,
-      openIn: "Codex app 宿主工具 codex_app__open_in_codex({target:{type:'browser',url:'http://localhost:8791/'},placement:'right'})；若宿主工具不可用，再使用浏览器侧边栏 Local servers 或任意浏览器",
+      openIn: "Инструмент приложения Codex: codex_app__open_in_codex({target:{type:'browser',url:'http://localhost:8791/'},placement:'right'}). Если он недоступен, откройте адрес через Local servers в боковой панели или в любом браузере",
       // Names and states only: subagent output is untrusted text and must not
       // be fed into the calling agent's context. Read it in the office page.
       agents: state ? state.agents.map(({ id, name, state }) => ({ id, name, state })) : [],
@@ -93,7 +93,7 @@ async function callTool(name) {
   }
   if (name === "pixel_office_demo") {
     return textResult({
-      note: "演示模式需要单独进程（与实时模式端口错开或先停掉实时模式）",
+      note: "Демо запускается отдельным процессом на другом порту",
       command: `node ${JSON.stringify(BRIDGE)} --demo --port 8792`,
       url: "http://localhost:8792/",
     });
@@ -120,7 +120,7 @@ async function handle(msg) {
         result: {
           protocolVersion: (params && params.protocolVersion) || "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "pixel-office", version: "0.1.1" },
+          serverInfo: { name: "pixel-office", version: "0.1.2" },
         },
       });
       return;

@@ -32,9 +32,9 @@
   let drawerAgentId = null;
 
   const STATE_LABEL = {
-    spawning: "报到中", working: "工作中", delivering: "交付中",
-    resting: "休息中", failed: "出错了", failed_idle: "待返工",
-    recalled: "被召回", completed: "交付中",
+    spawning: "Приходит", working: "Работает", delivering: "Сдаёт работу",
+    resting: "Отдыхает", failed: "Ошибка", failed_idle: "Ждёт доработки",
+    recalled: "Возвращается", completed: "Сдаёт работу",
   };
 
   function setConn(cls, text) {
@@ -44,11 +44,11 @@
 
   function refreshChrome(snapshot) {
     const n = office.workers.size;
-    agentCount.textContent = `${n} 名员工`;
+    agentCount.textContent = `Сотрудников: ${n}`;
     if (snapshot) {
       sessionLabel.textContent = snapshot.sessionLabel || "";
-      if (snapshot.demo) setConn("pill-ok", "演示模式");
-      else setConn("pill-ok", "实时监听中");
+      if (snapshot.demo) setConn("pill-ok", "Демо");
+      else setConn("pill-ok", "Прямой эфир");
     }
     idleHint.classList.toggle("hidden", n > 0);
   }
@@ -88,7 +88,7 @@
     es = new EventSource("/events");
     es.onopen = () => { retries = 0; offlineHint.classList.add("hidden"); };
     es.onerror = () => {
-      setConn("pill-err", "连接断开");
+      setConn("pill-err", "Нет связи");
       if (++retries >= 4) {
         offlineHint.classList.remove("hidden");
         es.close();
@@ -106,7 +106,7 @@
         case "spawn": {
           const w = office.spawn(msg.id, msg.name);
           w.setTask(msg.task || msg.name);
-          w.setText("开始干活…");
+          w.setText("Приступаю к работе…");
           refreshChrome();
           break;
         }
@@ -171,11 +171,11 @@
     const stickToBottom = drawerBody.scrollTop + drawerBody.clientHeight
       >= drawerBody.scrollHeight - 24;
     drawerProgress.replaceChildren();
-    drawerProgressCount.textContent = w.history.length + " 条";
+    drawerProgressCount.textContent = "Записей: " + w.history.length;
     if (!w.history.length) {
       const empty = document.createElement("p");
       empty.className = "drawer-empty";
-      empty.textContent = "（还没有输出）";
+      empty.textContent = "Пока ничего нет";
       drawerProgress.appendChild(empty);
       return;
     }
@@ -186,7 +186,7 @@
       entry.setAttribute("role", "listitem");
       const label = document.createElement("span");
       label.className = "progress-index";
-      label.textContent = "进展 " + (index + 1);
+      label.textContent = "Запись " + (index + 1);
       const content = document.createElement("pre");
       content.textContent = text;
       entry.append(label, content);
@@ -199,7 +199,7 @@
 
   function renderDrawer(w) {
     drawerName.textContent = w.name;
-    drawerTask.textContent = w.task || "（未提供任务说明）";
+    drawerTask.textContent = w.task || "Описание задачи не указано";
     renderDrawerState(w);
     renderProgress(w);
   }
@@ -272,7 +272,7 @@
   ctx.fillRect(0, 0, LAYOUT.W, LAYOUT.H);
   ctx.fillStyle = "#ffe9c9";
   ctx.font = "16px sans-serif";
-  ctx.fillText("办公室装修中…", 40, 60);
+  ctx.fillText("Офис открывается…", 40, 60);
 
   SPRITES.load().then(() => {
     scene.build();

@@ -105,7 +105,7 @@ function onActivity(ev) {
   if (!a) {
     a = {
       id: "ag-" + String(threadId || Date.now()).replace(/-/g, "").slice(-8), name, threadId,
-      state: "working", text: "开始干活…", task: hint?.task || name,
+      state: "working", text: "Приступаю к работе…", task: hint?.task || name,
       history: [], spawnedAt: Date.now(),
     };
     agents.set(a.id, a);
@@ -118,7 +118,7 @@ function onActivity(ev) {
   if (kind === "started") {
     // A duplicate/late started event must not revive an already failed worker.
     if (!FAILURE_AGENT_STATES.has(a.state)) {
-      setAgent(a.id, { state: "working", text: a.text === "报到中…" ? "开始干活…" : a.text });
+      setAgent(a.id, { state: "working", text: a.text === "Прихожу…" ? "Приступаю к работе…" : a.text });
       broadcast("state", { id: a.id, state: "working" });
     }
   } else if (kind === "interacted") {
@@ -182,7 +182,7 @@ function onAgentComplete(a, summary, at) {
 function onAgentFailed(a, reason = "") {
   if (!a || FAILURE_AGENT_STATES.has(a.state)) return;
   reason = String(reason || "").trim();
-  if (reason) onAgentText(a, `任务失败：${reason}`);
+  if (reason) onAgentText(a, `Ошибка: ${reason}`);
   setAgent(a.id, { state: "failed" });
   const event = { id: a.id, state: "failed" };
   if (reason) event.reason = reason;
@@ -318,7 +318,7 @@ function processRootLine(line) {
   if (!p) return;
 
   if (rec.type === "session_meta") {
-    sessionLabel = `${p.cwd ? path.basename(p.cwd) : "session"} · ${p.cli_version || ""}`.trim();
+    sessionLabel = `${p.cwd ? path.basename(p.cwd) : "сессия"} · ${p.cli_version || ""}`.trim();
     sessionActive = true;
     return;
   }
@@ -401,7 +401,7 @@ function discoverSubagent(id, info) {
     || info.nick || "agent-" + ++anonCounter;
   a = {
     id: "ag-" + String(id).replace(/-/g, "").slice(-8), name, threadId: id,
-    state: "working", text: "开始干活…", task: name,
+    state: "working", text: "Приступаю к работе…", task: name,
     history: [], spawnedAt: Date.now(),
   };
   agents.set(a.id, a);
@@ -543,63 +543,63 @@ async function replay(file, speed) {
 // ---------------------------------------------------------------- demo
 const DEMO_AGENTS = [
   {
-    name: "需求分析", delay: 1.5, fail: false,
-    task: "拆解需求、识别边界条件并输出优先级明确的分析结果",
+    name: "Аналитик", delay: 1.5, fail: false,
+    task: "Разобрать требования, найти граничные случаи и расставить приоритеты",
     lines: [
-      "正在阅读需求文档……", "梳理出 3 个核心子任务", "发现边界条件：并发交付时的排序问题",
-      "输出需求拆解文档 v1", "交叉检查与老板目标的偏差……",
+      "Читаю требования…", "Выделил 3 основные подзадачи", "Нашёл граничный случай: порядок при одновременной сдаче",
+      "Подготовил разбор требований, версия 1", "Сверяю результат с целью босса…",
     ],
-    final: "需求拆解完成：3 个子任务，优先级 P0/P1/P1，已同步给开发组。",
+    final: "Разбор готов: 3 подзадачи с приоритетами P0, P1 и P2. Передал разработчикам.",
   },
   {
-    name: "前端开发", delay: 4, fail: false,
-    task: "实现办公室场景、气泡动画与实时状态展示",
+    name: "Фронтенд", delay: 4, fail: false,
+    task: "Сделать сцену офиса, анимацию облачков и показ статусов в реальном времени",
     lines: [
-      "搭建页面骨架：办公室场景 canvas", "实现云朵气泡组件（CJK 自动换行）",
-      "修复气泡文字溢出问题", "接入 SSE 实时状态流", "走路动画两帧循环调优中……",
+      "Собираю каркас страницы: сцена офиса на canvas", "Делаю облачка с переносом строк",
+      "Исправил выход текста за край облачка", "Подключил поток статусов SSE", "Настраиваю анимацию ходьбы…",
     ],
-    final: "前端完成：场景/气泡/动画全部就绪，自测通过。",
+    final: "Фронтенд готов: сцена, облачка и анимация работают, проверил сам.",
   },
   {
-    name: "后端开发", delay: 6.5, fail: false,
-    task: "实现会话日志监听、事件解析与 SSE 状态桥接",
+    name: "Бэкенд", delay: 6.5, fail: false,
+    task: "Сделать чтение журналов сессий, разбор событий и передачу статусов через SSE",
     lines: [
-      "设计日志监听桥接器", "实现 rollout JSONL 增量 tail", "解析 spawn_agent / sub_agent_activity",
-      "子智能体线程文件绑定完成", "压力测试：8 并发 agent 无丢帧",
+      "Проектирую чтение журналов", "Читаю новые строки rollout JSONL", "Разбираю spawn_agent и sub_agent_activity",
+      "Связал файлы с субагентами", "Нагрузочный тест: 8 агентов без потерь",
     ],
-    final: "后端完成：事件延迟 < 1s，8 并发稳定。",
+    final: "Бэкенд готов: задержка меньше секунды, 8 агентов работают стабильно.",
   },
   {
-    name: "测试工程师", delay: 9, fail: true,
-    task: "覆盖交付、休息、失败和召回流程并提交回归结论",
+    name: "Тестер", delay: 9, fail: true,
+    task: "Проверить сдачу работы, отдых, ошибки и возврат, подготовить отчёт",
     lines: [
-      "编写 e2e 用例：交付流程", "发现 bug：气泡在 2 行时抖动", "提交回归报告……",
-      "断言失败：躺椅 ZZZ 粒子未出现",
+      "Пишу e2e-тесты: сдача работы", "Нашёл баг: облачко дрожит на двух строках", "Отправляю отчёт о регрессии…",
+      "Тест не прошёл: над шезлонгом нет ZZZ",
     ],
-    final: "阻塞：ZZZ 粒子偶现丢失，已打回前端。",
+    final: "Стоп: частицы ZZZ иногда пропадают, вернул фронтенду.",
   },
   {
-    name: "文案撰写", delay: 11, fail: false,
-    task: "撰写老板喊话、交付话术与 README 文案",
+    name: "Редактор", delay: 11, fail: false,
+    task: "Написать реплики босса, фразы для сдачи работы и текст README",
     lines: [
-      "起草老板喊话文案", "「你不干有的是智能体干」语气校准：要凶但不越界",
-      "润色交付话术", "输出 README 趣味段落",
+      "Пишу реплики босса", "Подбираю тон: строго, но без перебора",
+      "Правлю фразы для сдачи работы", "Пишу весёлый раздел README",
     ],
-    final: "文案交付：喊话 4 条 + 交付话术 6 条 + README 彩蛋。",
+    final: "Тексты готовы: 4 реплики босса, 6 фраз для сдачи и шутка в README.",
   },
 ];
 
 async function runDemo() {
   console.log("[pixel-office] demo mode");
   sessionActive = true;
-  sessionLabel = "演示会话 · demo";
+  sessionLabel = "Демо-сессия";
   const loop = async () => {
     for (const spec of DEMO_AGENTS) {
       await sleep(spec.delay * 1000 * (spec.delay === 1.5 ? 1 : 0.3) + 800);
       const id = "demo-" + spec.name;
       agents.set(id, {
         id, name: spec.name, threadId: null, state: "working",
-        text: "开始干活…", task: spec.task, history: [], spawnedAt: Date.now(),
+        text: "Приступаю к работе…", task: spec.task, history: [], spawnedAt: Date.now(),
       });
       broadcast("spawn", { id, name: spec.name, state: "working", task: spec.task });
       (async () => {
@@ -618,9 +618,9 @@ async function runDemo() {
           // boss sends it back: recall and succeed this time
           setAgent(id, { state: "working" });
           broadcast("state", { id, state: "recalled" });
-          onAgentText(agents.get(id), "收到打回，修复 ZZZ 粒子……");
+          onAgentText(agents.get(id), "Принял, чиню частицы ZZZ…");
           await sleep(6000);
-          onAgentComplete(agents.get(id), "修复完成，全部用例通过。");
+          onAgentComplete(agents.get(id), "Исправил, все тесты проходят.");
         } else {
           onAgentComplete(a, spec.final);
         }
@@ -657,7 +657,7 @@ function registerSidebar() {
     lastSeenAt: Date.now(),
     previewImageDataUrl: "data:image/svg+xml;base64," + Buffer.from(svg).toString("base64"),
     routes: [],
-    title: "Pixel Office · 子智能体办公室",
+    title: "Pixel Office · Офис субагентов",
     url: `http://localhost:${PORT}/`,
   };
   const dirs = ["Codex", "Codex (Dev)"];
@@ -744,7 +744,7 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`[pixel-office] 办公室开张 → http://localhost:${PORT}`);
+  console.log(`[pixel-office] Офис открыт: http://localhost:${PORT}`);
   registerSidebar();
   if (DEMO) runDemo();
   else if (REPLAY) replay(REPLAY, SPEED);
