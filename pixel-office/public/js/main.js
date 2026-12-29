@@ -148,6 +148,7 @@
           break;
         }
         case "session":
+          if (msg.label) sessionLabel.textContent = msg.label;
           refreshChrome();
           break;
         case "reset":

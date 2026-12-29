@@ -118,6 +118,10 @@ class Worker {
   onRecalled() {
     if (this.state === "working") return;
     this.state = "recalled";
+    // called back before handing over: free the queue for the others
+    const qi = deliveryQueue.indexOf(this.id);
+    if (qi >= 0) deliveryQueue.splice(qi, 1);
+    this.presentUntil = 0;
     this.bubble.mood = "normal";
     releaseRestSpot(this.id);
     this.restSpot = null;

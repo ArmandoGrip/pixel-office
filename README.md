@@ -8,6 +8,8 @@ rest animations, and a visible failure state.
 
 ![Pixel Office showing several Codex subagents at work](docs/preview.png)
 
+Local [Claude Code](#claude-code) sessions are supported too.
+
 Pixel Office is a community project for the Codex desktop app. It is not an
 official OpenAI product.
 
@@ -110,10 +112,19 @@ is already running:
 curl http://localhost:8791/api/state
 ```
 
+## Claude Code
+
+No setup or plugin is needed. The bridge also reads Claude Code transcripts
+from `~/.claude/projects` (or `$CLAUDE_CONFIG_DIR/projects`; override with
+`--claude-dir`). Only sessions that run on this computer are visible; cloud
+sessions are not. When both tools are in use, the most recently active session
+is shown. Subagents that finished more than 30 minutes ago are skipped when the
+bridge starts.
+
 ## Architecture
 
 ```text
-~/.codex/sessions/**/rollout-*.jsonl
+~/.codex/sessions/**/rollout-*.jsonl, ~/.claude/projects/**/*.jsonl
         |
         | incremental, read-only polling
         v
@@ -140,7 +151,8 @@ regression checklist.
 ## Data and security
 
 Pixel Office reads recent `rollout-*.jsonl` files under
-`~/.codex/sessions`. Those files can contain task prompts and subagent output.
+`~/.codex/sessions`. It also reads Claude Code transcripts under `~/.claude/projects`.
+Those files can contain task prompts and subagent output.
 The bridge makes that content available through `/api/state` and `/events`
 without authentication to programs running on the same computer.
 
@@ -166,6 +178,7 @@ pixel-office/
 ├── .mcp.json                       MCP server registration
 ├── skills/pixel-office/            Implicit invocation and sidebar behavior
 ├── server/server.mjs               Rollout parser, state bridge, SSE, static server
+├── server/claude.mjs               Claude Code transcript reader
 ├── server/mcp.mjs                  MCP status tool and bridge bootstrap
 ├── public/                         Canvas office, drawer UI, and generated PNG assets
 ├── tools/                          Pillow-based pixel-art generators
