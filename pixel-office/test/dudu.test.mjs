@@ -54,7 +54,7 @@ test('Google read-only refresh and list, minimal fields and recurrence',async()=
 });
 test('demo and disabled mode never request network',async()=>{
   const fetcher=()=>{throw new Error('unexpected network')};
-  const dem=createDudu({demo:true,clock:()=>t,fetcher});await dem.poll(); assert.equal(dem.snapshot().notices.length,3);
+  const dem=createDudu({demo:true,clock:()=>t,fetcher});await dem.poll(); assert.equal(dem.snapshot().notices.length,4);
   assert.equal(createDudu({fetcher}).snapshot().enabled,false);
 });
 test('poll baseline persists; after restart status change produces one notification',async()=>{
@@ -62,7 +62,7 @@ test('poll baseline persists; after restart status change produces one notificat
   const configFile=path.join(root,'config.json'),stateFile=path.join(root,'state.json');
   fs.writeFileSync(configFile,JSON.stringify({clickup:{teamId:'5',userId:'7',token:'fake'}}));
   let now=t,status='Working On',failure=false;
-  const fetcher=async()=> failure?Response.json({}, {status:500}):Response.json({tasks:[task('a',status)],last_page:true});
+  const fetcher=async url=> failure?Response.json({}, {status:500}):url.includes('/comment')?Response.json({comments:[]}):Response.json({tasks:[task('a',status)],last_page:true});
   try {
     let a=createDudu({enabled:true,configFile,stateFile,clock:()=>now,fetcher});
     await a.poll();assert.equal(a.snapshot().notices.length,0);

@@ -9,7 +9,7 @@
   let current = null, read = new Set();
   try { read = new Set(JSON.parse(localStorage.getItem('pixel-office-dudu-read-v1') || '[]')); } catch {}
   const labels = { ok:'Подключено', waiting:'Подключение…', not_configured:'Не настроено', error:'Ошибка чтения', demo:'Демо' };
-  const names = { clickup:'ClickUp', calendar:'Google Calendar' };
+  const names = { clickup:'ClickUp', mentions:'Упоминания ClickUp', calendar:'Google Calendar' };
   const time = t => new Date(t).toLocaleString('ru-RU', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
   // Without the flag nothing is read, but Dudu stays in sight and says how to wake him up.
   function setOff(isOff) {
@@ -36,12 +36,12 @@
     for (const n of current.notices) {
       const row=document.createElement('article');
       row.className='dudu-item'+(!read.has(n.id)?' dudu-new':'');
-      const header=document.createElement('strong'); header.textContent=(n.type==='calendar'?'⌚ ':n.type==='task_new'?'＋ ':'↻ ')+n.title;
+      const header=document.createElement('strong'); header.textContent=(n.type==='calendar'?'⌚ ':n.type==='task_new'?'＋ ':n.type==='task_mention'?'@ ':'↻ ')+n.title;
       const body=document.createElement('div'); body.textContent=n.detail+(n.start ? ' · '+time(n.start):'');
       const footer=document.createElement('small'); footer.textContent=time(n.at); row.append(header,body,footer);
       if (n.taskId && /^[a-zA-Z0-9_-]{1,80}$/.test(n.taskId)) {
         const a=document.createElement('a'); a.href='https://app.clickup.com/t/'+encodeURIComponent(n.taskId);
-        a.textContent='Открыть задачу';a.target='_blank';a.rel='noopener noreferrer';row.append(a);
+        if(n.commentId && /^[a-zA-Z0-9_-]{1,80}$/.test(n.commentId)){a.href+='?comment='+encodeURIComponent(n.commentId);a.textContent='Открыть комментарий';}else a.textContent='Открыть задачу';a.target='_blank';a.rel='noopener noreferrer';row.append(a);
       }
       list.append(row);
     }
