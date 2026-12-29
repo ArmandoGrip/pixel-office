@@ -351,22 +351,11 @@ pixel-office/
 
 ## 9. 美术管线（tools/）
 
-第二迭代起**全部代码手绘**（抠图方案已废弃，原因：边缘残缺、遮挡错乱、
-boss 无站姿可用）。
+所有图片都是 SVG，由 `tools/draw_assets.mjs` 生成（无依赖，不用滤镜，阴影用径向渐变）。
 
-- `pixel_art.py`：`Grid` 栅格类（set/rect/hline/vline/disc/ring/line/paste/
-  flip/shift）+ 全局调色板 `C` + `autoline()`（自动给剪影包 1px 深色描边）。
-  小网格作画，保存时 NEAREST 放大 ×4。
-- `draw_workers.py`：员工 13 姿态（26×42 网格）。几何约定写死在文件头注释：
-  头发 1–9 行、刘海不过第 10 行、眼睛 11–15、衬衫 19–30、裤 31–38、鞋 39–41。
-  **改脸先读这个约定**——首版"头盔盖脸"事故就是刘海越界。
-- `draw_furniture.py`：办公桌/办公椅/老板三件套/书柜/窗/地板/墙纸/地毯/
-  证书/图表/垃圾桶。老板桌"总经理"桌牌用系统 CJK 字体缩小像素化
-  （`text_pixels()`）。
-- `make_props.py`：绿植×2/空调/复印机/躺椅/挂钟/饮水机（ImageDraw 硬边图形
-  + 抖动噪点）。
-- 重建：`cd tools && python3 draw_workers.py && python3 draw_furniture.py && python3 make_props.py`
-  产物直接落在 `public/assets/`（34 张 PNG）。
+- 重建：`node tools/draw_assets.mjs`，产物落在 `public/assets/`。
+- 员工画布 104×168，坐姿背影 104×128；背号由 `actors.js` 的 `drawNo()` 绘制。
+- `SPRITES.setScale()` 按屏幕实际像素重新光栅化，窗口缩放后仍然清晰。
 - 新增 sprite 后记得同步 `public/js/sprites.js` 的 MANIFEST 显示宽度。
 
 参考形象（用户提供）：worker.jpeg（员工）、boss.jpeg（老板）、desk.jpeg
@@ -442,10 +431,7 @@ node server/server.mjs --replay ~/.codex/sessions/2026/08/16/rollout-....jsonl -
 | `public/js/actors.js` | 495 | 员工/老板状态机、动画、z-order、名牌 |
 | `public/js/bubbles.js` | 281 | 云朵/喊话气泡引擎、换行/滚动/裁剪 |
 | `public/js/main.js` | 195 | SSE 客户端、主循环、抽屉交互 |
-| `tools/pixel_art.py` | 143 | 像素引擎 + 调色板 |
-| `tools/draw_workers.py` | 394 | 员工 13 姿态 |
-| `tools/draw_furniture.py` | 425 | 家具/表面 13 件 |
-| `tools/make_props.py` | 214 | 小道具 8 件 |
+| `tools/draw_assets.mjs` | 171 | 全部图片的 SVG 生成器 |
 | `.codex-plugin/plugin.json` | — | 插件清单 |
 | `.mcp.json` | — | MCP 注册 |
 | `skills/pixel-office/SKILL.md` | — | 触发词 + 主动行为指令 |

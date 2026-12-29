@@ -2,7 +2,7 @@
 
 English | [Русский](README_ru.md)
 
-Watch Codex subagents work in a live pixel-art office. Each subagent becomes
+Watch Codex subagents work in a live illustrated office. Each subagent becomes
 an employee with a desk, a moving speech bubble, a result window, delivery and
 rest animations, and a visible failure state.
 
@@ -37,9 +37,6 @@ employee is working.
 - Node.js 18 or newer.
 - Python 3, used by `install.sh` to update the local Codex configuration.
 - Port `8791` available for the live bridge. Demo mode can use another port.
-
-Pillow is only required when regenerating the pixel-art assets. It is not
-needed to install or run the plugin.
 
 ## Installation
 
@@ -212,8 +209,8 @@ pixel-office/
 ├── server/guard.mjs                Lets a reply reach only the chosen subagent
 ├── server/claude.mjs               Claude Code transcript reader
 ├── server/mcp.mjs                  MCP status tool and bridge bootstrap
-├── public/                         Canvas office, windows, and generated PNG assets
-├── tools/                          Pillow-based pixel-art generators
+├── public/                         Canvas office, windows, and generated SVG assets
+├── tools/                          SVG generator for all pictures
 ├── docs/DEVELOPMENT.md             Architecture and development notes
 └── install.sh                      Local marketplace and macOS installer
 ```
@@ -233,15 +230,11 @@ After changing plugin source, update the Codex cache and restart the bridge:
 launchctl kickstart -k "gui/$(id -u)/ai.pixeloffice.bridge"
 ```
 
-Regenerate the checked-in pixel-art PNG files only when changing the art
-pipeline:
+All pictures are SVG files drawn by one dependency-free script. To change the art,
+edit it and run:
 
 ```bash
-python3 -m pip install Pillow
-cd tools
-python3 draw_workers.py
-python3 draw_furniture.py
-python3 make_props.py
+node tools/draw_assets.mjs
 ```
 
 Use the demo and replay modes to verify employee click targets, output-history

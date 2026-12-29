@@ -6,60 +6,63 @@
 class Scene {
   constructor() {
     this.layer = document.createElement("canvas");
-    this.layer.width = LAYOUT.W;
-    this.layer.height = LAYOUT.H;
+    this.scale = 1;
     this.built = false;
   }
 
+  setScale(scale) { this.scale = scale; this.built = false; }
+
   build() {
+    this.layer.width = Math.round(LAYOUT.W * this.scale);
+    this.layer.height = Math.round(LAYOUT.H * this.scale);
     const ctx = this.layer.getContext("2d");
-    ctx.imageSmoothingEnabled = false;
     const { W, H, wallBottom } = LAYOUT;
+    ctx.setTransform(this.layer.width / W, 0, 0, this.layer.height / H, 0, 0);
+    const gradient = (x0, y0, x1, y1, ...stops) => {
+      const g = ctx.createLinearGradient(x0, y0, x1, y1);
+      stops.forEach((c, i) => g.addColorStop(i / (stops.length - 1), c));
+      return g;
+    };
 
-    // floor: 96px wood tiles with slight tone variation
-    const ft = SPRITES.get("floor_tile");
-    if (ft) {
-      for (let y = wallBottom, row = 0; y < H; y += ft.h, row++) {
-        for (let x = 0, col = 0; x < W; x += ft.w, col++) {
-          ctx.save();
-          if ((row + col) % 3 === 1) ctx.globalAlpha = 0.94;
-          else if ((row + col) % 3 === 2) ctx.globalAlpha = 0.97;
-          ctx.drawImage(ft.img, x, y, ft.w, ft.h);
-          ctx.restore();
-        }
+    // floor: long planks, each a little different
+    ctx.fillStyle = gradient(0, wallBottom, W * 0.3, H, "#e6bd97", "#dba980", "#c08d6d");
+    ctx.fillRect(0, wallBottom, W, H - wallBottom);
+    for (let y = wallBottom, row = 0; y < H; y += 48, row++) {
+      for (let x = -((row * 137) % 260), i = 0; x < W; x += 260, i++) {
+        ctx.fillStyle = (row * 3 + i * 5) % 4 === 0 ? "rgba(255,240,225,.10)" : (row + i * 3) % 4 === 1 ? "rgba(90,45,40,.05)" : "transparent";
+        ctx.fillRect(x, y, 260, 48);
+        ctx.fillStyle = "rgba(140,85,60,.32)";
+        ctx.fillRect(x, y, 1.5, 48);
       }
-    } else {
-      ctx.fillStyle = "#c88a4e";
-      ctx.fillRect(0, wallBottom, W, H);
+      ctx.fillStyle = "rgba(140,85,60,.38)";
+      ctx.fillRect(0, y, W, 1.5);
+      ctx.fillStyle = "rgba(255,245,235,.16)";
+      ctx.fillRect(0, y + 1.5, W, 1.5);
     }
+    // light from the window
+    ctx.fillStyle = gradient(0, wallBottom, 0, 420, "rgba(255,244,220,.20)", "rgba(255,244,220,0)");
+    ctx.beginPath();
+    ctx.moveTo(180, wallBottom); ctx.lineTo(322, wallBottom); ctx.lineTo(450, 420); ctx.lineTo(230, 420);
+    ctx.fill();
 
-    // wall
-    const wt = SPRITES.get("wall_tile");
-    if (wt) {
-      for (let x = 0; x < W; x += wt.w) {
-        ctx.drawImage(wt.img, x, 0, wt.w, wallBottom - 12);
-      }
-    } else {
-      ctx.fillStyle = "#e8d3a8";
-      ctx.fillRect(0, 0, W, wallBottom - 12);
-    }
-    // baseboard
-    ctx.fillStyle = "#6d4526";
+    // wall and baseboard
+    ctx.fillStyle = gradient(0, 0, 0, wallBottom, "#f7e8dd", "#f1ddcf", "#e6cbbb");
+    ctx.fillRect(0, 0, W, wallBottom - 12);
+    ctx.fillStyle = gradient(0, wallBottom - 12, 0, wallBottom, "#d3a98f", "#b98770");
     ctx.fillRect(0, wallBottom - 12, W, 12);
-    ctx.fillStyle = "#8a5a33";
-    ctx.fillRect(0, wallBottom - 12, W, 3);
+    ctx.fillStyle = gradient(0, wallBottom, 0, wallBottom + 14, "rgba(60,30,50,.20)", "rgba(60,30,50,0)");
+    ctx.fillRect(0, wallBottom, W, 14);
 
     // wall decor — all fully inside the wall band
     SPRITES.draw(ctx, "window", 250, 138);       // bottom y=138 < 150
     SPRITES.draw(ctx, "certificate", 66, 128);
     const b = LAYOUT.board;
     SPRITES.draw(ctx, "chart", b.x, b.bottom);
-    ctx.fillStyle = "#d9a821";
-    ctx.strokeStyle = "#4c2f1a";
-    ctx.lineWidth = 2;
-    ctx.fillRect(b.x - 38, b.bottom + 2, 76, 15);
-    ctx.strokeRect(b.x - 38, b.bottom + 2, 76, 15);
-    ctx.fillStyle = "#3c2412";
+    ctx.fillStyle = gradient(0, b.bottom + 2, 0, b.bottom + 17, "#f6d077", "#dfa63a");
+    ctx.beginPath();
+    ctx.roundRect(b.x - 38, b.bottom + 2, 76, 15, 5);
+    ctx.fill();
+    ctx.fillStyle = "#3a2c3c";
     ctx.font = "bold 11px 'Segoe UI','Helvetica Neue',sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -78,7 +81,7 @@ class Scene {
     SPRITES.draw(ctx, "plant1", 1006, 706);
 
     // rug under the boss zone
-    SPRITES.draw(ctx, "rug", LAYOUT.boss.x, LAYOUT.boss.deskBottom + 30);
+    SPRITES.draw(ctx, "rug", LAYOUT.boss.x, LAYOUT.boss.deskBottom + 44);
 
     this.built = true;
   }
@@ -91,16 +94,18 @@ class Scene {
   /** unread: results nobody has opened yet */
   draw(ctx, { hover = false, unread = 0 } = {}) {
     if (!this.built) this.build();
-    ctx.drawImage(this.layer, 0, 0);
+    ctx.drawImage(this.layer, 0, 0, LAYOUT.W, LAYOUT.H);
     const b = LAYOUT.board, top = b.bottom - b.h;
     ctx.save();
     if (hover) {
-      ctx.strokeStyle = "#ffe08a";
+      ctx.strokeStyle = "#f0bd4a";
       ctx.lineWidth = 3;
-      ctx.strokeRect(b.x - b.w / 2 - 2, top - 2, b.w + 4, b.h + 4);
+      ctx.beginPath();
+      ctx.roundRect(b.x - b.w / 2 - 2, top - 2, b.w + 4, b.h + 4, 8);
+      ctx.stroke();
     }
     if (unread) {
-      ctx.fillStyle = "#c0453a";
+      ctx.fillStyle = "#e0503f";
       ctx.strokeStyle = "#fffdf2";
       ctx.lineWidth = 2;
       ctx.beginPath();

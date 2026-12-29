@@ -240,9 +240,7 @@ class Worker {
     if (!this.no) return;
     ctx.save();
     ctx.globalAlpha = this.alpha;
-    ctx.fillStyle = "#f5f4ee";
-    ctx.fillRect(x - 13, y - 9, 26, 18);       // covers the seam of the shirt
-    ctx.fillStyle = "#1f4a8a";
+    ctx.fillStyle = "#4a56b8";
     ctx.font = `bold ${this.no > 99 ? 12 : 17}px 'Segoe UI','Helvetica Neue',sans-serif`;
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
@@ -278,11 +276,13 @@ class Worker {
         ctx.save();
         ctx.translate(this.x + 22, this.y - 32 + Math.sin(now / 500 + this.bobT) * 1.5);
         ctx.rotate(0.12);
-        ctx.fillStyle = "#fffdf2";
-        ctx.strokeStyle = "#4a3b2c";
-        ctx.lineWidth = 2;
-        ctx.fillRect(-9, -13, 18, 24);
-        ctx.strokeRect(-9, -13, 18, 24);
+        ctx.shadowColor = "rgba(58,32,60,.35)";
+        ctx.shadowBlur = 5;
+        ctx.fillStyle = "#fffdf6";
+        ctx.beginPath();
+        ctx.roundRect(-9, -13, 18, 24, 2);
+        ctx.fill();
+        ctx.shadowColor = "transparent";
         ctx.fillStyle = "#8b98a8";
         for (let i = 0; i < 4; i++) ctx.fillRect(-5, -8 + i * 5, i === 3 ? 6 : 10, 2);
         ctx.restore();
@@ -382,14 +382,14 @@ class Worker {
     while (label.length > 2 && ctx.measureText(label).width > 72) label = label.slice(0, -1);
     if (label !== this.name) label = label.slice(0, -1).trimEnd() + "…";
     const w = ctx.measureText(label).width + 10;
-    ctx.fillStyle = "#fff3cf";
-    ctx.strokeStyle = "#4c2f1a";
-    ctx.lineWidth = 1.5;
+    ctx.fillStyle = "#fff6dc";
+    ctx.shadowColor = "rgba(58,32,60,.35)";
+    ctx.shadowBlur = 5;
     ctx.beginPath();
-    ctx.roundRect(x - w / 2, y - 8, w, 16, 4);
+    ctx.roundRect(x - w / 2, y - 8, w, 16, 6);
     ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#3c2412";
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#3a2c3c";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
     ctx.fillText(label, x, y + 0.5);
@@ -397,10 +397,9 @@ class Worker {
   }
 
   drawBubble(ctx, now) {
-    // while delivering / heading to the lounge the documents pose tells the
-    // story — hide the cloud so it never covers the boss
-    const hidden = this.state === "delivering" || this.state === "leaving"
-      || (["rest_walk", "spawning"].includes(this.state) && this.waypoints.length > 0);
+    // no bubble in the queue or on the way anywhere: it would cover the boss.
+    // Those who rest have been read already.
+    const hidden = ["delivering", "resting"].includes(this.state) || this.isWalking();
     this.bubble.visible = !hidden;
     const h = this.headPos();
     if (this.state === "delivering" && !this.waypoints.length) this.drawTag(ctx, h.x, this.y - 88);
@@ -409,14 +408,14 @@ class Worker {
     this.bubble.draw(ctx, cx, h.x, h.y, now);
     if (this.state === "resting") {
       ctx.save();
-      ctx.font = "bold 18px 'PingFang SC', serif";
+      ctx.font = "bold 18px 'Segoe UI','Helvetica Neue',sans-serif";
       for (const z of this.zzz) {
         const t = z.t / 1400;
         if (t > 1) continue;
         ctx.globalAlpha = 1 - t;
-        ctx.fillStyle = "#4a6db5";
-        ctx.strokeStyle = "#22304a";
-        ctx.lineWidth = 2.5;
+        ctx.fillStyle = "#5a4a78";
+        ctx.strokeStyle = "#ffffff";
+        ctx.lineWidth = 3;
         const zx = z.x + t * 16, zy = z.y - t * 30;
         ctx.strokeText("Z", zx, zy);
         ctx.fillText("Z", zx, zy);
@@ -431,11 +430,13 @@ class Worker {
       ctx.save();
       ctx.translate(x, y);
       ctx.rotate(t * 5);
-      ctx.fillStyle = "#f5f2e8";
-      ctx.strokeStyle = "#4a3b2c";
-      ctx.lineWidth = 1.5;
-      ctx.fillRect(-6, -4, 12, 9);
-      ctx.strokeRect(-6, -4, 12, 9);
+      ctx.fillStyle = "#fffdf6";
+      ctx.strokeStyle = "#b4b0c4";
+      ctx.lineWidth = 1;
+      ctx.beginPath();
+      ctx.roundRect(-6, -4, 12, 9, 2);
+      ctx.fill();
+      ctx.stroke();
       ctx.restore();
     }
   }
@@ -487,8 +488,8 @@ const Boss = {
     // delivered paper pile on the desk
     ctx.save();
     for (let i = 0; i < deliveredPile; i++) {
-      ctx.fillStyle = "#f5f2e8";
-      ctx.strokeStyle = "#8a7a5c";
+      ctx.fillStyle = "#fffdf6";
+      ctx.strokeStyle = "#b4b0c4";
       ctx.lineWidth = 1;
       const px = LAYOUT.boss.x - 128 + (i % 3) * 5;
       const py = LAYOUT.boss.deskBottom - 106 - Math.floor(i / 3) * 4;
@@ -565,21 +566,7 @@ class Office {
     for (const c of LAYOUT.cushions) {
       ents.push({
         y: c.y,
-        draw: () => {
-          ctx.save();
-          ctx.fillStyle = "#3e8878";
-          ctx.strokeStyle = "#2b2a24";
-          ctx.lineWidth = 2;
-          ctx.beginPath();
-          ctx.ellipse(c.x, c.y - 8, 30, 10, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.stroke();
-          ctx.fillStyle = "#57a894";
-          ctx.beginPath();
-          ctx.ellipse(c.x - 4, c.y - 10, 18, 5, 0, 0, Math.PI * 2);
-          ctx.fill();
-          ctx.restore();
-        },
+        draw: () => SPRITES.draw(ctx, "cushion", c.x, c.y + 6),
       });
     }
     for (const b of LAYOUT.trashBins) {
@@ -626,15 +613,15 @@ class Office {
     ctx.font = "11px 'Segoe UI','Helvetica Neue',sans-serif";
     const tw = Math.max(46, ctx.measureText(label).width + 20);
     // bottom-right corner of the desk front, clear of the seated worker
-    const x = d.x + 82 - tw, y = d.y - 8;
-    ctx.fillStyle = "#8a5a33";
-    ctx.strokeStyle = "#4c2f1a";
-    ctx.lineWidth = 2;
+    const x = Math.max(d.x + 82 - tw, d.x + 22), y = d.y - 8;
+    ctx.fillStyle = "#fff6dc";
+    ctx.shadowColor = "rgba(58,32,60,.35)";
+    ctx.shadowBlur = 5;
     ctx.beginPath();
-    ctx.roundRect(x, y, tw, 16, 3);
+    ctx.roundRect(x, y, tw, 16, 6);
     ctx.fill();
-    ctx.stroke();
-    ctx.fillStyle = "#ffe9c9";
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#3a2c3c";
     ctx.textBaseline = "middle";
     ctx.fillText(label, x + 12, y + 8.5);
     // state LED

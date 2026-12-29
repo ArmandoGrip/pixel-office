@@ -1,5 +1,5 @@
 /* speech bubbles: worker cloud bubble (3-line scroll, strict clipping)
-   and boss square shout bubble. Text NEVER escapes the shape interior:
+   and boss shout bubble. Text NEVER escapes the shape interior:
    drawing is clipped to the bubble path and the text box is inset. */
 "use strict";
 
@@ -49,42 +49,16 @@ function wrapText(ctx, text, maxW) {
   return lines;
 }
 
-/** build a cloud path: rounded body + three bumps + tail toward (tx,ty) */
-function cloudPath(cx, top, w, h, tx, ty, inflate = 0) {
+/** rounded bubble with a small tail toward (tx) under its bottom edge */
+function bubblePath(cx, top, w, h, tx) {
   const p = new Path2D();
-  const r = 16 + inflate;
-  const x = cx - w / 2 - inflate, y = top - inflate;
-  const bw = w + inflate * 2, bh = h + inflate * 2;
-  // body
-  p.moveTo(x + r, y);
-  p.lineTo(x + bw - r, y);
-  p.arcTo(x + bw, y, x + bw, y + r, r);
-  p.lineTo(x + bw, y + bh - r);
-  p.arcTo(x + bw, y + bh, x + bw - r, y + bh, r);
-  p.lineTo(x + r, y + bh);
-  p.arcTo(x, y + bh, x, y + bh - r, r);
-  p.lineTo(x, y + r);
-  p.arcTo(x, y, x + r, y, r);
+  const x = cx - w / 2, base = Math.max(x + 26, Math.min(x + w - 26, tx));
+  p.roundRect(x, top, w, h, 16);
+  // same direction as the body, otherwise the overlap becomes a gap
+  p.moveTo(base + 9, top + h - 1);
+  p.quadraticCurveTo(base + 8, top + h + 6, tx, top + h + 14);
+  p.quadraticCurveTo(base - 2, top + h + 4, base - 9, top + h - 1);
   p.closePath();
-  // bumps on top
-  const bumps = [ [0.26, 13], [0.5, 17], [0.74, 12] ];
-  for (const [fx, br] of bumps) {
-    const bx = cx - w / 2 + w * fx, by = top + 2;
-    const R = br + inflate;
-    p.moveTo(bx + R, by);
-    p.arc(bx, by, R, 0, Math.PI * 2);
-  }
-  // tail circles down toward the speaker
-  const dx = tx - cx, dy = ty - (top + h);
-  const steps = Math.max(2, Math.min(4, Math.round(dy / 12)));
-  for (let i = 1; i <= steps; i++) {
-    const t = i / (steps + 1);
-    const bx = cx + dx * t, by = top + h + dy * t;
-    const br = 6 - i * 1.2 + (i === 1 ? inflate : 0);
-    if (br <= 1.5) break;
-    p.moveTo(bx + br, by);
-    p.arc(bx, by, br, 0, Math.PI * 2);
-  }
   return p;
 }
 
@@ -113,6 +87,7 @@ class CloudBubble {
     ctx.save();
     ctx.font = BUBBLE_FONT;
     this.lines = wrapText(ctx, this.text, BUBBLE.width - BUBBLE.padX * 2);
+    this.textW = Math.max(...this.lines.map(l => ctx.measureText(l).width));
     ctx.restore();
     if (this._needsSnap) {
       this.scrollIdx = Math.max(0, this.lines.length - BUBBLE.maxLines);
@@ -138,28 +113,31 @@ class CloudBubble {
   draw(ctx, cx, headX, headY, now) {
     if (!this.visible || !this.text) { this.bounds = null; return; }
     if (this.dirty) this.rewrap(ctx);
-    const maxTextW = BUBBLE.width - BUBBLE.padX * 2;
-    const innerH = BUBBLE.maxLines * BUBBLE.lineH + BUBBLE.padY * 2;
-    const bodyW = BUBBLE.width;
-    const bodyH = innerH + 6;
-    const top = headY - 116 - bodyH;        // bubble sits above the head
-    const outlineCol = this.mood === "error" ? "#a03a2a" : "#4a3b2c";
-    const fillCol = this.mood === "error" ? "#ffdcd2"
-      : this.mood === "dim" ? "rgba(247,240,226,0.88)" : "#fffdf2";
+    const maxTextW = Math.max(40, Math.min(BUBBLE.width - BUBBLE.padX * 2, Math.ceil(this.textW)));
+    const bodyW = maxTextW + BUBBLE.padX * 2;
+    cx = Math.max(headX - bodyW / 2 + 28, Math.min(headX + bodyW / 2 - 28, cx));
+    const bodyH = Math.min(this.lines.length, BUBBLE.maxLines) * BUBBLE.lineH + BUBBLE.padY * 2 - 2;
+    const top = Math.max(4, headY - 40 - bodyH);   // sits just above the head
+    const fillCol = this.mood === "error" ? "#ffe0d9"
+      : this.mood === "dim" ? "#f3eef5" : "#ffffff";
 
     ctx.save();
-    // two-pass draw: inflated silhouette in outline color, then normal fill —
-    // fills merge into a clean cloud with no interior seam lines
-    ctx.fillStyle = outlineCol;
-    ctx.fill(cloudPath(cx, top, bodyW, bodyH, headX, headY - 20, 3));
-    const path = cloudPath(cx, top, bodyW, bodyH, headX, headY - 20);
+    const path = bubblePath(cx, top, bodyW, bodyH, headX);
+    ctx.save();
+    ctx.globalAlpha = this.mood === "dim" ? 0.9 : 1;
+    ctx.shadowColor = "rgba(58,32,60,.30)";
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
     ctx.fillStyle = fillCol;
     ctx.fill(path);
+    ctx.restore();
 
     // clip text to the cloud interior (never overflows)
-    ctx.clip(path);
+    const inner = new Path2D();
+    inner.rect(cx - bodyW / 2, top + BUBBLE.padY - 3, bodyW, bodyH - BUBBLE.padY * 2 + 6);
+    ctx.clip(inner);
     ctx.font = BUBBLE_FONT;
-    ctx.fillStyle = this.mood === "error" ? "#7c2418" : "#3a2f28";
+    ctx.fillStyle = this.mood === "error" ? "#96301f" : "#3a2c3c";
     ctx.textBaseline = "top";
 
     const n = BUBBLE.maxLines;
@@ -178,7 +156,7 @@ class CloudBubble {
       const li = firstLine + i;
       if (li >= total) break;
       let s = this.lines[li];
-      const y = top + BUBBLE.padY + 3 + i * BUBBLE.lineH + yOff;
+      const y = top + BUBBLE.padY + 1 + i * BUBBLE.lineH + yOff;
       if (y > top + bodyH - BUBBLE.padY) break;
       // last visible line with more below gets an ellipsis
       if (i === n - 1 && li < total - 1 && this.scrollAnim === 0) {
@@ -189,7 +167,7 @@ class CloudBubble {
     }
     ctx.restore();
 
-    this.bounds = { x: cx - bodyW / 2, y: top - 18, w: bodyW, h: bodyH + 40 };
+    this.bounds = { x: cx - bodyW / 2, y: top, w: bodyW, h: bodyH + 14 };
   }
 
   hitTest(px, py) {
@@ -198,7 +176,7 @@ class CloudBubble {
   }
 }
 
-/* ------------------------------------------------ boss square shout bubble */
+/* ------------------------------------------------ boss shout bubble */
 const BOSS_PHRASES = [
   "Не хочешь? Агентов полно!",
   "Быстрее! Не умеешь, отдай ИИ",
@@ -238,40 +216,18 @@ class BossBubble {
     ctx.scale(pop, pop);
     ctx.translate(-(bx + w / 2), -(by + h / 2));
 
-    const rrect = (inset) => {
-      const p = new Path2D();
-      const r = 9 - inset * 0.5;
-      const x0 = bx + inset, y0 = by + inset, x1 = bx + w - inset, y1 = by + h - inset;
-      p.moveTo(x0 + r, y0);
-      p.lineTo(x1 - r, y0);
-      p.arcTo(x1, y0, x1, y0 + r, r);
-      p.lineTo(x1, y1 - r);
-      p.arcTo(x1, y1, x1 - r, y1, r);
-      p.lineTo(x0 + r, y1);
-      p.arcTo(x0, y1, x0, y1 - r, r);
-      p.lineTo(x0, y0 + r);
-      p.arcTo(x0, y0, x0 + r, y0, r);
-      p.closePath();
-      return p;
-    };
-    const spike = (grow) => {
-      const p = new Path2D();
-      p.moveTo(bx + w * 0.32 - grow, by + h - 2);
-      p.lineTo(bx + w * 0.24, by + h + 17 + grow);
-      p.lineTo(bx + w * 0.42 + grow, by + h - 2);
-      p.closePath();
-      return p;
-    };
-    // outline pass then fill pass (merged silhouette, no seam)
-    ctx.fillStyle = "#8a4a1f";
-    ctx.fill(rrect(-3)); ctx.fill(spike(3));
-    ctx.fillStyle = "#ffedc4";
-    const body = rrect(0);
-    ctx.fill(body); ctx.fill(spike(0));
+    const body = bubblePath(bx + w / 2, by, w, h, headX);
+    ctx.save();
+    ctx.shadowColor = "rgba(58,32,60,.30)";
+    ctx.shadowBlur = 12;
+    ctx.shadowOffsetY = 4;
+    ctx.fillStyle = "#ffe9b3";
+    ctx.fill(body);
+    ctx.restore();
 
     ctx.save();
     ctx.clip(body);
-    ctx.fillStyle = "#6d2f10";
+    ctx.fillStyle = "#3a2c3c";
     ctx.textBaseline = "middle";
     let text = this.text, maxW = w - 26;
     while (text.length > 2 && ctx.measureText(text).width > maxW) text = text.slice(0, -1);
