@@ -5,13 +5,26 @@
   const dialog = document.getElementById('dudu-dialog'), list = document.getElementById('dudu-list');
   const health = document.getElementById('dudu-health'), bubble = document.getElementById('dudu-bubble');
   const readAll = document.getElementById('dudu-read');
+  const off = document.getElementById('dudu-off'), foot = document.getElementById('dudu-foot');
   let current = null, read = new Set();
   try { read = new Set(JSON.parse(localStorage.getItem('pixel-office-dudu-read-v1') || '[]')); } catch {}
   const labels = { ok:'Подключено', waiting:'Подключение…', not_configured:'Не настроено', error:'Ошибка чтения', demo:'Демо' };
   const names = { clickup:'ClickUp', calendar:'Google Calendar' };
   const time = t => new Date(t).toLocaleString('ru-RU', {day:'2-digit',month:'2-digit',hour:'2-digit',minute:'2-digit'});
+  // Without the flag nothing is read, but Dudu stays in sight and says how to wake him up.
+  function setOff(isOff) {
+    panel.classList.toggle('dudu-asleep', isOff);
+    count.hidden = health.hidden = list.hidden = foot.hidden = isOff;
+    off.hidden = !isOff;
+  }
   function render() {
     if (!current) return;
+    setOff(!current.enabled);
+    if (!current.enabled) {
+      panel.classList.remove('dudu-unread');
+      bubble.textContent = 'Выключен. Как включить?';
+      return;
+    }
     const unread = current.notices.filter(n=>!read.has(n.id));
     count.textContent = unread.length ? String(unread.length) : '0';
     panel.classList.toggle('dudu-unread',unread.length > 0);
@@ -37,10 +50,11 @@
   async function poll() {
     try {
       const r=await fetch('/api/dudu/state',{cache:'no-store'});
-      if (!r.ok) throw new Error();
-      const data=await r.json(); if (!data.enabled) { panel.hidden=true;return; }
-      panel.hidden=false;current=data;render();
-    } catch { if (!panel.hidden) bubble.textContent='Нет связи с сервером'; }
+      // 404: the page is already new, but the server was started before the update
+      if (!r.ok && r.status !== 404) throw new Error();
+      current=r.ok ? await r.json() : { enabled:false };render();
+    } catch { bubble.textContent='Нет связи с сервером'; }
+    panel.hidden=false;
   }
   toggle.addEventListener('click',()=>{ render(); if(!dialog.open) dialog.showModal(); });
   document.getElementById('dudu-close').addEventListener('click',()=>dialog.close());

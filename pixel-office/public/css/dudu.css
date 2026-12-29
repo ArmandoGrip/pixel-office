@@ -1,12 +1,21 @@
+#bottom-bar{display:flex;align-items:center;flex:0 0 auto;background:#40344f}
+#bottom-bar #hint{flex:1 1 0;min-width:0}
 #dudu-panel[hidden]{display:none}
-#dudu-panel{position:absolute;z-index:5;right:20px;bottom:20px;color:#e8f4ff;font:600 13px/1.35 system-ui,sans-serif}
-#dudu-toggle{display:flex;align-items:center;gap:12px;padding:12px 14px;cursor:pointer;background:#182b3d;color:#e8f4ff;border:2px solid #48718c;border-radius:12px;box-shadow:0 6px 20px #0006;text-align:left;max-width:min(340px,85vw)}
+#dudu-panel{flex:0 1 auto;min-width:0;padding:4px 14px 4px 4px;color:#e8f4ff;font:600 13px/1.35 system-ui,sans-serif}
+#dudu-toggle{display:flex;align-items:center;gap:10px;padding:3px 12px 3px 6px;cursor:pointer;font:inherit;background:#182b3d;color:#e8f4ff;border:2px solid #48718c;border-radius:12px;text-align:left;max-width:min(420px,48vw)}
+#dudu-toggle>span:last-child{min-width:0}
 #dudu-toggle:hover,#dudu-toggle:focus-visible{border-color:#9ee8d7}
 .dudu-avatar{position:relative;display:grid;place-items:center;flex:none;width:36px;height:40px;background:#97dccb;border:4px solid #0b353c;border-radius:8px;box-shadow:inset 0 -7px #65b3af;color:#193642;font:900 19px monospace;image-rendering:pixelated}
 .dudu-avatar::before{content:'▪▪';position:relative;top:-3px;letter-spacing:2px}
 .dudu-avatar::after{content:'';position:absolute;bottom:10px;width:9px;height:3px;background:#193642}
-#dudu-bubble{display:block;color:#a8cee4;max-width:230px;font-weight:400;overflow-wrap:anywhere}
-#dudu-count{display:inline-grid;place-items:center;min-width:21px;height:21px;margin-left:6px;border-radius:50%;background:#405b72;color:white}
+#dudu-bubble{display:block;color:#a8cee4;font-weight:400;font-size:12px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#dudu-count{display:inline-grid;place-items:center;min-width:18px;height:18px;margin-left:6px;font-size:12px;border-radius:50%;background:#405b72;color:white}
+#dudu-count[hidden]{display:none}
+.dudu-asleep .dudu-avatar{filter:grayscale(.8)}
+.dudu-asleep .dudu-avatar::before{content:'––'}
+#dudu-off{padding:6px 16px 10px;font:14px/1.5 system-ui,sans-serif}
+#dudu-off code{padding:2px 6px;border-radius:4px;background:#0c1a27;overflow-wrap:anywhere}
+.dudu-foot[hidden]{display:none}
 .dudu-unread #dudu-count{background:#ffcd56;color:#20242a}
 .dudu-unread #dudu-toggle{border-color:#ffcd56}
 #dudu-dialog{width:min(580px,90vw);max-height:80vh;color:#dbe9f5;background:#182b3d;border:1px solid #58758d;border-radius:12px;padding:0;box-shadow:0 12px 48px #0008}
