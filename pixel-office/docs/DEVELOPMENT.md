@@ -1,6 +1,6 @@
 # Pixel Office · 开发过程与架构交接文档
 
-> 版本：0.1.0 · 最后更新：2026-08-19
+> 版本：0.1.1 · 最后更新：2026-08-19
 > 读者：接手本插件开发/维护的工程师
 > 配套阅读：[README.md](../README.md)（用户视角的安装与使用）
 
@@ -179,6 +179,8 @@ node server.mjs --sessions-dir <dir>               # 自定义日志目录
 
 ### 4.3 对外接口
 
+仅监听 `127.0.0.1`；校验 `Host`，拒绝跨站请求，不返回 CORS 头。
+
 | 端点 | 说明 |
 |---|---|
 | `GET /` | 办公室页面（public/index.html） |
@@ -224,7 +226,7 @@ app 浏览器侧边栏的本地服务器列表。
   `notifications/initialized` / `ping` / `tools/list` / `tools/call`。
 - 工具：
   - `pixel_office_status`：确保桥接在运行（不在则 detached spawn，轮询直至
-    绑定端口），返回 URL + 当前员工状态。Codex 侧用它来主动贴链接。
+    绑定端口），返回 URL + 当前员工的名字和状态（不含输出文本，避免提示注入）。Codex 侧用它来主动贴链接。
   - `pixel_office_demo`：返回演示模式启动方法。
 - 启动时即 `ensureBridge()` 预热。
 - `.mcp.json` 的写法参照官方 `codex-app-tools`：`command` 指向
@@ -302,7 +304,7 @@ name/state/x/y/waypoints/queue/zzz/visible。配合 Playwright/Safari 远程
 
 | 层 | 组件 | 说明 |
 |---|---|---|
-| 1 常驻 | `~/Library/LaunchAgents/ai.pixeloffice.bridge.plist` | RunAtLoad + KeepAlive；install.sh 安装，`--no-daemon` 跳过。日志 `/tmp/pixel-office.log`。**这是用户明确批准过的系统级常驻**，卸载：`launchctl bootout gui/$(id -u)/ai.pixeloffice.bridge` |
+| 1 常驻 | `~/Library/LaunchAgents/ai.pixeloffice.bridge.plist` | RunAtLoad + KeepAlive；install.sh 安装，`--no-daemon` 跳过。日志 `~/Library/Logs/pixel-office.log`。**这是用户明确批准过的系统级常驻**，卸载：`launchctl bootout gui/$(id -u)/ai.pixeloffice.bridge` |
 | 2 会话拉起 | `.mcp.json` + `server/mcp.mjs` | Codex 会话启动插件 MCP → 预热桥接 |
 | 3 对话露出 | `skills/pixel-office/SKILL.md` | description 覆盖 subagents 触发词（implicit invocation），正文要求 Codex 检测到 subagent 任务时**无需用户开口**主动调 `pixel_office_status` 并贴链接 |
 | 4 入口可见 | server.mjs 的 `registerSidebar()` | app 侧边栏自动出现 Pixel Office 条目 |
@@ -332,7 +334,7 @@ pixel-office/
    `[marketplaces.local-dev] source_type="local" source="..."` +
    `[plugins."pixel-office@local-dev"] enabled=true`。
 3. `codex plugin add pixel-office@local-dev` → 物化到
-   `~/.codex/plugins/cache/local-dev/pixel-office/0.1.0/`。
+   `~/.codex/plugins/cache/local-dev/pixel-office/0.1.1/`。
 4. 安装 launchd 守护。
 
 **关键坑：插件缓存必须是实体目录**。若把缓存换成软链，`codex plugin list`

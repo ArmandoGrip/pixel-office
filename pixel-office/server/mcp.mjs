@@ -18,10 +18,12 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const BRIDGE = path.join(__dirname, "server.mjs");
 const PORT = Number(process.env.PIXEL_OFFICE_PORT || 8791);
 const BASE = `http://localhost:${PORT}`;
+// The bridge listens on IPv4 loopback only; "localhost" may resolve to ::1.
+const BRIDGE_BASE = `http://127.0.0.1:${PORT}`;
 
 function bridgeUp() {
   return new Promise((resolve) => {
-    const req = http.get(`${BASE}/api/state`, (res) => {
+    const req = http.get(`${BRIDGE_BASE}/api/state`, (res) => {
       res.resume();
       resolve(res.statusCode === 200);
     });
@@ -48,7 +50,7 @@ async function ensureBridge() {
 
 function fetchState() {
   return new Promise((resolve) => {
-    http.get(`${BASE}/api/state`, (res) => {
+    http.get(`${BRIDGE_BASE}/api/state`, (res) => {
       let data = "";
       res.on("data", c => data += c);
       res.on("end", () => { try { resolve(JSON.parse(data)); } catch { resolve(null); } });
@@ -82,7 +84,9 @@ async function callTool(name) {
       justStarted: st.started,
       url: `${BASE}/`,
       openIn: "Codex app 宿主工具 codex_app__open_in_codex({target:{type:'browser',url:'http://localhost:8791/'},placement:'right'})；若宿主工具不可用，再使用浏览器侧边栏 Local servers 或任意浏览器",
-      agents: state ? state.agents : [],
+      // Names and states only: subagent output is untrusted text and must not
+      // be fed into the calling agent's context. Read it in the office page.
+      agents: state ? state.agents.map(({ id, name, state }) => ({ id, name, state })) : [],
       sessionLabel: state ? state.sessionLabel : "",
       demo: state ? state.demo : false,
     });
@@ -116,7 +120,7 @@ async function handle(msg) {
         result: {
           protocolVersion: (params && params.protocolVersion) || "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "pixel-office", version: "0.1.0" },
+          serverInfo: { name: "pixel-office", version: "0.1.1" },
         },
       });
       return;

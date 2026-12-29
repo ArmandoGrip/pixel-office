@@ -142,13 +142,12 @@ regression checklist.
 Pixel Office reads recent `rollout-*.jsonl` files under
 `~/.codex/sessions`. Those files can contain task prompts and subagent output.
 The bridge makes that content available through `/api/state` and `/events`
-without authentication, so treat port `8791` as sensitive.
+without authentication to programs running on the same computer.
 
-Current version `0.1.0` uses Node.js's default listen host, which can expose
-the bridge on other network interfaces. Do not port-forward it, expose it to
-the internet, or run it on an untrusted network without a firewall. A future
-release should bind explicitly to `127.0.0.1` and optionally add access
-controls.
+Since version `0.1.1` the bridge listens on `127.0.0.1` only, rejects requests
+with a foreign `Host` header, and does not let other websites read its data.
+Other local users of the same computer can still reach the port. Do not
+port-forward it or put it behind a public proxy.
 
 The bridge does not make outbound network requests. The installer does write
 the local marketplace and Codex configuration described in the Installation
@@ -247,7 +246,7 @@ Office uses `task_name` as the safe fallback.
 
 **The LaunchAgent fails to start**
 
-Inspect `/tmp/pixel-office.log`, then verify that `node` is available in your
+Inspect `~/Library/Logs/pixel-office.log`, then verify that `node` is available in your
 shell and that port `8791` is free.
 
 ## Uninstall
