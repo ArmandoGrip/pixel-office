@@ -59,13 +59,9 @@
     if (p.projectId) return; // project members have their own room, not a seat in the common office
     const seen = People.isSeen(p), latest = TaskBoard.latest();
     if (p.staff) {
-      // the secretary sits at the entrance, the others have offices
-      const staff = [...People.all.values()].filter(x => x.staff && !x.projectId);
-      const front = staff.find(x => x.id === "st-secretary" && !x.section) || staff.find(x => !x.section && /^секретар/i.test(x.role));
-      // a department has rooms of its own
-      const rest = staff.filter(x => x !== front && (x.section || "") === (p.section || ""));
-      const rooms = LAYOUT.staffDesks.map((d, i) => i).filter(i => (LAYOUT.staffDesks[i].section || "") === (p.section || ""));
-      const w = office.seat(p, p === front ? LAYOUT.secretary : rooms[rest.indexOf(p)]);
+      const index=staffSeatIndex(p,[...People.all.values()]);
+      if(!Number.isInteger(index)){console.warn("Нет свободного рабочего места");return;}
+      const w=office.seat(p,index);
       w.setText(p.text || "");
       if (p.state === "working") w.state = "working";
       else if (p.state === "failed" && !seen) { w.state = "failed_idle"; w.bubble.mood = "error"; }

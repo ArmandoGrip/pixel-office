@@ -743,7 +743,7 @@ class Office {
     for (const e of ents) e.draw();
 
     for (const a of LAYOUT.archives) Scene.archivePlate(ctx, a, a === overArchive);
-    for (const room of LAYOUT.rooms) Scene.sign(ctx, room.sign, room.y - 34, room.name);
+    for (const room of LAYOUT.rooms) if(room.name)Scene.sign(ctx, room.sign, room.signY ?? room.y - 34, room.name);
     LAYOUT.staffDesks.forEach((d, i) => {
       const w = owners.get(d);
       if (d.sign) Scene.sign(ctx, d.x, d.y - d.sign, w ? w.role : d.free, 200);
