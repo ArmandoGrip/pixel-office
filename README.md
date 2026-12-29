@@ -146,6 +146,12 @@ files, and pick a folder. This needs a signed-in `claude` command, found through
 - Agents can only read files by default. The second mode lets them edit files in
   the chosen folder, on the current git branch. Shell commands, git, web access,
   project hooks, and MCP servers are always off (`claude --restricted`).
+- The third mode is for pull requests. The task runs in its own copy of the project
+  (a git worktree of the default branch on GitHub, kept in `~/.pixel-office/copies`),
+  so your folder and branch do not change. Review the diff and press "Создать PR": only
+  then does the server push a new branch and open a draft pull request in your name.
+  Agents still have no git, shell, or network. Needs `git` and a signed-in `gh`, and an
+  `origin` on github.com. Copies with unsent changes stay on disk after a restart.
 - Agents can read everything in the folder, including `.env` files.
 - Every request needs the key from the terminal, which changes on each start.
 - Only the `--tasks` folder and folders Claude Code already worked in are offered.

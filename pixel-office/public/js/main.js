@@ -186,6 +186,7 @@
           const fresh = !TaskBoard.get(msg.item.n);
           TaskBoard.update(msg.item);
           BossPanel.update(msg.item);
+          WorkerWindow.refresh();
           if (fresh) sendHome(msg.item.n);
           refreshChrome();
           break;
@@ -205,6 +206,7 @@
         }
         case "busy":
           BossPanel.setBusy(msg.busy);
+          WorkerWindow.refresh();
           TaskBoard.render();
           refreshChrome();
           break;

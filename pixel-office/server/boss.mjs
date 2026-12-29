@@ -17,6 +17,10 @@
  * Several jobs run at once, up to `parallel`; the others wait. Jobs that could
  * spoil each other never overlap: edits in the same folder, work in the same
  * Claude Code session, work of the same employee.
+ *
+ * In the "pr" mode a task works in its own copy of the project. The agents still
+ * have no git and no network; pr.mjs opens the pull request when the user, having
+ * seen the changes, presses the button.
  */
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
@@ -25,6 +29,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { sessionFile } from "./claude.mjs";
+import { createCopies, PrError } from "./pr.mjs";
 import { MAX_TEAM } from "./team.mjs";
 import { parseWalk } from "./walk.mjs";
 
@@ -41,6 +46,12 @@ const MODES = {
   read: { permission: "dontAsk", tools: READ_TOOLS },
   edit: { permission: "acceptEdits", tools: READ_TOOLS + ",Edit,Write,NotebookEdit" },
 };
+MODES.pr = MODES.edit;                        // the same rights, but in a copy
+
+const PR_HINT = `
+Ты работаешь в отдельной копии проекта, сделанной для этой задачи. Меняй файлы только в текущей папке. Коммит, ветку и pull request сделает приложение, когда пользователь просмотрит правки: сам об этом не проси и не пиши, что PR создан.
+Если файлы изменены, закончи итог отдельной последней строкой «PR: » и коротким заголовком для pull request, до 70 символов.`;
+const PR_LINE = /\n*^\W{0,4}PR:\s*(.+?)\W{0,3}\s*$(?![\s\S]*^\W{0,4}PR:)/mu;
 
 const INSTRUCTIONS = `Ты босс пиксельного офиса: пользователь даёт тебе задачу, а ты раздаёшь её субагентам.
 Раздели задачу на самостоятельные части и запусти под каждую подходящего субагента через Agent (обычно от двух до пяти, для мелкой задачи хватит одного).
@@ -163,7 +174,7 @@ function readJson(req) {
  * hooks: task(task), busy(jobs), walk({ids, kind, ms, back}) -> text, runEnd(task, reason), replyQueued/replyStart(id, text),
  *        replyEnd(id, reason), staffStart(id, task, text), staffRecord(id, record), teamChanged()
  */
-export function createBoss({ folder, claudeBin, projectsDir, origins, team, findAgent, hooks, parallel = 3 }) {
+export function createBoss({ folder, claudeBin, projectsDir, origins, team, findAgent, hooks, copiesDir, parallel = 3 }) {
   const key = crypto.randomBytes(24).toString("base64url");
   const firstFolder = folder ? path.resolve(folder) : null;
   const tasks = [];                         // kept until the server stops
@@ -171,6 +182,9 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
   /* waiting and running work, oldest first:
      {task, agentId (null: the task itself), direct, run(job), drop(), running, proc, stopping} */
   const jobs = [];
+
+  const copies = createCopies(copiesDir);
+  const sending = new Set();                // tasks whose changes are being sent or removed
 
   const update = (task, patch) => { Object.assign(task, patch); hooks.task(task); };
   const jobList = () => jobs.map(j => ({ no: j.task.n, agent: j.agentId, waiting: !j.running }));
@@ -199,6 +213,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
       if (!job.running && jobs.includes(job)) {
         let why = ahead.map(o => conflict(job, o)).find(Boolean) || "";
         if (!why && job.direct && findAgent(job.agentId)?.busy) why = "Сотрудник сначала закончит другую работу";
+        if (!why && sending.has(job.task.n)) why = "Сначала закончится отправка правок";
         if (!why && jobs.filter(j => j.running).length >= parallel) why = `Одновременно выполняются до ${parallel} задач`;
         if (!why) { job.running = true; hooks.busy(jobList()); job.run(job); }
         else if (job.task.status === "waiting" && job.task.queue !== why) update(job.task, { queue: why });
@@ -226,11 +241,63 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
     setImmediate(pump);
   }
 
+  /** git projects right inside the folder given to --tasks, when it is not a project itself */
+  function projects() {
+    if (!firstFolder || gitBranch(firstFolder)) return [];
+    try {
+      return fs.readdirSync(firstFolder, { withFileTypes: true })
+        .filter(e => e.isDirectory() && fs.existsSync(path.join(firstFolder, e.name, ".git")))
+        .map(e => path.join(firstFolder, e.name)).sort().slice(0, 100);
+    } catch { return []; }
+  }
+
   function folders() {
-    const seen = new Set();
-    return [firstFolder, ...sessionFolders(projectsDir)]
-      .filter(f => f && path.isAbsolute(f) && isDir(f) && !seen.has(f) && seen.add(f))
-      .slice(0, 30).map(f => ({ path: f, branch: gitBranch(f) }));
+    const seen = new Set(), key = f => (WIN ? f.toLowerCase() : f);
+    const list = all => all.filter(f => f && path.isAbsolute(f) && !seen.has(key(f)) && seen.add(key(f)) && isDir(f) && !isCopy(f));
+    return [...list([firstFolder, ...sessionFolders(projectsDir)]).slice(0, 30), ...list(projects())]
+      .map(f => ({ path: f, branch: gitBranch(f) }));
+  }
+
+  /** copies made for pull requests are not projects of their own */
+  function isCopy(folder) {
+    let base = copiesDir;
+    try { base = fs.realpathSync(base); } catch { return false; }
+    const rel = path.relative(base, folder);
+    return !path.isAbsolute(rel) && rel.split(path.sep)[0] !== "..";
+  }
+
+  /** where the agents of a task work */
+  const cwdOf = task => (task.mode === "pr" ? copies.get(task.n)?.cwd : task.folder);
+
+  /** checks before each run; makes the copy for a pull request when it is not there yet */
+  async function prepare(task) {
+    const cli = claude();
+    if (!isDir(task.folder)) throw new Error("Папка задачи больше недоступна");
+    if (task.mode === "pr" && !copies.get(task.n)) {
+      if (task.pr && task.pr.state === "removed") throw new Error("Копия проекта для этой задачи удалена");
+      update(task, { text: "Делаю отдельную копию проекта…", pr: { state: "copying" } });
+      const c = await copies.create(task.n, task.folder);
+      update(task, { text: "", branch: `${c.repo}, от ветки ${c.baseBranch}`, pr: { state: "working" } });
+    }
+    if (!isDir(cwdOf(task))) throw new Error("Копия проекта больше недоступна");
+    return cli;
+  }
+
+  /** runs `go` with the CLI once everything is ready, `failed` otherwise */
+  function prepared(job, go, failed) {
+    prepare(job.task).then(cli => { if (job.stopping) throw new Error("остановлено"); go(cli); })
+      .catch(e => { failed(e.message); finish(job); settle(job.task); });
+  }
+
+  /** after each run in a copy: is there something to look at? */
+  async function settle(task) {
+    if (task.mode !== "pr" || (task.pr && task.pr.state === "removed")) return;
+    const c = copies.get(task.n);
+    if (!c) { update(task, { pr: null }); return; }
+    let files = 0, error = "";
+    try { files = await copies.count(task.n); } catch (e) { error = e.message; }
+    if (!copies.get(task.n)) return;
+    update(task, { pr: { state: "ready", files, error, url: c.url, number: c.number, repo: c.repo } });
   }
 
   function keyOk(req) {
@@ -268,7 +335,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
       ...(!direct && team.list().length ? ["--agents", staffAgents(team.list(), mode.tools)] : []), ...args, ...(dir ? ["--add-dir", dir] : [])];
     const env = { ...process.env };
     delete env.CLAUDECODE;                    // the server may run inside a session
-    const proc = spawn(cli[0], argv, { cwd: task.folder, env, windowsHide: true, stdio: "pipe" });
+    const proc = spawn(cli[0], argv, { cwd: cwdOf(task), env, windowsHide: true, stdio: "pipe" });
     job.proc = proc;
 
     let out = "", err = "", last = "", failed = false, finished = false;
@@ -312,6 +379,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
         onEnd(hint ? `${hint}\n\n${why}` : why);
       }
       finish(job);
+      settle(task);
     };
     proc.on("error", e => end(null, e));
     proc.on("close", code => end(code));
@@ -343,6 +411,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
     if (files.reduce((n, f) => n + f.data.length, 0) > MAX_FILES_BYTES) throw new HttpError(413, "Файлы больше 25 МБ");
     const walk = !files.length && parseWalk(prompt, team.list());
     if (walk) return { ok: true, note: hooks.walk(walk) };
+    if (mode === "pr" && !place.branch) throw new HttpError(400, "В этой папке нет git. Выберите папку проекта");
     claude();
 
     const { dir, names } = saveFiles(files);
@@ -360,19 +429,10 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
 
   function runTask(job, prompt, names) {
     const { task } = job;
-    let cli;
-    try {
-      cli = claude();
-      if (!isDir(task.folder)) throw new Error("Папка задачи больше недоступна");
-    } catch (e) {
-      update(task, { status: "failed", endedAt: Date.now(), text: e.message });
-      finish(job);
-      return;
-    }
     update(task, { status: "running", queue: "", startedAt: Date.now() });
-    launch(job, {
+    prepared(job, cli => launch(job, {
       cli, task,
-      args: ["--session-id", task.sessionId, "--append-system-prompt", INSTRUCTIONS + (team.list().length ? STAFF_HINT : "")],
+      args: ["--session-id", task.sessionId, "--append-system-prompt", INSTRUCTIONS + (team.list().length ? STAFF_HINT : "") + (task.mode === "pr" ? PR_HINT : "")],
       input: "Задача от пользователя:\n\n" + prompt
         + (names.length ? "\n\nПриложенные файлы (прочитай их через Read, передай пути субагентам):\n" + names.join("\n") : ""),
       onText: text => update(task, { text }),
@@ -380,24 +440,15 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
         update(task, outcome(job, reason));
         hooks.runEnd(task, reason);
       },
-    });
+    }), why => update(task, outcome(job, why)));
   }
 
   function runReply(job, { threadId, message }) {
     const { task, agentId } = job;
     hooks.replyStart(agentId, message);
-    let cli;
-    try {
-      cli = claude();
-      if (!isDir(task.folder)) throw new Error("Папка задачи больше недоступна");
-    } catch (e) {
-      hooks.replyEnd(agentId, e.message);
-      finish(job);
-      return;
-    }
     let misdirected = false;
     const guard = { type: "command", command: process.execPath, args: [GUARD, threadId] };
-    launch(job, {
+    prepared(job, cli => launch(job, {
       cli, task,
       args: ["--resume", task.sessionId, "--append-system-prompt", REPLY_INSTRUCTIONS,
         "--settings", JSON.stringify({ hooks: { PreToolUse: [{ matcher: "SendMessage", hooks: [guard] }] } })],
@@ -410,7 +461,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
             && (!c.input || c.input.to !== threadId))) { misdirected = true; kill(job); }
       },
       onEnd: reason => hooks.replyEnd(agentId, misdirected ? "босс хотел написать не этому сотруднику, поэтому я его остановил" : reason),
-    });
+    }), why => hooks.replyEnd(agentId, why));
   }
 
   function reply(body) {
@@ -422,6 +473,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
     if (!task) throw new HttpError(404, "Такого сотрудника нет");
     const walk = agent.staff && parseWalk(message, team.list(), agent.id.replace(/^st-/, ""));
     if (walk) return { ok: true, note: hooks.walk(walk) };
+    if (task.pr && task.pr.state === "removed") throw new HttpError(409, "Копия проекта для этой задачи удалена. Дайте новую задачу");
     if (agent.busy || jobs.some(j => j.agentId === agent.id)) throw new HttpError(409, "Сотрудник ещё занят");
     claude();
     const waiting = enqueue({
@@ -437,33 +489,28 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
     const { task, agentId } = job;
     const member = team.get(agentId.replace(/^st-/, ""));
     hooks.staffStart(agentId, task, message);
-    let cli;
-    try {
-      cli = claude();
-      if (!member) throw new Error("Этого сотрудника больше нет в команде");
-      if (!isDir(task.folder)) throw new Error("Папка задачи больше недоступна");
-    } catch (e) {
-      update(task, { status: "failed", endedAt: Date.now(), text: e.message });
-      hooks.replyEnd(agentId, e.message);
-      finish(job);
-      return;
-    }
+    const ended = why => {
+      update(task, outcome(job, why));
+      hooks.replyEnd(agentId, why);
+    };
+    if (!member) { ended("Этого сотрудника больше нет в команде"); finish(job); return; }
     // a conversation belongs to a folder; elsewhere the employee starts a new one
-    const known = member.sessionId && member.folder === task.folder && sessionFile(projectsDir, member.sessionId);
-    const sessionId = known ? member.sessionId : crypto.randomUUID();
+    const inCopy = task.mode === "pr";
+    const last = inCopy ? task.sessionId : member.folder === task.folder && member.sessionId;
+    const known = last && sessionFile(projectsDir, last);
+    const sessionId = known ? last : crypto.randomUUID();
     update(task, { status: "running", queue: "", sessionId, startedAt: Date.now() });
-    launch(job, {
+    prepared(job, cli => launch(job, {
       cli, task,
-      args: [known ? "--resume" : "--session-id", sessionId, "--append-system-prompt", STAFF_PROMPT(member)],
+      args: [known ? "--resume" : "--session-id", sessionId, "--append-system-prompt", STAFF_PROMPT(member) + (inCopy ? PR_HINT : "")],
       input: message,
       onText: text => update(task, { text }),
       onRecord: r => hooks.staffRecord(agentId, r),
       onEnd: reason => {
-        if (!reason) team.remember(member.id, sessionId, task.folder);
-        update(task, outcome(job, reason));
-        hooks.replyEnd(agentId, reason);
+        if (!reason && !inCopy) team.remember(member.id, sessionId, task.folder);
+        ended(reason);
       },
-    });
+    }), ended);
   }
 
   function staffTask(body) {
@@ -477,6 +524,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
     if (!Object.hasOwn(MODES, body.mode)) throw new HttpError(400, "Неизвестный режим");
     const place = folders().find(f => f.path === body.folder);
     if (!place) throw new HttpError(400, "Эта папка недоступна");
+    if (body.mode === "pr" && !place.branch) throw new HttpError(400, "В этой папке нет git. Выберите папку проекта");
     claude();
     const task = {
       n: tasks.length + 1, status: "waiting", queue: "", sessionId: null, task: message, folder: place.path, branch: place.branch,
@@ -521,6 +569,46 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
     return { ok: true };
   }
 
+  /** a finished task with a copy; nothing may change the files while `fn` runs */
+  async function withCopy(body, fn) {
+    const task = tasks.find(t => t.n === (body && body.n));
+    if (!task || task.mode !== "pr" || !copies.get(task.n)) throw new HttpError(404, "Копии проекта для этой задачи нет");
+    if (jobs.some(j => j.task === task && j.running)) throw new HttpError(409, "Задача ещё выполняется");
+    if (sending.has(task.n)) throw new HttpError(409, "Предыдущее действие с этими правками ещё не закончилось");
+    sending.add(task.n);
+    try { return await fn(task); }
+    catch (e) { throw e instanceof PrError ? new HttpError(409, e.message) : e; }
+    finally { sending.delete(task.n); }
+  }
+
+  const changes = body => withCopy(body, async task => {
+    const found = await copies.changes(task.n), m = PR_LINE.exec(task.text || "");
+    const first = task.task.split("\n")[0].trim();
+    return {
+      ok: true, ...found,
+      title: found.url ? "Доработка по замечаниям" : (m ? m[1] : first).slice(0, 120),
+      body: found.url || task.status !== "done" ? "" : (m ? task.text.replace(PR_LINE, "") : task.text).trim().slice(0, 20000),
+    };
+  });
+
+  const publish = body => withCopy(body, async task => {
+    const title = typeof body.title === "string" ? body.title.replace(/\s+/g, " ").trim() : "";
+    if (!title) throw new HttpError(400, "Напишите заголовок");
+    if (title.length > 200) throw new HttpError(400, "Заголовок слишком длинный");
+    const text = typeof body.body === "string" ? body.body.trim() : "";
+    if (text.length > 60000) throw new HttpError(400, "Описание слишком длинное");
+    const pr = await copies.publish(task.n, { tree: body.tree, title, body: text, confirmed: body.confirmed === true });
+    await settle(task);
+    return { ok: true, url: pr.url, number: pr.number, draft: pr.draft };
+  });
+
+  const discard = body => withCopy(body, async task => {
+    const { url, number, repo } = copies.get(task.n);
+    await copies.discard(task.n);
+    update(task, { pr: { state: "removed", files: 0, url, number, repo } });
+    return { ok: true };
+  });
+
   /** the button in an employee's window */
   function walk(body) {
     const agent = findAgent(String((body && body.agent) || ""));
@@ -547,14 +635,21 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, find
       else if (pathname === "/api/boss/staff") send(200, staffTask(await readJson(req)));
       else if (pathname === "/api/boss/team") send(200, saveTeam(await readJson(req)));
       else if (pathname === "/api/boss/stop") send(200, stop(await readJson(req)));
+      else if (pathname === "/api/boss/changes") send(200, await changes(await readJson(req)));
+      else if (pathname === "/api/boss/pr") send(200, await publish(await readJson(req)));
+      else if (pathname === "/api/boss/discard") send(200, await discard(await readJson(req)));
       else if (pathname === "/api/boss/walk") send(200, walk(await readJson(req)));
       else throw new HttpError(404, "Не найдено");
     } catch (e) {
       if (!(e instanceof HttpError)) console.warn("[pixel-office] boss:", e.message);
       if (!req.complete) { res.setHeader("Connection", "close"); req.resume(); }
-      send(e.status || 500, { error: e instanceof HttpError ? e.message : "Не получилось запустить задачу" });
+      send(e.status || 500, { error: e instanceof HttpError ? e.message : "Не получилось, подробности в окне сервера" });
     }
   }
+
+  copies.cleanUp().then(left => {
+    for (const dir of left) console.log(`[pixel-office] Правки, которые не попали в PR: ${dir}`);
+  }).catch(e => console.warn("[pixel-office] copies:", e.message));
 
   return {
     key, handle,

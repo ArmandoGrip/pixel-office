@@ -50,6 +50,8 @@ function errorText(e) {
   return e.status === 401 ? "Нужен ключ: откройте ссылку с #key=, которую сервер напечатал при запуске." : e.message;
 }
 
+ChangesWindow.setup();
+
 const WorkerWindow = (() => {
   const $ = id => document.getElementById(id);
   const dialog = $("worker-dialog"), form = $("worker-form"), input = $("worker-message");
@@ -144,6 +146,8 @@ const WorkerWindow = (() => {
     renderTurns();
     renderProgress();
     renderState();
+    const task = person.staff && person.no && TaskBoard.get(person.no);
+    $("worker-pr").replaceChildren(...[task && ChangesWindow.row(task)].filter(Boolean));
   }
 
   function read() {
@@ -206,6 +210,7 @@ const WorkerWindow = (() => {
   return {
     open,
     close() { if (dialog.open) dialog.close(); },
+    refresh() { if (dialog.open) render(); },
     /** new data for a worker; an open window counts as read */
     update(p) {
       if (!person || person.id !== p.id) return;
@@ -248,7 +253,7 @@ const TaskBoard = (() => {
     if (BossPanel.isEnabled() && BossPanel.isActive(task)) head.append(BossPanel.stopButton(task, text => { $("tasks-summary").textContent = text; }));
     node.append(head, el("p", "task-text", task.task));
     if (task.status === "waiting" && task.queue) node.append(el("p", "win-note", task.queue));
-    const place = [task.folder, task.branch, task.mode === "edit" ? "можно менять файлы" : task.mode ? "только чтение" : ""];
+    const place = [task.folder, task.branch, task.mode === "edit" ? "можно менять файлы" : task.mode === "pr" ? "отдельная копия для PR" : task.mode ? "только чтение" : ""];
     if (task.folder) node.append(el("p", "win-note", place.filter(Boolean).join(" · ")));
     const people = el("div", "task-people");
     for (const p of workers) {
@@ -271,6 +276,8 @@ const TaskBoard = (() => {
       fill();
       node.append(more);
     }
+    const pr = ChangesWindow.row(task);
+    if (pr) node.append(pr);
     return node;
   }
 
