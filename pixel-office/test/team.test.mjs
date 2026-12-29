@@ -46,3 +46,14 @@ test("a full team loses nobody", () => {
   assert.ok(team.replace(team.list().slice(1)));
   assert.deepEqual(ids(createTeam(file)).slice(-1), ["devops"]);      // a place became free
 });
+
+test("everybody has a model; a saved team gets one without losing its edits", () => {
+  const model = team => Object.fromEntries(team.list().map(m => [m.name, m.model]));
+  assert.deepEqual(model(createTeam(fileWith())), { "Алина": "haiku", "Игорь": "sonnet", "Дарья": "sonnet", "Максим": "opus", "Тимур": "sonnet", "Елена": "opus" });
+  const file = fileWith({ known: ["secretary", "sysadmin", "pm", "architect", "devops", "security"], team: [person("secretary", "Ольга", "Старший секретарь"), person("x1", "Пётр", "Юрист")] });
+  const team = createTeam(file);
+  assert.deepEqual(model(team), { "Ольга": "haiku", "Пётр": "sonnet" });
+  assert.ok(team.replace([{ ...person("secretary", "Ольга", "Старший секретарь"), model: "opus" }, { ...person("x1", "Пётр", "Юрист"), model: "gpt" }]));
+  assert.ok(team.replace([person("secretary", "Ольга", "Старший секретарь"), person("x1", "Пётр", "Юрист")]));   // a page opened before the update
+  assert.deepEqual(model(createTeam(file)), { "Ольга": "opus", "Пётр": "sonnet" });
+});

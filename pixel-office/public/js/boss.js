@@ -2,6 +2,19 @@
    The key comes from the link printed in the server's terminal. */
 "use strict";
 
+/** the models an agent can work on, see server/models.mjs */
+const Models = {
+  names: { haiku: "Haiku", sonnet: "Sonnet", opus: "Opus" },
+  about: { haiku: "простое", sonnet: "основная работа", opus: "сложное" },
+  options() { return Object.keys(this.names).map(m => new Option(`${this.names[m]}: ${this.about[m]}`, m)); },
+  /** which models a task was given to, for the task board */
+  ofTask(t) {
+    if (!t.model) return "";
+    const name = this.names[t.model];
+    return t.staff ? "модель " + name : `босс на ${name}, субагенты ${t.subModel ? "на " + this.names[t.subModel] : "по сложности"}`;
+  },
+};
+
 const BossPanel = (() => {
   const $ = id => document.getElementById(id);
   const dialog = $("boss-dialog"), form = $("boss-form");
@@ -118,7 +131,9 @@ const BossPanel = (() => {
     $("boss-status").textContent = `№${boss.n} · ${known[0]}`;
     $("boss-status").className = "pill " + known[1];
     $("boss-task-text").textContent = boss.task || "";
-    $("boss-task-folder").textContent = [boss.folder, boss.branch].filter(Boolean).join(" · ");
+    $("boss-task-folder").textContent = [boss.folder, boss.branch, Models.ofTask(boss)].filter(Boolean).join(" · ");
+    $("boss-model-note").textContent = boss.modelNote || "";
+    show("boss-model-note", !!boss.modelNote);
     const text = boss.text || "";
     if (text !== answer) { answer = text; renderMarkdown($("boss-answer"), text); }
     $("boss-pr").replaceChildren(...[ChangesWindow.row(boss)].filter(Boolean));
@@ -168,14 +183,17 @@ const BossPanel = (() => {
       for (const f of files) data.push({ name: f.name, data: await toBase64(f) });
       const res = await api("/task", {
         prompt: $("boss-prompt").value, folder: $("boss-folder").value,
-        mode: form.elements.mode.value, files: data,
+        mode: form.elements.mode.value, files: data, model: $("boss-model").value, subModel: $("boss-submodel").value,
       });
       const folder = $("boss-folder").value;
-      form.reset(); files = []; $("boss-folder").value = folder; renderFiles(); renderFolder();
+      form.reset(); $("boss-model").value = "sonnet"; files = []; $("boss-folder").value = folder; renderFiles(); renderFolder();
       showNote(res.note || (res.waiting ? `Задача №${res.n} встала в очередь. Можно дать следующую.` : `Босс взял задачу №${res.n}. Можно дать следующую.`));
     } catch (e) { showError(e.message); }
     sending = false; renderTask();
   });
+  $("boss-model").append(...Models.options());
+  $("boss-model").value = "sonnet";
+  $("boss-submodel").append(new Option("Босс выбирает по сложности", ""), ...Models.options());
   $("boss-close").onclick = () => dialog.close();
   $("boss-open").onclick = open;
   $("boss-folder").onchange = renderFolder;

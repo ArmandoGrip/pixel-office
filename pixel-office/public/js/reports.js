@@ -66,8 +66,17 @@ const ReportsWindow = (() => {
     return box;
   }
 
+  /** "claude-sonnet-5-6" and "claude-haiku-4-5-20251001" as people call them */
+  function modelName(id) {
+    const m = /(haiku|sonnet|opus|fable)-(\d{1,2})(?:-(\d{1,2}))?(?!\d)/.exec(id);
+    return m ? `${m[1][0].toUpperCase()}${m[1].slice(1)} ${m[2]}${m[3] ? "." + m[3] : ""}` : id || "Модель не записана";
+  }
+  const models = rows => group(rows, r => modelName(r.model)).map(g => ({ ...g, name: modelName(g.model), role: "" }));
+  /** the role together with the models that were used */
+  const withModels = g => ({ ...g, role: [g.role, models(g.rows).map(m => m.name).join(", ")].filter(Boolean).join(" · ") });
+
   const temporary = g => ({ ...g, name: "Временные субагенты", role: "Зал разработки" });
-  const people = rows => group(rows, r => r.who).map(g => (g.who === "sub" ? temporary(g) : g));
+  const people = rows => group(rows, r => r.who).map(g => withModels(g.who === "sub" ? temporary(g) : g));
 
   function taskNode(g, task) {
     const node = el("details", "usage-task"), head = el("summary"), title = el("span", "usage-title", task.title);
@@ -76,7 +85,7 @@ const ReportsWindow = (() => {
     const fill = () => {
       if (!node.open || node.children.length > 1) return;
       // here every temporary subagent is shown by its own name
-      node.append(table(group(g.rows, r => (r.who === "sub" ? "sub " + r.name : r.who)).map(x => (x.who === "sub" ? { ...x, role: "Временный субагент" } : x)), "Кто"));
+      node.append(table(group(g.rows, r => (r.who === "sub" ? "sub " + r.name : r.who)).map(x => (x.who === "sub" ? { ...x, role: "Временный субагент" } : x)).map(withModels), "Кто"));
     };
     node.addEventListener("toggle", () => { if (node.open) opened.add(task.id); else if (node.isConnected) opened.delete(task.id); fill(); });
     node.open = opened.has(task.id);
@@ -108,6 +117,8 @@ const ReportsWindow = (() => {
     body.replaceChildren(total,
       el("p", "win-note", `Из них прочитано: ${short(all.fresh)}, написано: ${short(all.output)}, без учёта кэша. Повторно прочитано из кэша: ${short(all.cacheRead)}`),
       el("h3", "", "Кто потратил"), table(people(rows), "Кто"),
+      el("h3", "", "На каких моделях"), table(models(rows), "Модель"),
+      el("p", "win-note", "Токены старших моделей расходуют лимит быстрее: Opus быстрее Sonnet, а Sonnet быстрее Haiku."),
       el("h3", "", "На какие задачи"), list,
       el("p", "win-note usage-since", `Самая ранняя запись: ${first.split("-").reverse().join(".")}. Считаются только задачи, которые вы дали в офисе.`));
   }

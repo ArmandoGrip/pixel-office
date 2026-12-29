@@ -1,11 +1,12 @@
 /**
- * Permanent employees: name, role and instructions, edited on the page and kept
+ * Permanent employees: name, role, model and instructions, edited on the page and kept
  * in ~/.pixel-office/team.json. The list alone costs nothing: Claude Code starts
  * only when an employee gets a task.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { isModel, modelForRole } from "./models.mjs";
 
 export const MAX_TEAM = 7;                 // six offices and the desk at the entrance
 const LIMITS = { name: 40, role: 60, about: 1500 };
@@ -17,7 +18,7 @@ const EXAMPLE = [
   ["architect", "Максим", "Технический архитектор", "man", "Изучает устройство проекта и предлагает решения: границы модулей, данные, интеграции, отказоустойчивость. Сравнивает варианты, рекомендует один и называет его слабые места."],
   ["devops", "Тимур", "DevOps", "man", "Разбирает сборку и выкладку: CI/CD, Dockerfile и compose, окружения, переменные, мониторинг и откат. Готовит файлы конфигурации и пошаговый план выкладки. Команды сам не запускает и ничего не выкладывает: пишет, что выполнить, как проверить и как вернуть назад."],
   ["security", "Елена", "Cyber Security", "woman", "Проверяет код и настройки на уязвимости: доступы и роли, проверку входных данных, утечки секретов, зависимости, журналы. Для каждой находки называет файл, риск, условия, при которых она опасна, и исправление. Подтверждённое отделяет от предположений. Найденные пароли и ключи целиком не показывает."],
-].map(([id, name, role, look, about]) => ({ id, name, role, look, about }));
+].map(([id, name, role, look, about]) => ({ id, name, role, look, about, model: modelForRole(role) }));
 
 /* Sample employees added after the first release. A saved team gets each of them
    once; whoever is removed on the page stays removed. */
@@ -61,6 +62,7 @@ export function createTeam(file) {
       id: /^[a-z0-9]{1,24}$/.test(m.id) ? m.id : crypto.randomBytes(6).toString("hex"),
       name: clean(m.name, LIMITS.name), role: clean(m.role, LIMITS.role), about: clean(m.about, LIMITS.about), look: m.look === "woman" ? "woman" : "man",
     };
+    out.model = isModel(m.model) ? m.model : modelForRole(out.role);   // teams saved before the choice have none
     if (/^[0-9a-f-]{36}$/.test(m.sessionId) && typeof m.folder === "string") {
       out.sessionId = m.sessionId; out.folder = m.folder;
     }
@@ -83,7 +85,7 @@ export function createTeam(file) {
       const next = items.map(item => {
         const id = item && item.id;
         const old = list.find(m => m.id === id);
-        const m = normal({ ...item, id: old ? old.id : undefined, sessionId: old && old.sessionId, folder: old && old.folder });
+        const m = normal({ ...item, id: old ? old.id : undefined, model: (item && item.model) || (old && old.model), sessionId: old && old.sessionId, folder: old && old.folder });
         return m && !seen.has(m.id) && seen.add(m.id) ? m : null;
       });
       if (next.includes(null)) return false;

@@ -47,6 +47,7 @@
       <details id="worker-task-box"><summary>Что было поручено</summary><p id="worker-task" class="turn-plain"></p></details>
       <details id="worker-progress"><summary id="worker-progress-title">Ход работы</summary><ol id="worker-history"></ol></details>
       <div id="worker-turns" aria-live="polite"></div>
+      <p id="worker-model-note" class="model-note hidden" role="status"></p>
       <div id="worker-pr"></div>
     </div>
     <div class="win-foot">
@@ -61,6 +62,7 @@
           placeholder="Спросите о результате или дайте доработку"></textarea>
         <div id="worker-pass" class="win-place hidden">
           <label>Кому <select id="worker-to"></select></label>
+          <label>Модель <select id="worker-pass-model"></select></label>
           <p class="win-note">Коллега получит результат, переписку и приложенные файлы. Файлы проекта он только читает, в архив может сохранять.</p>
         </div>
         <div id="worker-place" class="win-place hidden">
@@ -68,6 +70,7 @@
           <label>Права <select id="worker-mode"><option value="read">Только читать</option>
             <option value="edit">Читать и менять файлы в папке</option>
             <option value="pr">Менять файлы в копии, потом PR</option></select></label>
+          <label>Модель <select id="worker-model"></select></label>
         </div>
         <div class="win-row"><button id="worker-walk" class="win-close hidden" type="button">Отправить отдохнуть</button>
           <span class="win-note">Ctrl+Enter отправляет</span>
@@ -115,6 +118,11 @@
         <ul id="boss-files"></ul>
         <label for="boss-folder">Папка проекта</label>
         <select id="boss-folder"></select>
+        <div class="boss-models">
+          <label>Модель босса <select id="boss-model"></select></label>
+          <label>Временные субагенты <select id="boss-submodel"></select></label>
+        </div>
+        <p class="boss-note boss-models-note">Постоянные сотрудники работают на модели, которая задана им в окне «Команда».</p>
         <fieldset>
           <legend>Что можно агентам</legend>
           <label><input type="radio" name="mode" value="read" checked> Только читать</label>
@@ -131,6 +139,7 @@
         <div class="boss-row"><span id="boss-status" class="pill"></span></div>
         <p id="boss-task-text"></p>
         <p id="boss-task-folder" class="boss-note"></p>
+        <p id="boss-model-note" class="model-note hidden" role="status"></p>
         <div id="boss-answer" aria-live="polite"></div>
         <div id="boss-pr"></div>
       </section>
@@ -169,7 +178,7 @@
     </div>
     <form id="team-form">
       <div class="win-body">
-        <p class="win-note">Они всегда в офисе и не тратят лимиты, пока не получат задачу. Босс выбирает их по роли и описанию.</p>
+        <p class="win-note">Они всегда в офисе и не тратят лимиты, пока не получат задачу. Босс выбирает их по роли и описанию. Модель: Haiku для простого, Sonnet для основной работы, Opus для сложного. Чем старше модель, тем быстрее расходуется лимит.</p>
         <div id="team-list"></div>
         <button id="team-add" class="win-close" type="button">Добавить сотрудника</button>
       </div>

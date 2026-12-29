@@ -88,7 +88,7 @@ function syncTeam() {
   for (const m of team.list()) {
     const id = "st-" + m.id;
     const a = old.get(id) || { id, staff: true, threadId: null, direct: false, state: "idle", text: "", task: "", history: [], turns: [], no: null, since: Date.now(), spawnedAt: Date.now() };
-    agents.set(id, Object.assign(a, { name: m.name, role: m.role, about: m.about, look: m.look }));
+    agents.set(id, Object.assign(a, { name: m.name, role: m.role, about: m.about, look: m.look, model: m.model }));
   }
   for (const [id, a] of rest) agents.set(id, a);
 }
@@ -218,7 +218,7 @@ function publicAgent(a) {
     id: a.id, name: a.name, state: a.state, text: a.text,
     task: a.task, history: [...(a.history || [])],
     no: a.no || null, turns: a.turns || [], waiting: !!a.waiting, since: a.since || null,
-    staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man", walk: a.walk || null,
+    staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man", model: a.model || "", walk: a.walk || null,
   };
 }
 
