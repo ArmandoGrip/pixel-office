@@ -176,6 +176,12 @@ employees in their own offices. Subagents still come and go in the development r
 - Permissions are the same as for the boss. Shell commands stay blocked, so the
   system administrator prepares commands but does not run them.
 
+### Handing work over
+
+When an employee is done, choose "Передать коллеге" in the window, or write "Отдай это
+архитектору, пусть положит в архив". The permanent employee gets a new read-only task
+with the result, the conversation, and the attached files, and can save to the archive.
+
 ### Knowledge archive
 
 With `--tasks` all employees share an archive of project notes, decisions, documents,
@@ -254,6 +260,7 @@ pixel-office/
 ├── server/boss.mjs                 Runs tasks from the page (`--tasks`)
 ├── server/archive.mjs              Knowledge archive: files, versions, search
 ├── server/archive-mcp.mjs          The archive as tools for the agents
+├── server/handoff.mjs              Recognizes a request to hand work over
 ├── server/guard.mjs                Lets a reply reach only the chosen subagent
 ├── server/claude.mjs               Claude Code transcript reader
 ├── server/mcp.mjs                  MCP status tool and bridge bootstrap
@@ -285,7 +292,7 @@ edit it and run:
 node tools/draw_assets.mjs
 ```
 
-Run the archive tests with `node --test test/*.mjs`.
+Run the tests with `node --test test/*.mjs`.
 
 Use the demo and replay modes to verify employee click targets, output-history
 updates, bubble anchors, delivery order, rest positions, recall, and failure

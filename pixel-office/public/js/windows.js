@@ -70,13 +70,26 @@ const WorkerWindow = (() => {
     const can = BossPanel.isEnabled() && (person.staff || !!person.no);
     // a permanent employee takes new tasks too; those need a folder and rights
     const both = person.staff && !!person.no;
-    if (!both) form.elements.kind.value = person.staff ? "new" : "reply";
-    $("worker-kind").classList.toggle("hidden", !both);
+    const colleagues = [...People.all.values()].filter(p => p.staff && p.id !== person.id);
+    const canPass = !!person.no && colleagues.length > 0 && person.turns.some(t => t.who === "agent" && t.text);
+    const kind = form.elements.kind;
+    if (!person.no) kind.value = "new";
+    else if ((!person.staff && kind.value === "new") || (!canPass && kind.value === "pass")) kind.value = "reply";
+    $("worker-kind").classList.toggle("hidden", !both && !canPass);
+    $("worker-kind-new").classList.toggle("hidden", !person.staff);
+    $("worker-kind-pass").classList.toggle("hidden", !canPass);
+    const pass = kind.value === "pass", to = $("worker-to"), old = to.value;
+    $("worker-pass").classList.toggle("hidden", !pass);
+    if (JSON.stringify([...to.options].map(o => o.value)) !== JSON.stringify(colleagues.map(p => p.id))) {
+      to.replaceChildren(...colleagues.map(p => new Option(`${p.name}, ${p.role.toLowerCase()}`, p.id)));
+      const first = colleagues.find(p => p.id === old) || colleagues.find(p => /архитект/i.test(p.role)) || colleagues[0];
+      if (first) to.value = first.id;
+    }
     $("worker-kind-reply").textContent = `Ответить по задаче №${person.no}`;
     const fresh = form.elements.kind.value === "new";
     $("worker-place").classList.toggle("hidden", !fresh);
-    $("worker-message-label").textContent = fresh ? "Новая задача" : "Написать этому сотруднику";
-    input.placeholder = fresh ? "Что сделать" : "Спросите о результате или дайте доработку";
+    $("worker-message-label").textContent = fresh ? "Новая задача" : pass ? "Что сделать с результатом" : "Написать этому сотруднику";
+    input.placeholder = fresh ? "Что сделать" : pass ? "Например: сверь с проектом и сохрани в архив" : "Спросите о результате или дайте доработку";
     form.classList.toggle("hidden", !can);
     $("worker-noreply").classList.toggle("hidden", can);
     const occupied = person.state === "working" || person.waiting;
@@ -180,7 +193,8 @@ const WorkerWindow = (() => {
       if (folders.some(f => f.path === old)) select.value = old;
     } catch (e) { showError(errorText(e)); }
   }
-  form.addEventListener("change", () => { if (person) renderState(); });
+  form.addEventListener("change", ev => {
+    if (ev.target.value === "pass" && !input.value.trim()) input.value = "Сверь с проектом и сохрани в архив"; if (person) renderState(); });
   $("worker-progress").addEventListener("toggle", () => { if (person) renderProgress(); });
   form.addEventListener("submit", async ev => {
     ev.preventDefault();
@@ -193,6 +207,9 @@ const WorkerWindow = (() => {
         res = await BossPanel.api("/staff", { agent: id, message: input.value, folder: $("worker-folder").value, mode: $("worker-mode").value });
         form.elements.kind.value = "reply";
         $("worker-mode").value = "read";      // editing is allowed for one task at a time
+      } else if (form.elements.kind.value === "pass") {
+        res = await BossPanel.api("/handoff", { agent: id, to: $("worker-to").value, message: input.value });
+        form.elements.kind.value = "reply";
       } else res = await BossPanel.api("/reply", { agent: id, message: input.value });
       if (person.id === id) {
         input.value = "";

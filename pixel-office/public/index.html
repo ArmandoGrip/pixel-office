@@ -52,11 +52,16 @@
       <form id="worker-form">
         <div id="worker-kind" class="win-choice hidden">
           <label><input type="radio" name="kind" value="reply" checked> <span id="worker-kind-reply">Ответить</span></label>
-          <label><input type="radio" name="kind" value="new"> Новая задача</label>
+          <label id="worker-kind-pass"><input type="radio" name="kind" value="pass"> Передать коллеге</label>
+          <label id="worker-kind-new"><input type="radio" name="kind" value="new"> Новая задача</label>
         </div>
         <label id="worker-message-label" for="worker-message">Написать этому сотруднику</label>
         <textarea id="worker-message" rows="3" maxlength="50000" required
           placeholder="Спросите о результате или дайте доработку"></textarea>
+        <div id="worker-pass" class="win-place hidden">
+          <label>Кому <select id="worker-to"></select></label>
+          <p class="win-note">Коллега получит результат, переписку и приложенные файлы. Файлы проекта он только читает, в архив может сохранять.</p>
+        </div>
         <div id="worker-place" class="win-place hidden">
           <label>Папка <select id="worker-folder"></select></label>
           <label>Права <select id="worker-mode"><option value="read">Только читать</option>
