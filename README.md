@@ -164,6 +164,8 @@ employees in their own offices. Subagents still come and go in the development r
   a restart.
 - A break (the button, or a request like "Отправь Алину на кухню на 5 минут") only
   moves the character and starts no Claude process.
+- Free employees sometimes walk to the kitchen, the lounge, or a colleague. This is
+  animation only and costs nothing; `--walk-every 60` slows it down, `0` turns it off.
 - Permissions are the same as for the boss. Shell commands stay blocked, so the
   system administrator prepares commands but does not run them.
 
