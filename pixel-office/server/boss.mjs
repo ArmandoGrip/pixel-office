@@ -270,7 +270,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, onChange }
   return {
     key, handle, kill: () => { if (child) child.kill(); },
     getState: () => state,
-    /** transcript of the running task, so the office can follow it */
-    sessionId: () => (child ? state.sessionId : null),
+    /** session of the current or last task, so the office can follow it */
+    sessionId: () => state.sessionId || null,
   };
 }

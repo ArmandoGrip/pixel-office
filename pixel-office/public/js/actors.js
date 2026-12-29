@@ -395,6 +395,13 @@ const Boss = {
       || (Math.abs(x - b.x) <= 170 && y >= b.deskBottom - 145 && y <= b.deskBottom);
   },
 
+  /** permanent bubble while the office waits for a task */
+  invite(on) {
+    const text = "Нажмите, чтобы дать задачу";
+    if (on) { this.bubble.text = text; this.bubble.until = Infinity; }
+    else if (this.bubble.text === text) this.bubble.until = 0;
+  },
+
   nod(now) {
     this.nodUntil = now + 620;
   },

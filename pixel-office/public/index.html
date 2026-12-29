@@ -23,14 +23,6 @@
   <main id="stage-wrap">
     <canvas id="stage" width="1280" height="720"></canvas>
 
-    <div id="idle-hint" class="overlay hidden">
-      <div class="card">
-        <strong>Ждём, когда субагенты начнут работу…</strong>
-        <p>Запустите в Codex или Claude Code задачу с субагентами, и сотрудники сами придут в офис.<br>
-        Хотите сначала посмотреть? Запустите демо: <code>node server/server.mjs --demo</code>.</p>
-      </div>
-    </div>
-
     <div id="offline-hint" class="overlay hidden">
       <div class="card">
         <strong>Нет связи с сервером</strong>
@@ -75,14 +67,14 @@
         <pre id="boss-answer" aria-live="polite"></pre>
       </section>
       <p id="boss-off" class="hidden">Сейчас офис только показывает агентов. Чтобы давать задачи, остановите сервер
-        (Ctrl+C) и запустите его так, указав папку проекта:<br>
-        <code>node server\server.mjs --tasks C:\projects\Core</code></p>
+        (Ctrl+C) и запустите его так, точка означает «эта папка»:<br>
+        <code>node server\server.mjs --tasks .</code></p>
       <p id="boss-key" class="hidden">Нужен ключ. Откройте ссылку с <code>#key=</code>, которую сервер напечатал
         в окне PowerShell. После каждого запуска сервера она новая.</p>
       <p id="boss-noclaude" class="hidden">Не найдена команда <code>claude</code>. Установите её в PowerShell:<br>
         <code>irm https://claude.ai/install.ps1 | iex</code><br>
         Затем запустите <code>claude</code>, войдите в аккаунт и перезапустите сервер офиса.</p>
-      <p id="boss-nofolder" class="hidden">Нет папок для работы. Укажите папку при запуске: <code>--tasks C:\projects\Core</code></p>
+      <p id="boss-nofolder" class="hidden">Нет папок для работы. Укажите папку при запуске: <code>--tasks .</code></p>
       <form id="boss-form" class="hidden">
         <label for="boss-prompt">Что сделать</label>
         <textarea id="boss-prompt" rows="5" maxlength="50000" required

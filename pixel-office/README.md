@@ -134,6 +134,8 @@ Open the printed link with `#key=`, click the boss, then write a task, attach
 files, and pick a folder. This needs a signed-in `claude` command, found through
 `PATH`, `~/.local/bin`, or `--claude-bin`.
 
+- The office stays empty until the boss gets a task and shows only that task's
+  subagents. Run without `--tasks` to watch other sessions.
 - Agents can only read files by default. The second mode lets them edit files in
   the chosen folder, on the current git branch. Shell commands, git, web access,
   project hooks, and MCP servers are always off (`claude --restricted`).
