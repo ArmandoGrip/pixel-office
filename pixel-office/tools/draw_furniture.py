@@ -163,36 +163,6 @@ def boss_chair():
     return g
 
 
-def text_pixels(g, text, x, y, color, size=9):
-    """render CJK text as chunky pixels via system font downscale"""
-    from PIL import Image, ImageFont, ImageDraw
-    big = size * 8
-    font = None
-    for fp in ("/System/Library/Fonts/PingFang.ttc",
-               "/System/Library/Fonts/STHeiti Light.ttc",
-               "/System/Library/Fonts/Hiragino Sans GB.ttc"):
-        try:
-            font = ImageFont.truetype(fp, big)
-            break
-        except Exception:
-            continue
-    if font is None:
-        return
-    tmp = Image.new("L", (big * len(text), big), 0)
-    d = ImageDraw.Draw(tmp)
-    d.text((0, 0), text, fill=255, font=font)
-    bbox = tmp.getbbox()
-    if not bbox:
-        return
-    tmp = tmp.crop(bbox)
-    w9 = max(1, round(tmp.width * size / tmp.height))
-    small = tmp.resize((w9, size), Image.LANCZOS)
-    for yy in range(size):
-        for xx in range(w9):
-            if small.getpixel((xx, yy)) > 110:
-                g.set(x + xx, y + yy, color)
-
-
 def boss_desk():
     """executive desk with nameplate, lamp, mug, papers (150x64)"""
     g = Grid(150, 64)
@@ -209,12 +179,21 @@ def boss_desk():
         g.hline(px + 5, px + 29, 32, C["woodL"])
     g.rect(2, 58, 147, 62, C["woodD"])                 # base
     g.hline(2, 147, 58, C["woodL"])
-    # brass nameplate with 总经理
+    # brass nameplate with БОСС
     g.rect(60, 24, 90, 34, BRASS)
     g.rect(60, 24, 90, 34, BRASS)
     g.rect(60, 24, 90, 25, C["gold"]); g.hline(60, 90, 34, BRASS_D)
     g.vline(60, 24, 34, BRASS_D); g.vline(90, 24, 34, BRASS_D)
-    text_pixels(g, "总经理", 63, 26, (90, 60, 14), size=8)
+    glyphs = {
+        "Б": ("11111", "10000", "10000", "11110", "10001", "10001", "11110"),
+        "О": ("01110", "10001", "10001", "10001", "10001", "10001", "01110"),
+        "С": ("01111", "10000", "10000", "10000", "10000", "10000", "01111"),
+    }
+    for i, ch in enumerate("БОСС"):
+        for y, row in enumerate(glyphs[ch]):
+            for x, bit in enumerate(row):
+                if bit == "1":
+                    g.set(64 + i * 6 + x, 26 + y, (90, 60, 14))
     # banker's lamp (left)
     g.rect(18, 2, 34, 8, (46, 122, 62))                # green shade
     g.rect(17, 8, 35, 10, (36, 96, 50))

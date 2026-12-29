@@ -1,5 +1,5 @@
 interface:
   display_name: "Pixel Office"
-  short_description: "看子智能体在像素办公室里打工"
+  short_description: "Смотрите, как субагенты работают в пиксельном офисе"
 policy:
   allow_implicit_invocation: true

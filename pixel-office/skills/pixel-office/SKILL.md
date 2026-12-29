@@ -1,9 +1,9 @@
 ---
 name: pixel-office
-description: "Show Codex subagents working in a live Stardew-style pixel office web page. Use PROACTIVELY and implicitly whenever a task starts or observes subagents (spawn_agent/collaboration or sub_agent_activity), even when the user never mentions this plugin; automatically open the Codex app right sidebar page. Also use when the user mentions 子智能体/subagents/多智能体/编排, asks to watch them work, or mentions the pixel office (像素办公室)."
+description: "Show Codex subagents working in a live Stardew-style pixel office web page. Use PROACTIVELY and implicitly whenever a task starts or observes subagents (spawn_agent/collaboration or sub_agent_activity), even when the user never mentions this plugin; automatically open the Codex app right sidebar page. Also use when the user mentions субагенты/subagents/мультиагентность/оркестрация, asks to watch them work, or mentions the pixel office (пиксельный офис)."
 ---
 
-# Pixel Office · 子智能体办公室
+# Pixel Office · Офис субагентов
 
 A local web page that mirrors Codex subagent activity in real time as a
 pixel-art office: each subagent gets a desk, streams output in a cloud speech
@@ -43,7 +43,7 @@ or mention Pixel Office:**
 ## When to use
 
 - Automatically, per the proactive behavior above.
-- The user asks to open / show / preview the pixel office (像素办公室).
+- The user asks to open / show / preview the pixel office (пиксельный офис).
 - The user wants to watch subagents work while a multi-agent task runs.
 - The user asks for a demo of the office (demo mode below).
 

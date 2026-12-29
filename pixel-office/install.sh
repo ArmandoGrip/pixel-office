@@ -84,14 +84,14 @@ EOF
     launchctl bootstrap "gui/$(id -u)" "$PLIST" 2>/dev/null \
       || launchctl load "$PLIST" 2>/dev/null || true
     echo "launchd daemon installed: ai.pixeloffice.bridge (auto-starts at login)"
-    echo "  卸载守护: launchctl bootout gui/\$(id -u)/ai.pixeloffice.bridge"
+    echo "  Убрать автозапуск: launchctl bootout gui/\$(id -u)/ai.pixeloffice.bridge"
   fi
 else
   echo "skipped launchd daemon (--no-daemon)"
 fi
 
 echo
-echo "安装完成。在 Codex 里说「打开像素办公室」，或手动："
-echo "  node \"$ROOT/server/server.mjs\"          # 实时监听"
-echo "  node \"$ROOT/server/server.mjs\" --demo   # 演示模式"
-echo "然后打开 http://localhost:8791/"
+echo "Готово. Скажите в Codex «открой пиксельный офис» или запустите вручную:"
+echo "  node \"$ROOT/server/server.mjs\"          # прямой эфир"
+echo "  node \"$ROOT/server/server.mjs\" --demo   # демо"
+echo "Затем откройте http://localhost:8791/"
