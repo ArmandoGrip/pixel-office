@@ -14,7 +14,8 @@
  *   node server.mjs [--port 8791] [--demo] [--replay FILE [--speed N]]
  *                   [--sessions-dir DIR] [--claude-dir DIR]
  *                   [--tasks [FOLDER] [--claude-bin FILE] [--team-file FILE] [--parallel 3]
- *                    [--archive FOLDER]]
+ *                    [--archive FOLDER]
+ *                    [--copies-dir DIR]]
  *                   [--walk-every SECONDS]  (0: free employees stay at their desks)
  *
  * --tasks lets the page give tasks to the boss (see boss.mjs) and shows only the
@@ -151,6 +152,7 @@ const archive = TASKS ? createArchive(opt("archive", path.join(os.homedir(), ".p
 const boss = TASKS ? createBoss({
   archive,
   team, parallel: Math.max(1, Math.min(6, Number(opt("parallel", 3)) || 3)),
+  copiesDir: path.resolve(opt("copies-dir", path.join(os.homedir(), ".pixel-office", "copies"))),
   folder: TASKS_FOLDER, claudeBin: opt("claude-bin", null), projectsDir: CLAUDE_DIR,
   origins: new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]),
   findAgent: id => {

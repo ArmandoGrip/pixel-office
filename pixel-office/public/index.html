@@ -46,6 +46,7 @@
       <details id="worker-task-box"><summary>Что было поручено</summary><p id="worker-task" class="turn-plain"></p></details>
       <details id="worker-progress"><summary id="worker-progress-title">Ход работы</summary><ol id="worker-history"></ol></details>
       <div id="worker-turns" aria-live="polite"></div>
+      <div id="worker-pr"></div>
     </div>
     <div class="win-foot">
       <form id="worker-form">
@@ -59,7 +60,8 @@
         <div id="worker-place" class="win-place hidden">
           <label>Папка <select id="worker-folder"></select></label>
           <label>Права <select id="worker-mode"><option value="read">Только читать</option>
-            <option value="edit">Читать и менять файлы в папке</option></select></label>
+            <option value="edit">Читать и менять файлы в папке</option>
+            <option value="pr">Менять файлы в копии, потом PR</option></select></label>
         </div>
         <div class="win-row"><button id="worker-walk" class="win-close hidden" type="button">Отправить отдохнуть</button>
           <span class="win-note">Ctrl+Enter отправляет</span>
@@ -111,8 +113,9 @@
           <legend>Что можно агентам</legend>
           <label><input type="radio" name="mode" value="read" checked> Только читать</label>
           <label><input type="radio" name="mode" value="edit"> Читать и менять файлы в папке</label>
+          <label><input type="radio" name="mode" value="pr"> Менять файлы в отдельной копии, чтобы открыть PR</label>
           <p id="boss-branch" class="boss-note"></p>
-          <p class="boss-note">Архив знаний агенты читают и пополняют в любом режиме. Команды, git и доступ в интернет агентам закрыты всегда.</p>
+          <p class="boss-note">Архив знаний агенты читают и пополняют в любом режиме. Команды, git и доступ в интернет агентам закрыты всегда. PR создаёт сам офис, когда вы нажмёте кнопку.</p>
         </fieldset>
         <button id="boss-send" type="submit">Отдать боссу</button>
       </form>
@@ -123,7 +126,33 @@
         <p id="boss-task-text"></p>
         <p id="boss-task-folder" class="boss-note"></p>
         <div id="boss-answer" aria-live="polite"></div>
+        <div id="boss-pr"></div>
       </section>
+    </div>
+  </dialog>
+
+  <dialog id="changes-dialog" class="win" aria-labelledby="changes-heading">
+    <div class="win-head">
+      <h2 id="changes-heading">Правки</h2>
+      <button id="changes-close" class="win-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="win-body">
+      <p id="changes-done" class="hidden" role="status"></p>
+      <p id="changes-place" class="win-note"></p>
+      <div id="changes-list"></div>
+    </div>
+    <div class="win-foot">
+      <form id="changes-form">
+        <label><span id="changes-title-label">Заголовок PR</span>
+          <input id="changes-name" maxlength="200" required></label>
+        <label id="changes-body-box">Описание
+          <textarea id="changes-text" rows="4" maxlength="60000"></textarea></label>
+        <label id="changes-confirm-box" class="hidden"><input id="changes-confirm" type="checkbox"> Отмеченные файлы проверены, их можно отправить на GitHub</label>
+        <div class="win-row"><button id="changes-discard" class="win-close" type="button">Удалить правки</button>
+          <span class="win-note">До нажатия на GitHub ничего не уходит</span>
+          <button id="changes-send" class="win-primary" type="submit">Создать PR</button></div>
+      </form>
+      <p id="changes-error" class="win-error hidden" role="alert"></p>
     </div>
   </dialog>
 
@@ -179,6 +208,7 @@
   <script src="/js/actors.js"></script>
   <script src="/js/markdown.js"></script>
   <script src="/js/boss.js"></script>
+  <script src="/js/changes.js"></script>
   <script src="/js/windows.js"></script>
   <script src="/js/archive.js"></script>
   <script src="/js/main.js"></script>
