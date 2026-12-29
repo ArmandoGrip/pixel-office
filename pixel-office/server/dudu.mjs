@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import { createHash } from 'node:crypto';
+import { newMentionTracker, scanMentions } from './dudu-mentions.mjs';
 
 const home = path.join(os.homedir(), '.pixel-office');
 const minute = 60_000;
@@ -24,7 +25,7 @@ function atomicWrite(file, data) {
 }
 async function requestJson(url, init = {}, fetcher = fetch) {
   const res = await fetcher(url, { ...init, redirect: 'error', signal: AbortSignal.timeout(15000) });
-  if (!res.ok) throw new Error('HTTP ' + res.status);
+  if (!res.ok) { const e=new Error('HTTP ' + res.status); e.status=res.status; throw e; }
   return await res.json();
 }
 export function normalizeTask(task) {
@@ -133,8 +134,9 @@ export function createDudu({ enabled = false, demo = false, configFile = process
   stateFile = process.env.DUDU_STATE || path.join(home, 'dudu-state.json'), clock = Date.now, fetcher = fetch } = {}) {
   const active = enabled || demo;
   let cfg = {}, state = initial(), configError = false, storageError = false;
-  const health = { clickup: { state: 'not_configured' }, calendar: { state: 'not_configured' } };
-  let clickBusy = false, googleBusy = false, timer;
+  const health = { clickup: { state: 'not_configured' }, mentions: { state:'not_configured' }, calendar: { state: 'not_configured' } };
+  let clickBusy = false, mentionBusy = false, googleBusy = false, timer;
+  const activation=clock();
   if (enabled && !demo) {
     try {
       cfg = readJson(configFile, {}) || {};
@@ -149,26 +151,45 @@ export function createDudu({ enabled = false, demo = false, configFile = process
   } catch { health.calendar = { state: 'error' }; google = undefined; }
   const hasClick = Boolean(enabled && clickup.teamId && clickup.token);
   const hasGoogle = Boolean(enabled && google?.clientId && google.clientSecret && google.refreshToken);
-  if (hasClick) health.clickup.state = 'waiting';
+  if (hasClick) { health.clickup.state = 'waiting'; health.mentions.state='waiting'; }
   if (hasGoogle) health.calendar.state = 'waiting';
   const googleReader = hasGoogle ? createGoogleReader(google, fetcher) : null;
   if (demo) {
     const now = clock();
-    health.clickup = { state: 'demo' }; health.calendar = { state: 'demo' };
+    health.clickup = { state: 'demo' }; health.mentions = { state:'demo' }; health.calendar = { state: 'demo' };
     state.notices = [
       notice('calendar', 'demo1', 'Демонстрационная встреча', 'Начало через 15 мин.', now, null, now + 15 * minute),
       notice('task_change', 'demo2', 'Демонстрационная задача', 'Working On → Testing', now),
       notice('task_new', 'demo3', 'Новая демонстрационная задача', 'Назначено вам', now),
+      notice('task_mention','demo4','Упоминание в демо-задаче','Вас упомянул(а): Коллега',now),
     ];
   }
   function add(items) {
-    state.notices = [...items.reverse(), ...state.notices].filter(n => n.at > clock() - 7 * day).slice(0, 100);
+    state.notices = [...items, ...state.notices].filter(n => n.at > clock() - 7 * day).sort((a,b)=>b.at-a.at).slice(0,100);
   }
   function save() {
     try { atomicWrite(stateFile, state); storageError = false; }
     catch { storageError = true; }
   }
-  let lastTasks = 0;
+  let lastTasks = 0, lastMentions = 0, retryMentions = 0;
+  async function scanAssignedMentions() {
+    const now=clock();
+    if (!hasClick || health.clickup.state!=='ok' || !state.baseline || mentionBusy ||
+        (lastMentions && now-lastMentions<30_000) || now<retryMentions) return;
+    mentionBusy=true;lastMentions=now;
+    try {
+      if (!state.mentions || state.mentions.scope!==state.scope)
+        state.mentions=newMentionTracker(state.scope,activation);
+      const user=state.scope.split(':')[1];
+      const result=await scanMentions({tracking:state.mentions,tasks:state.baseline,user,now,
+        request:tail=>requestJson('https://api.clickup.com/api/v2'+tail,{headers:{Authorization:clickup.token}},fetcher)});
+      add(result.notices);
+      if(result.limited) retryMentions=clock()+60_000;
+      health.mentions={state:result.errors?'error':'ok',checkedAt:clock()};
+      save();
+    } catch {health.mentions={...health.mentions,state:'error'};}
+    finally {mentionBusy=false;}
+  }
   async function poll() {
     if (!enabled || demo || configError) return;
     const now = clock();
@@ -188,8 +209,10 @@ export function createDudu({ enabled = false, demo = false, configFile = process
           save();
         } catch { health.clickup = { ...health.clickup, state: 'error' }; }
         finally { clickBusy = false; }
+        await scanAssignedMentions();
       })());
     }
+    else if (hasClick) work.push(scanAssignedMentions());
     if (hasGoogle && !googleBusy) {
       googleBusy = true;
       work.push((async () => {
