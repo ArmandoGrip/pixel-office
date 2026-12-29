@@ -183,8 +183,10 @@ employees in their own offices. Subagents still come and go in the development r
 
 In `--tasks` mode, open **Проекты → Новый проект** to create a named room with a
 project lead and 1–12 dedicated employees, plus a shirt colour. There can be up
-to eight rooms. Switch rooms with the selector, or return to the common office.
-Click a person to assign an individual task; the project-task button preselects
+to eight rooms. Rooms become departments of the same building, expanding downward along
+the shared central hallway with matching floors, walls, doorways, a lead desk and employee desks. Zoom and pan
+the map to navigate, or select a room for the detailed view; the common office
+button returns to the full map. Click a person to assign an individual task; the project-task button preselects
 that room's team for the boss. Temporary project subagents appear in that room
 as well. The project lead is a real permanent employee who can take planning
 and coordination assignments. The existing task folder, permission modes and

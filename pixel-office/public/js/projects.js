@@ -5,7 +5,7 @@ const ProjectRooms = (() => {
   const $ = id => document.getElementById(id);
   const view = $("project-view"), room = $("project-room"), select = $("project-select");
   const dialog = $("project-dialog"), form = $("project-form");
-  let projects = [], current = "", editing = "", enabled = false, shape = "", saving = false, previousZoomHidden = true;
+  let projects = [], current = "", editing = "", enabled = false, shape = "", saving = false, previousZoomHidden = true, mapFocus = () => {};
   const members = id => [...People.all.values()].filter(p => p.staff && p.projectId === id);
   const cleanColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : "#407bc0";
   const html = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
@@ -14,22 +14,24 @@ const ProjectRooms = (() => {
     const nums = [1,3,5].map(i => parseInt(hex.slice(i,i+2),16));
     return "#" + nums.map(n => Math.round(amount < 0 ? n * (1 + amount) : n + (255 - n) * amount).toString(16).padStart(2,"0")).join("");
   }
-  async function avatar(img, p) {
+  function spriteUrl(p, pose = "stand_front") {
     const look = p.look === "woman" ? "woman" : "worker", c = cleanColor(p.shirtColor);
-    const key = look + c;
+    const key = look + c + pose;
     let pending = previews.get(key);
     if (!pending) {
-      if (!templates.has(look)) templates.set(look, fetch("/assets/" + look + "_stand_front.svg").then(r => { if (!r.ok) throw new Error("sprite"); return r.text(); }));
-      pending = templates.get(look).then(svg => {
+      const template = look + "_" + pose;
+      if (!templates.has(template)) templates.set(template, fetch("/assets/" + template + ".svg").then(r => { if (!r.ok) throw new Error("sprite"); return r.text(); }));
+      pending = templates.get(template).then(svg => {
         // Only the known shirt gradient; hair, skin, trousers and accessories remain intact.
         const recolored = svg.replace(/(<linearGradient id="gf6f3fa"[^>]*>)(.*?)(<\/linearGradient>)/s,
           (_, start, stops, end) => { let i = 0; const colors = [shaded(c,.22), c, shaded(c,-.24)]; return start + stops.replace(/stop-color="#[\da-f]{6}"/ig, () => 'stop-color="' + colors[i++] + '"') + end; });
         return URL.createObjectURL(new Blob([recolored], { type: "image/svg+xml" }));
-      }).catch(() => "/assets/" + look + "_stand_front.svg");
+      }).catch(() => "/assets/" + template + ".svg");
       previews.set(key, pending);
     }
-    img.src = await pending;
+    return pending;
   }
+  async function avatar(img, p) { img.src = await spriteUrl(p); }
   // Release recoloured sprite URLs on navigation.
   window.addEventListener("pagehide", () => { for (const promise of previews.values()) promise.then(url => { if (url.startsWith("blob:")) URL.revokeObjectURL(url); }); previews.clear(); });
   function card(p) {
@@ -131,12 +133,18 @@ const ProjectRooms = (() => {
       // The authorized mutation sends a snapshot, but HTTP can arrive first.
       const state = await fetch("/api/state", { cache: "no-store" }).then(r => r.json());
       for (const p of state.agents || []) if (p.projectId) People.all.set(p.id, p);
-      snapshot(state); dialog.close(); show(result.project.id);
+      snapshot(state);
+      current = result.project.id; menu(); dialog.close();
+      home(); // the new room appears immediately in the common office
+      const created = !editing, id = current;
+      requestAnimationFrame(() => { if (created) mapFocus(id); });
+      shape = "";
     } catch (e) { error(errorText(e)); }
     finally { saving = false; $("project-save").disabled = false; }
   });
   function snapshot(s) {
     projects = s.projects || []; enabled = !!s.tasks;
+    ProjectMap.sync(projects);
     $("projects-open").classList.toggle("hidden", !enabled);
     if (!enabled) { home(); return; }
     if (!projects.some(p => p.id === current)) current = projects[0]?.id || "";
@@ -150,5 +158,5 @@ const ProjectRooms = (() => {
   $("project-create").onclick = () => openEditor();
   $("project-edit").onclick = () => openEditor(current);
   $("project-task").onclick = () => BossPanel.open(current);
-  return { snapshot, refresh };
+  return { snapshot, refresh, show, spriteUrl, onMapFocus(fn) { mapFocus = fn; } };
 })();

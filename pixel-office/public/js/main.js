@@ -28,7 +28,8 @@
   }
 
   function refreshChrome(snapshot) {
-    const n = office.workers.size;
+    const projectPeople = [...People.all.values()].filter(p => p.projectId && (p.staff || p.state === "working" || !People.isSeen(p) || p.no === TaskBoard.latest())).length;
+    const n = office.workers.size + projectPeople;
     agentCount.textContent = `Сотрудников: ${n}`;
     if (snapshot) {
       sessionLabel.textContent = snapshot.sessionLabel || "";
@@ -57,7 +58,7 @@
     const seen = People.isSeen(p), latest = TaskBoard.latest();
     if (p.staff) {
       // the secretary sits at the entrance, the others have offices
-      const staff = [...People.all.values()].filter(x => x.staff);
+      const staff = [...People.all.values()].filter(x => x.staff && !x.projectId);
       const front = staff.find(x => x.id === "st-secretary" && !x.section) || staff.find(x => !x.section && /^секретар/i.test(x.role));
       // a department has rooms of its own
       const rest = staff.filter(x => x !== front && (x.section || "") === (p.section || ""));
@@ -259,13 +260,14 @@
 
   /* zoom with the wheel, move by dragging; x, y is the top left corner shown */
   const view = { z: 1, x: 0, y: 0 };
-  function clampView() {
-    view.x = Math.max(0, Math.min(LAYOUT.W * (1 - 1 / view.z), view.x));
-    view.y = Math.max(0, Math.min(LAYOUT.H * (1 - 1 / view.z), view.y));
+  function clampView(world = ProjectMap.world()) {
+    view.x = Math.max(0, Math.min(world.W * (1 - 1 / view.z), view.x));
+    view.y = Math.max(0, Math.min(world.H * (1 - 1 / view.z), view.y));
     document.getElementById("zoom-reset").classList.toggle("hidden", view.z === 1);
   }
   function zoomAt(point, z) {
-    view.z = Math.max(1, Math.min(3, z));
+    const world = ProjectMap.world();
+    view.z = Math.max(1, Math.min(Math.max(3, 3 * Math.max(world.W / LAYOUT.W, world.H / LAYOUT.H)), z));
     if (view.z < 1.02) view.z = 1;
     view.x = point.x - point.sx / view.z;
     view.y = point.y - point.sy / view.z;
@@ -295,21 +297,40 @@
     clampView();
   });
   document.getElementById("zoom-reset").onclick = () => { view.z = 1; clampView(); };
+  ProjectRooms.onMapFocus(id => {
+    const world = ProjectMap.world(), room = ProjectMap.focus(id);
+    // Keep the full building visible initially; in larger buildings focus the new room.
+    view.z = world.rooms.length <= 2 || !room ? 1 : Math.max(1, world.H / (LAYOUT.H + 1080));
+    if (room && view.z > 1) {
+      view.x = room.x + room.w / 2 - world.W / (2 * view.z);
+      view.y = room.y + room.h / 2 - world.H / (2 * view.z);
+    } else { view.x=0; view.y=0; }
+    clampView(world);
+    stale = true;
+  });
 
   function canvasPoint(ev) {
-    const r = canvas.getBoundingClientRect();
-    const scale = Math.min(r.width / LAYOUT.W, r.height / LAYOUT.H);
-    const left = r.left + (r.width - LAYOUT.W * scale) / 2;
-    const top = r.top + (r.height - LAYOUT.H * scale) / 2;
+    const r = canvas.getBoundingClientRect(), world = ProjectMap.world();
+    if (!r.width || !r.height) return null;
+    const scale = Math.min(r.width / world.W, r.height / world.H);
+    const left = r.left + (r.width - world.W * scale) / 2;
+    const top = r.top + (r.height - world.H * scale) / 2;
     const x = (ev.clientX - left) / scale;
     const y = (ev.clientY - top) / scale;
-    if (x < 0 || x > LAYOUT.W || y < 0 || y > LAYOUT.H) return null;
+    if (x < 0 || x > world.W || y < 0 || y > world.H) return null;
     return { x: view.x + x / view.z, y: view.y + y / view.z, sx: x, sy: y };
   }
 
   canvas.addEventListener("click", (ev) => {
     const point = canvasPoint(ev);
     if (!point || dragged) return;
+    const projectHit = ProjectMap.find(point.x,point.y);
+    if (projectHit) {
+      if (projectHit.person) { const p = People.all.get(projectHit.person); if (p) WorkerWindow.open(p); }
+      else ProjectRooms.show(projectHit.project);
+      return;
+    }
+    if (point.x > LAYOUT.W || point.y > LAYOUT.H) return;
     // Employees with lower feet are drawn later, so test those first.
     const workers = [...office.workers.values()].sort((a, b) => {
       const ab = a.hitBounds(), bb = b.hitBounds();
@@ -326,27 +347,33 @@
   });
   // small, so it goes before the secretary sitting next to it
   function overReports(point) { return !!point && BossPanel.isEnabled() && scene.hitReports(point.x, point.y); }
-  let overBoard = false, overArchive = null, overFolder = false;
+  let overBoard = false, overArchive = null, overFolder = false, overProject = null;
   canvas.addEventListener("mousemove", (ev) => {
     const point = canvasPoint(ev);
+    overProject = point ? ProjectMap.find(point.x,point.y) : null;
     overBoard = !!point && scene.hitBoard(point.x, point.y);
     overArchive = (point && BossPanel.isEnabled() && scene.hitArchive(point.x, point.y)) || null;
     overFolder = overReports(point);
-    canvas.style.cursor = point && (overBoard || overFolder || overArchive || Boss.hitTest(point.x, point.y) || (BossPanel.isEnabled() && office.freeOffice(point)) || [...office.workers.values()]
+    canvas.style.cursor = point && (overProject || overBoard || overFolder || overArchive || Boss.hitTest(point.x, point.y) || (BossPanel.isEnabled() && office.freeOffice(point)) || [...office.workers.values()]
       .some(w => w.hitTest(point.x, point.y))) ? "pointer" : "default";
   });
+
+  canvas.addEventListener("mouseleave", () => { overProject = null; });
 
   /* ------------------------------------------------------------ loop */
   let last = performance.now();
   let scale = 0, wanted = 0, wantedAt = 0;
   /** draw at the real number of screen pixels, so that the picture stays sharp */
-  function fit() {
+  let previousWorld = "";
+  function fit(world) {
     const r = canvas.getBoundingClientRect();
-    const base = Math.max(0.4, Math.min(3, Math.min(r.width / LAYOUT.W, r.height / LAYOUT.H) * (devicePixelRatio || 1)));
+    const base = Math.max(0.25, Math.min(3, Math.min(r.width / world.W, r.height / world.H) * (devicePixelRatio || 1)));
     if (!r.width) return;
-    if (canvas.width !== Math.round(LAYOUT.W * base)) {
-      canvas.width = Math.round(LAYOUT.W * base);
-      canvas.height = Math.round(LAYOUT.H * base);
+    const signature = world.W + ":" + world.H;
+    if (previousWorld !== signature) { previousWorld = signature; clampView(world); }
+    if (canvas.width !== Math.round(world.W * base) || canvas.height !== Math.round(world.H * base)) {
+      canvas.width = Math.round(world.W * base);
+      canvas.height = Math.round(world.H * base);
     }
     // pictures are redrawn for the new size once zooming stops
     const want = Math.min(3, base * view.z), now = performance.now();
@@ -362,22 +389,25 @@
   let stale = true, drawnAt = 0, drawnAs = "", moved = 0;
   function frame(now) {
     requestAnimationFrame(frame);
-    fit();
+    const world = ProjectMap.world();
+    fit(world);
     const dt = Math.min(100, now - last);
     last = now;
     office.update(now, dt);
-    const motion = office.motion(now), unread = People.unread(), reports = BossPanel.isEnabled();
-    const as = [canvas.width, canvas.height, scale, view.z, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, unread, reports].join(" ");
+    const movingProjects = world.rooms.some(r=>[...r.seats,...r.lobby].some(s=>s.person.state==="working"&&!s.person.waiting));
+    const motion = Math.max(office.motion(now), movingProjects ? 1 : 0), unread = People.unread(), reports = BossPanel.isEnabled();
+    const as = [canvas.width, canvas.height, scale, view.z, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || ""].join(" ");
     if (motion < moved || as !== drawnAs) stale = true;        // what has just stopped is drawn at rest
     moved = motion;
     const wait = !motion ? 1000 : motion === 1 || document.querySelector("dialog[open]") ? 31 : 12;
     if (!stale && now - drawnAt < wait) return;
     stale = false; drawnAt = now; drawnAs = as;
-    const kx = canvas.width / LAYOUT.W * view.z, ky = canvas.height / LAYOUT.H * view.z;
+    const kx = canvas.width / world.W * view.z, ky = canvas.height / world.H * view.z;
     ctx.setTransform(kx, 0, 0, ky, -view.x * kx, -view.y * ky);
-    ctx.clearRect(0, 0, LAYOUT.W, LAYOUT.H);
-    scene.draw(ctx, { hover: overBoard, unread });
+    ctx.clearRect(0, 0, world.W, world.H);
+    scene.draw(ctx, { hover: overBoard, unread, extended: world.rooms.length>0 });
     office.draw(ctx, now, { overArchive, reports, overReports: overFolder });
+    ProjectMap.draw(ctx, now, world, overProject, {x:view.x,y:view.y,w:world.W/view.z,h:world.H/view.z});
   }
 
   ctx.fillStyle = "#4a3d5c";
