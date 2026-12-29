@@ -70,27 +70,44 @@ function broadcast(type, data) {
   }
 }
 
-let shownTask = null;
 const boss = TASKS ? createBoss({
   folder: TASKS_FOLDER, claudeBin: opt("claude-bin", null), projectsDir: CLAUDE_DIR,
   origins: new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]),
-  onChange: state => {
-    if (state.sessionId !== shownTask) {      // a new task starts in an empty office
-      shownTask = state.sessionId;
-      agents.clear();
-      rootFile = rootId = null;
-      broadcast("reset", {});
-    }
-    broadcast("boss", { boss: state });
-    // its subagents died with it and will not report that themselves
-    if ((state.status === "stopped" || state.status === "failed") && rootId === state.sessionId) {
-      onRootFailed("задача остановлена");
-    }
+  findAgent: id => {
+    const a = agents.get(id);
+    return a && { id: a.id, threadId: a.threadId, no: a.no, busy: a.state === "working" };
+  },
+  hooks: {
+    task: task => broadcast("task-update", { item: task }),
+    busy: busy => broadcast("busy", { busy }),
+    runEnd: (task, reason) => {
+      poll();
+      // its subagents ended with it and will not report that themselves
+      for (const a of agents.values()) {
+        if (a.no === task.n && a.state === "working") onAgentFailed(a, reason ? "задача остановлена" : "работа прервалась");
+      }
+    },
+    replyQueued: (id, text) => { agents.get(id).waiting = true; addTurn(agents.get(id), "user", text); },
+    replyStart: (id, text) => {
+      const a = agents.get(id);
+      poll();                                 // the previous answer must be read by now
+      if (a.waiting) a.waiting = false;
+      else addTurn(a, "user", text);
+      recall(a);
+    },
+    replyEnd: (id, reason) => {
+      const a = agents.get(id);
+      poll();
+      if (a.waiting) { a.waiting = false; a.state = "working"; }
+      if (a.state !== "working") return;
+      if (!reason && a.answer) onAgentComplete(a, "");
+      else onAgentFailed(a, reason || "сообщение не дошло до сотрудника");
+    },
   },
 }) : null;
 if (boss) {
-  process.on("exit", () => boss.kill());
-  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(0));
+  process.on("exit", () => boss.close());
+  for (const sig of ["SIGINT", "SIGTERM", "SIGHUP"]) process.on(sig, () => process.exit(0));
 }
 
 function snapshot() {
@@ -98,9 +115,10 @@ function snapshot() {
     agents: [...agents.values()].map(a => ({
       id: a.id, name: a.name, state: a.state, text: a.text,
       task: a.task, history: [...(a.history || [])],
+      no: a.no || null, turns: a.turns || [], waiting: !!a.waiting,
     })),
     sessionActive, sessionLabel, demo: DEMO || !!REPLAY,
-    tasks: TASKS, boss: boss ? boss.getState() : null,
+    tasks: TASKS, taskList: boss ? boss.tasks() : DEMO ? DEMO_TASKS : [], busy: boss ? boss.busy() : null,
   };
 }
 
@@ -160,14 +178,10 @@ function onActivity(ev) {
     }
   } else if (kind === "interacted") {
     // new work for an existing agent -> recall from the lounge
-    setAgent(a.id, { state: "working" });
-    broadcast("state", { id: a.id, state: "recalled" });
+    recall(a);
   } else if (kind && /complete|finish|done|closed/i.test(kind)) {
     // completion usually arrives via the agent's own file; accept either
-    if (!INACTIVE_AGENT_STATES.has(a.state)) {
-      setAgent(a.id, { state: "completed" });
-      broadcast("state", { id: a.id, state: "completed" });
-    }
+    onAgentComplete(a, "");
   } else if (kind && /error|fail|abort|interrupt|pause|cancel|stop|terminat|crash|exception/i.test(kind)) {
     onAgentFailed(a, kind);
   }
@@ -191,6 +205,7 @@ function onAgentText(a, text, meta = {}) {
     && Math.abs(recordAt - (a.lastHistoryAt || 0)) <= 1000;
   if ((source === "task_complete" && sameAsLast) || crossChannelTwin) return;
   history.push(text);
+  if (!meta.tool) a.answer = text;
   a.lastHistoryAt = recordAt;
   a.lastHistorySource = source;
   broadcast("progress", { id: a.id, text });
@@ -205,21 +220,39 @@ function onAgentText(a, text, meta = {}) {
   }
 }
 
+/** conversation shown in the worker's window: results and the user's messages */
+function addTurn(a, who, text) {
+  (a.turns || (a.turns = [])).push({ who, text });
+  broadcast("turns", { id: a.id, turns: a.turns, waiting: !!a.waiting });
+}
+
+function recall(a) {
+  a.answer = "";
+  setAgent(a.id, { state: "working" });
+  broadcast("state", { id: a.id, state: "recalled" });
+}
+
 function onAgentComplete(a, summary, at) {
   if (!a) return;
   // A failure/interruption can be followed by a late task_complete line.
   if (a.state === "failed" || a.state === "failed_idle") return;
   if (summary) onAgentText(a, summary, { at, source: "task_complete" });
-  if (a.state !== "resting") {
-    setAgent(a.id, { state: "completed" });
-    broadcast("state", { id: a.id, state: "completed", summary: a.text });
+  const result = a.answer || "";
+  const last = (a.turns || []).at(-1);
+  if (a.state === "completed" && last && last.who === "agent") {
+    if (!result || last.text === result) return;   // reported twice
+    a.turns.pop();                                 // the full text came later
   }
+  addTurn(a, "agent", result);
+  setAgent(a.id, { state: "completed" });
+  broadcast("state", { id: a.id, state: "completed", summary: a.text });
 }
 
 function onAgentFailed(a, reason = "") {
   if (!a || FAILURE_AGENT_STATES.has(a.state)) return;
   reason = String(reason || "").trim();
-  if (reason) onAgentText(a, `Ошибка: ${reason}`);
+  if (reason) onAgentText(a, `Ошибка: ${reason}`, { tool: true });
+  addTurn(a, "error", reason || "работа прервалась");
   setAgent(a.id, { state: "failed" });
   const event = { id: a.id, state: "failed" };
   if (reason) event.reason = reason;
@@ -487,20 +520,19 @@ function claudeAgent(info) {
   a = {
     id: "cc-" + info.id, name, threadId: info.id, state: "working",
     text: "Приступаю к работе…", task: name, history: [], spawnedAt: Date.now(),
+    no: boss ? boss.current().n : null,
   };
   // A fork starts with a copy of its parent's history: skip that part.
   if (info.meta.agentType === "fork") {
     try { a.bornAt = fs.statSync(info.file).birthtimeMs || 0; } catch { /* gone */ }
   }
   agents.set(a.id, a);
-  broadcast("spawn", { id: a.id, name, state: "working", task: a.task });
+  broadcast("spawn", { id: a.id, name, state: "working", task: a.task, no: a.no });
   return a;
 }
 
 function claudeResume(a) {
-  if (a.state === "working") return;
-  setAgent(a.id, { state: "working" });
-  broadcast("state", { id: a.id, state: "recalled" });
+  if (a.state !== "working") recall(a);
 }
 
 function processClaudeAgentLine(a, line) {
@@ -512,7 +544,7 @@ function processClaudeAgentLine(a, line) {
     a.lastRecordAt = at;
     if (ev.kind === "completed") onAgentComplete(a, "", at);
     else if (ev.kind === "failed") onAgentFailed(a, ev.reason);
-    else if (ev.kind === "text") onAgentText(a, ev.text, { at });
+    else if (ev.kind === "text") onAgentText(a, ev.text, { at, tool: ev.tool });
     else {
       claudeResume(a);
       if (ev.kind === "prompt" && !a.hasPrompt) {
@@ -561,13 +593,12 @@ function pollClaude() {
 
 /** --tasks: the office is empty until the boss gets a task */
 function pollTask() {
-  const id = boss.sessionId();
-  if (!id) return;
+  const task = boss.current();
+  if (!task) return;
+  if (rootId !== task.sessionId) { rootFile = null; rootId = task.sessionId; }
   if (!rootFile) {
-    rootFile = sessionFile(CLAUDE_DIR, id);
+    rootFile = sessionFile(CLAUDE_DIR, rootId);
     if (!rootFile) return;                    // Claude Code is still starting
-    rootId = id; rootSource = "claude";
-    fileOffsets.clear();
     sessionActive = true;
   }
   pollClaude();
@@ -704,7 +735,7 @@ async function replay(file, speed) {
 // ---------------------------------------------------------------- demo
 const DEMO_AGENTS = [
   {
-    name: "Аналитик", delay: 1.5, fail: false,
+    name: "Аналитик", no: 1, delay: 1.5, fail: false,
     task: "Разобрать требования, найти граничные случаи и расставить приоритеты",
     lines: [
       "Читаю требования…", "Выделил 3 основные подзадачи", "Нашёл граничный случай: порядок при одновременной сдаче",
@@ -713,7 +744,7 @@ const DEMO_AGENTS = [
     final: "Разбор готов: 3 подзадачи с приоритетами P0, P1 и P2. Передал разработчикам.",
   },
   {
-    name: "Фронтенд", delay: 4, fail: false,
+    name: "Фронтенд", no: 1, delay: 4, fail: false,
     task: "Сделать сцену офиса, анимацию облачков и показ статусов в реальном времени",
     lines: [
       "Собираю каркас страницы: сцена офиса на canvas", "Делаю облачка с переносом строк",
@@ -722,7 +753,7 @@ const DEMO_AGENTS = [
     final: "Фронтенд готов: сцена, облачка и анимация работают, проверил сам.",
   },
   {
-    name: "Бэкенд", delay: 6.5, fail: false,
+    name: "Бэкенд", no: 1, delay: 6.5, fail: false,
     task: "Сделать чтение журналов сессий, разбор событий и передачу статусов через SSE",
     lines: [
       "Проектирую чтение журналов", "Читаю новые строки rollout JSONL", "Разбираю spawn_agent и sub_agent_activity",
@@ -731,7 +762,7 @@ const DEMO_AGENTS = [
     final: "Бэкенд готов: задержка меньше секунды, 8 агентов работают стабильно.",
   },
   {
-    name: "Тестер", delay: 9, fail: true,
+    name: "Тестер", no: 2, delay: 9, fail: true,
     task: "Проверить сдачу работы, отдых, ошибки и возврат, подготовить отчёт",
     lines: [
       "Пишу e2e-тесты: сдача работы", "Нашёл баг: облачко дрожит на двух строках", "Отправляю отчёт о регрессии…",
@@ -740,7 +771,7 @@ const DEMO_AGENTS = [
     final: "Стоп: частицы ZZZ иногда пропадают, вернул фронтенду.",
   },
   {
-    name: "Редактор", delay: 11, fail: false,
+    name: "Редактор", no: 2, delay: 11, fail: false,
     task: "Написать реплики босса, фразы для сдачи работы и текст README",
     lines: [
       "Пишу реплики босса", "Подбираю тон: строго, но без перебора",
@@ -748,6 +779,11 @@ const DEMO_AGENTS = [
     ],
     final: "Тексты готовы: 4 реплики босса, 6 фраз для сдачи и шутка в README.",
   },
+];
+
+const DEMO_TASKS = [
+  { n: 1, status: "running", task: "Подготовить пиксельный офис к выпуску", startedAt: Date.now() },
+  { n: 2, status: "running", task: "Проверить анимацию и написать README", startedAt: Date.now() },
 ];
 
 async function runDemo() {
@@ -760,9 +796,9 @@ async function runDemo() {
       const id = "demo-" + spec.name;
       agents.set(id, {
         id, name: spec.name, threadId: null, state: "working",
-        text: "Приступаю к работе…", task: spec.task, history: [], spawnedAt: Date.now(),
+        text: "Приступаю к работе…", task: spec.task, history: [], spawnedAt: Date.now(), no: spec.no,
       });
-      broadcast("spawn", { id, name: spec.name, state: "working", task: spec.task });
+      broadcast("spawn", { id, name: spec.name, state: "working", task: spec.task, no: spec.no });
       (async () => {
         for (const line of spec.lines) {
           await sleep(2200 + Math.random() * 1800);
@@ -772,13 +808,10 @@ async function runDemo() {
         const a = agents.get(id);
         if (!a) return;
         if (spec.fail) {
-          onAgentText(a, spec.final);
-          setAgent(id, { state: "failed" });
-          broadcast("state", { id, state: "failed" });
+          onAgentFailed(a, spec.final);
           await sleep(9000);
           // boss sends it back: recall and succeed this time
-          setAgent(id, { state: "working" });
-          broadcast("state", { id, state: "recalled" });
+          recall(a);
           onAgentText(agents.get(id), "Принял, чиню частицы ZZZ…");
           await sleep(6000);
           onAgentComplete(agents.get(id), "Исправил, все тесты проходят.");
@@ -787,7 +820,7 @@ async function runDemo() {
         }
       })();
     }
-    await sleep(34000);
+    await sleep(120000);                      // time to read the results
     if (agents.size) {
       agents.clear();
       broadcast("reset", {});

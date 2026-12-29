@@ -7,12 +7,16 @@
  *  - `--restricted`: no shell, no web fetch, no project hooks, plugins or MCP
  *    servers, file tools confined to the folder. There is no way to ask for more
  *    from the page.
+ *
+ * A reply to a subagent resumes the session of its task with the same limits; the
+ * main agent passes the message on through SendMessage, guarded by guard.mjs.
  */
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const WIN = process.platform === "win32";
 const MAX_FILES = 10;
@@ -20,10 +24,11 @@ const MAX_FILES_BYTES = 25 * 1024 * 1024;
 const MAX_BODY = 36 * 1024 * 1024;          // base64 of the above plus the text
 const MAX_PROMPT = 50000;
 
+const GUARD = path.join(path.dirname(fileURLToPath(import.meta.url)), "guard.mjs");
 const READ_TOOLS = "Agent,Read,Grep,Glob";
 const MODES = {
-  read: ["--permission-mode", "dontAsk", "--tools", READ_TOOLS],
-  edit: ["--permission-mode", "acceptEdits", "--tools", READ_TOOLS + ",Edit,Write,NotebookEdit"],
+  read: { permission: "dontAsk", tools: READ_TOOLS },
+  edit: { permission: "acceptEdits", tools: READ_TOOLS + ",Edit,Write,NotebookEdit" },
 };
 
 const INSTRUCTIONS = `Ты босс пиксельного офиса: пользователь даёт тебе задачу, а ты раздаёшь её субагентам.
@@ -31,6 +36,10 @@ const INSTRUCTIONS = `Ты босс пиксельного офиса: поль�
 Поле description пиши коротко, на языке пользователя: это имя сотрудника в офисе.
 Не давай двум субагентам менять одни и те же файлы. Дождись всех, проверь результат и дай пользователю короткий итог на его языке.
 Команды запускать нельзя. Если без них или без права менять файлы задачу не закончить, скажи, что осталось сделать. Уточняющих вопросов не задавай: ответить на них здесь нельзя, поэтому назови сделанные допущения.`;
+
+const REPLY_INSTRUCTIONS = `Ты босс пиксельного офиса. Пользователь пишет одному из твоих субагентов, а ты только передаёшь сообщение.
+Один раз вызови SendMessage с указанным agentId и передай текст дословно, ничего не добавляя. Сам задачу не выполняй и новых субагентов не запускай.
+Дождись ответа субагента и закончи одной короткой фразой: ответ пользователь увидит сам.`;
 
 function isFile(f) { try { return fs.statSync(f).isFile(); } catch { return false; } }
 function isDir(f) { try { return fs.statSync(f).isDirectory(); } catch { return false; } }
@@ -125,13 +134,22 @@ function readJson(req) {
   });
 }
 
-export function createBoss({ folder, claudeBin, projectsDir, origins, onChange }) {
+/**
+ * findAgent(id) -> {threadId, no, busy} of a subagent shown in the office, or null
+ * hooks: task(task), busy(busy), runEnd(task, reason), replyQueued/replyStart(id, text),
+ *        replyEnd(id, reason)
+ */
+export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent, hooks }) {
   const key = crypto.randomBytes(24).toString("base64url");
   const firstFolder = folder ? path.resolve(folder) : null;
+  const tasks = [];                         // kept until the server stops
+  const fileDirs = new Map();               // task number -> folder with its attachments
+  const waiting = [];                       // replies for when the current run ends
   let child = null, stopping = false;
-  let state = { status: "idle" };
+  let busy = null;                          // {no, agent}: what the running process does
 
-  const update = patch => { state = { ...state, ...patch }; onChange(state); };
+  const update = (task, patch) => { Object.assign(task, patch); hooks.task(task); };
+  const setBusy = value => { busy = value; hooks.busy(busy); };
 
   function folders() {
     const seen = new Set();
@@ -164,6 +182,72 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, onChange }
     return { dir, names };
   }
 
+  /** runs Claude Code once; onEnd(null) on success, onEnd(reason) otherwise */
+  function launch({ cli, task, args, input, onText, onRecord, onEnd }) {
+    const mode = MODES[task.mode], dir = fileDirs.get(task.n);
+    const tools = mode.tools + (busy.agent ? ",SendMessage" : "");
+    const argv = [...cli.slice(1), "-p", "--output-format", "stream-json", "--verbose",
+      "--restricted", "--strict-mcp-config", "--permission-mode", mode.permission,
+      "--tools", tools, "--allowedTools", READ_TOOLS, ...args, ...(dir ? ["--add-dir", dir] : [])];
+    const env = { ...process.env };
+    delete env.CLAUDECODE;                    // the server may run inside a session
+    const proc = spawn(cli[0], argv, { cwd: task.folder, env, windowsHide: true, stdio: "pipe" });
+    child = proc;
+    stopping = false;
+
+    let out = "", err = "", last = "", failed = false, finished = false;
+    const said = t => { if (t) { last = t; onText(t); } };
+    proc.stdout.setEncoding("utf8");
+    proc.stdout.on("data", d => {
+      out += d;
+      const lines = out.split("\n");
+      out = lines.pop();
+      for (const line of lines) {
+        let r;
+        try { r = JSON.parse(line); } catch { continue; }
+        if (!r || typeof r !== "object") continue;
+        if (onRecord) onRecord(r);
+        if (r.type === "assistant" && !r.parent_tool_use_id && r.message && Array.isArray(r.message.content)) {
+          said(r.message.content.filter(c => c.type === "text").map(c => c.text).join("\n").trim());
+        } else if (r.type === "result") {
+          // comes again after each background subagent; the last one counts
+          finished = true;
+          failed = !!r.is_error;
+          said(typeof r.result === "string" ? r.result.trim() : "");
+        }
+      }
+    });
+    proc.stderr.setEncoding("utf8");
+    proc.stderr.on("data", d => { err = (err + d).slice(-4000); });
+    proc.stdin.on("error", () => {});         // reported through close
+    proc.stdin.end(input);
+
+    const end = (code, spawnError) => {
+      if (child !== proc) return;
+      child = null;
+      if (stopping) onEnd("остановлено");
+      else if (!spawnError && code === 0 && finished && !failed) onEnd(null);
+      else {
+        const why = spawnError ? spawnError.message : (failed && last) || err.trim() || last || `код ${code}`;
+        const command = WIN ? `& "${cli[0]}"` : "claude";
+        let hint = "";
+        if (/unknown option/i.test(why)) hint = `Claude Code устарел. Выполните в терминале: ${command} update`;
+        else if (/log ?in|authenticat|api key/i.test(why)) hint = `Нужно войти в аккаунт. Выполните в терминале: ${command}, затем /login`;
+        onEnd(hint ? `${hint}\n\n${why}` : why);
+      }
+      const next = waiting.shift();
+      if (next) runReply(next); else setBusy(null);
+    };
+    proc.on("error", e => end(null, e));
+    proc.on("close", code => end(code));
+  }
+
+  function claude() {
+    const cli = findClaude(claudeBin);
+    if (!cli) throw new HttpError(503, "Команда claude не найдена");
+    return cli;
+  }
+
   function start(body) {
     if (child) throw new HttpError(409, "Босс ещё занят прошлой задачей");
     if (!body || typeof body !== "object") throw new HttpError(400, "Неверный запрос");
@@ -178,68 +262,84 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, onChange }
     if (raw.length > MAX_FILES) throw new HttpError(400, `Не больше ${MAX_FILES} файлов`);
     const files = raw.map(f => ({ name: f && f.name, data: Buffer.from(String((f && f.data) || ""), "base64") }));
     if (files.reduce((n, f) => n + f.data.length, 0) > MAX_FILES_BYTES) throw new HttpError(413, "Файлы больше 25 МБ");
-    const cli = findClaude(claudeBin);
-    if (!cli) throw new HttpError(503, "Команда claude не найдена");
+    const cli = claude();
 
     const { dir, names } = saveFiles(files);
-    const sessionId = crypto.randomUUID();
-    const argv = [...cli.slice(1), "-p", "--output-format", "stream-json", "--verbose",
-      "--session-id", sessionId, "--restricted", "--strict-mcp-config",
-      ...MODES[mode], "--allowedTools", READ_TOOLS,
-      "--append-system-prompt", INSTRUCTIONS, ...(dir ? ["--add-dir", dir] : [])];
-    const env = { ...process.env };
-    delete env.CLAUDECODE;                    // the server may run inside a session
-    const proc = spawn(cli[0], argv, { cwd: place.path, env, windowsHide: true, stdio: "pipe" });
-    child = proc;
-    stopping = false;
-    state = {};
-    update({
-      status: "running", sessionId, task: prompt, folder: place.path, branch: place.branch,
-      mode, files: names.map(n => path.basename(n)), text: "", startedAt: Date.now(),
-    });
-
-    let out = "", err = "", failed = false, finished = false;
-    proc.stdout.setEncoding("utf8");
-    proc.stdout.on("data", d => {
-      out += d;
-      const lines = out.split("\n");
-      out = lines.pop();
-      for (const line of lines) {
-        let r;
-        try { r = JSON.parse(line); } catch { continue; }
-        if (r.type === "assistant" && !r.parent_tool_use_id && r.message && Array.isArray(r.message.content)) {
-          const t = r.message.content.filter(c => c.type === "text").map(c => c.text).join("\n").trim();
-          if (t) update({ text: t });
-        } else if (r.type === "result") {
-          // comes again after each background subagent; the last one counts
-          finished = true;
-          failed = !!r.is_error;
-          const t = typeof r.result === "string" ? r.result.trim() : "";
-          if (t) update({ text: t });
-        }
-      }
-    });
-    proc.stderr.setEncoding("utf8");
-    proc.stderr.on("data", d => { err = (err + d).slice(-4000); });
-    proc.stdin.on("error", () => {});         // reported through close
-    proc.stdin.end("Задача от пользователя:\n\n" + prompt
-      + (names.length ? "\n\nПриложенные файлы (прочитай их через Read, передай пути субагентам):\n" + names.join("\n") : ""));
-
-    const end = (code, spawnError) => {
-      if (child !== proc) return;
-      child = null;
-      if (dir) fs.rm(dir, { recursive: true, force: true }, () => {});
-      if (stopping) { update({ status: "stopped" }); return; }
-      if (!spawnError && code === 0 && finished && !failed) { update({ status: "done" }); return; }
-      const why = spawnError ? spawnError.message : (failed && state.text) || err.trim() || state.text || `код ${code}`;
-      const command = WIN ? `& "${cli[0]}"` : "claude";
-      let hint = "";
-      if (/unknown option/i.test(why)) hint = `Claude Code устарел. Выполните в терминале: ${command} update`;
-      else if (/log ?in|authenticat|api key/i.test(why)) hint = `Нужно войти в аккаунт. Выполните в терминале: ${command}, затем /login`;
-      update({ status: "failed", text: hint ? `${hint}\n\n${why}` : why });
+    const task = {
+      n: tasks.length + 1, status: "running", sessionId: crypto.randomUUID(), task: prompt,
+      folder: place.path, branch: place.branch, mode, files: names.map(n => path.basename(n)),
+      text: "", startedAt: Date.now(), endedAt: null,
     };
-    proc.on("error", e => end(null, e));
-    proc.on("close", code => end(code));
+    if (dir) fileDirs.set(task.n, dir);
+    tasks.push(task);
+    setBusy({ no: task.n, agent: null });
+    update(task, {});
+    launch({
+      cli, task,
+      args: ["--session-id", task.sessionId, "--append-system-prompt", INSTRUCTIONS],
+      input: "Задача от пользователя:\n\n" + prompt
+        + (names.length ? "\n\nПриложенные файлы (прочитай их через Read, передай пути субагентам):\n" + names.join("\n") : ""),
+      onText: text => update(task, { text }),
+      onEnd: reason => {
+        const status = !reason ? "done" : stopping ? "stopped" : "failed";
+        update(task, { status, endedAt: Date.now(), ...(status === "failed" ? { text: reason } : {}) });
+        hooks.runEnd(task, reason);
+      },
+    });
+    return { ok: true, n: task.n };
+  }
+
+  function runReply({ task, agentId, threadId, message }) {
+    setBusy({ no: task.n, agent: agentId });
+    hooks.replyStart(agentId, message);
+    let cli;
+    try {
+      cli = claude();
+      if (!isDir(task.folder)) throw new Error("Папка задачи больше недоступна");
+    } catch (e) {
+      hooks.replyEnd(agentId, e.message);
+      const next = waiting.shift();
+      if (next) runReply(next); else setBusy(null);
+      return;
+    }
+    let misdirected = false;
+    const guard = { type: "command", command: process.execPath, args: [GUARD, threadId] };
+    launch({
+      cli, task,
+      args: ["--resume", task.sessionId, "--append-system-prompt", REPLY_INSTRUCTIONS,
+        "--settings", JSON.stringify({ hooks: { PreToolUse: [{ matcher: "SendMessage", hooks: [guard] }] } })],
+      input: `agentId субагента: ${threadId}\nСообщение пользователя для него:\n\n${message}`,
+      onText: () => {},
+      // second line of defence, should this Claude Code version ignore the hook
+      onRecord: r => {
+        const content = r.type === "assistant" && !r.parent_tool_use_id && r.message && r.message.content;
+        if (Array.isArray(content) && content.some(c => c.type === "tool_use" && c.name === "SendMessage"
+            && (!c.input || c.input.to !== threadId))) { misdirected = true; killChild(); }
+      },
+      onEnd: reason => hooks.replyEnd(agentId, misdirected ? "босс хотел написать не этому сотруднику, поэтому я его остановил" : reason),
+    });
+  }
+
+  function reply(body) {
+    const message = body && typeof body.message === "string" ? body.message.trim() : "";
+    if (!message) throw new HttpError(400, "Напишите сообщение");
+    if (message.length > MAX_PROMPT) throw new HttpError(400, "Сообщение слишком длинное");
+    const agent = findAgent(String(body.agent || ""));
+    const task = agent && tasks.find(t => t.n === agent.no);
+    if (!task) throw new HttpError(404, "Такого сотрудника нет");
+    if (agent.busy || waiting.some(w => w.agentId === agent.id)) throw new HttpError(409, "Сотрудник ещё занят");
+    claude();
+    const job = { task, agentId: agent.id, threadId: agent.threadId, message };
+    if (!child) { runReply(job); return { ok: true, waiting: false }; }
+    waiting.push(job);
+    hooks.replyQueued(agent.id, message);
+    return { ok: true, waiting: true };
+  }
+
+  function stop() {
+    for (const w of waiting.splice(0)) hooks.replyEnd(w.agentId, "остановлено, сообщение не передано");
+    stopping = !!child;
+    killChild();
     return { ok: true };
   }
 
@@ -258,7 +358,8 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, onChange }
       if (req.method !== "POST") throw new HttpError(405, "Метод не поддерживается");
       if (!origins.has(String(req.headers.origin || "").toLowerCase())) throw new HttpError(403, "Чужой сайт");
       if (pathname === "/api/boss/task") send(200, start(await readJson(req)));
-      else if (pathname === "/api/boss/stop") { stopping = !!child; killChild(); send(200, { ok: true }); }
+      else if (pathname === "/api/boss/reply") send(200, reply(await readJson(req)));
+      else if (pathname === "/api/boss/stop") send(200, stop());
       else throw new HttpError(404, "Не найдено");
     } catch (e) {
       if (!(e instanceof HttpError)) console.warn("[pixel-office] boss:", e.message);
@@ -268,9 +369,17 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, onChange }
   }
 
   return {
-    key, handle, kill: () => { if (child) child.kill(); },
-    getState: () => state,
-    /** session of the current or last task, so the office can follow it */
-    sessionId: () => state.sessionId || null,
+    key, handle,
+    /** on server exit: nothing may keep running or stay on disk */
+    close: () => {
+      if (child) child.kill();
+      for (const dir of fileDirs.values()) {
+        try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still in use */ }
+      }
+    },
+    tasks: () => tasks,
+    busy: () => busy,
+    /** task the running or last process belongs to, so the office can follow it */
+    current: () => tasks.find(t => t.n === (busy ? busy.no : tasks.length)) || null,
   };
 }

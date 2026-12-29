@@ -11,7 +11,7 @@ const BossPanel = (() => {
     running: ["Работает", "st-working"], done: ["Готово", "st-resting"],
     failed: ["Ошибка", "st-failed"], stopped: ["Остановлено", "st-failed"],
   };
-  let enabled = false, boss = null, files = [], folders = [], sending = false;
+  let enabled = false, boss = null, busy = null, answer = null, files = [], folders = [], sending = false;
 
   function takeKey() {
     const m = /^#key=([\w-]+)$/.exec(location.hash);
@@ -65,7 +65,7 @@ const BossPanel = (() => {
   }
 
   function renderTask() {
-    const running = !!boss && boss.status === "running";
+    const running = !!busy;
     const known = boss && STATUS[boss.status];
     show("boss-task", enabled && !!known);
     $("boss-send").disabled = running || sending;
@@ -75,7 +75,8 @@ const BossPanel = (() => {
     $("boss-status").className = "pill " + known[1];
     $("boss-task-text").textContent = boss.task || "";
     $("boss-task-folder").textContent = [boss.folder, boss.branch].filter(Boolean).join(" · ");
-    $("boss-answer").textContent = boss.text || (running ? "Босс читает задачу…" : "");
+    const text = boss.text || (boss.status === "running" ? "Босс читает задачу…" : "");
+    if (text !== answer) { answer = text; renderMarkdown($("boss-answer"), text); }
     show("boss-stop", running);
   }
 
@@ -144,10 +145,14 @@ const BossPanel = (() => {
 
   takeKey();
   return {
-    open,
-    snapshot(s) { enabled = !!s.tasks; boss = s.boss; renderTask(); if (dialog.open) load(); },
-    update(state) { boss = state; renderTask(); },
+    open, api,
+    snapshot(s) {
+      enabled = !!s.tasks; busy = s.busy; boss = (s.taskList || []).at(-1) || null;
+      renderTask(); if (dialog.open) load();
+    },
+    update(task) { if (!boss || task.n >= boss.n) boss = task; renderTask(); },
+    setBusy(value) { busy = value; renderTask(); },
     isEnabled: () => enabled,
-    isRunning: () => !!boss && boss.status === "running",
+    isRunning: () => !!busy,
   };
 })();
