@@ -31,6 +31,7 @@ import { fileURLToPath } from "node:url";
 import { createBoss, findClaude } from "./boss.mjs";
 import { createTeam } from "./team.mjs";
 import { createArchive } from "./archive.mjs";
+import { createUsage } from "./usage.mjs";
 import { agentEvents, listSubagents, newestSession, parentOutcome, sessionFile } from "./claude.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -149,8 +150,10 @@ function walk({ ids, kind, ms, back }) {
 // knowledge shared by all employees; outside of the projects, so git never sees it
 const archive = TASKS ? createArchive(opt("archive", path.join(os.homedir(), ".pixel-office", "archive"))) : null;
 
+const usage = TASKS ? createUsage({ archiveRoot: archive.root, projectsDir: CLAUDE_DIR, team }) : null;
+
 const boss = TASKS ? createBoss({
-  archive,
+  archive, usage,
   team, parallel: Math.max(1, Math.min(6, Number(opt("parallel", 3)) || 3)),
   copiesDir: path.resolve(opt("copies-dir", path.join(os.homedir(), ".pixel-office", "copies"))),
   folder: TASKS_FOLDER, claudeBin: opt("claude-bin", null), projectsDir: CLAUDE_DIR,
@@ -1092,6 +1095,7 @@ server.listen(PORT, HOST, () => {
       }
       if (TASKS_FOLDER && !fs.existsSync(TASKS_FOLDER)) console.log(`[pixel-office] Нет такой папки: ${TASKS_FOLDER}`);
     }
+    if (usage) setImmediate(usage.recover);
     setInterval(() => { poll(); if (boss) boss.pump(); }, POLL_MS);
     poll();
   }

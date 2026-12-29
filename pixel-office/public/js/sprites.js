@@ -20,6 +20,7 @@ const SPRITES = (() => {
     boss_chair:    ["boss_chair.svg", 96],
     boss_desk:     ["boss_desk.svg", 340],
     desk:          ["desk.svg", 165],
+    folder:        ["folder.svg", 46],
     window:        ["window.svg", 170],
     bookshelf:     ["bookshelf.svg", 116],
     certificate:   ["certificate.svg", 66],

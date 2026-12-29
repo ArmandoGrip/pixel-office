@@ -659,7 +659,7 @@ class Office {
     Boss.update(now, this.anyWorking());
   }
 
-  draw(ctx, now, { overArchive = false } = {}) {
+  draw(ctx, now, { overArchive = false, reports = false, overReports = false } = {}) {
     // z-order: boss (back) -> entities sorted by feet y -> bubbles on top
     Boss.draw(ctx, now);
 
@@ -677,6 +677,7 @@ class Office {
         y: d.y,
         draw: () => {
           SPRITES.draw(ctx, "desk", d.x, d.y);
+          if (reports && d === LAYOUT.staffDesks[LAYOUT.secretary]) Scene.reportsFolder(ctx, overReports);
           if (owners.has(d)) this.drawNameplate(ctx, owners.get(d));
         },
       });

@@ -19,6 +19,7 @@
       <button id="zoom-reset" class="top-btn hidden" type="button">Весь офис</button>
       <button id="team-open" class="top-btn hidden" type="button">Команда</button>
       <button id="archive-open" class="top-btn hidden" type="button">Архив</button>
+      <button id="reports-open" class="top-btn hidden" type="button">Отчёты</button>
       <button id="tasks-open" class="top-btn" type="button">Доска задач</button>
       <button id="boss-open" class="top-btn" type="button">Дать задачу</button>
     </div>
@@ -204,7 +205,27 @@
     </div>
   </dialog>
 
-  <footer id="hint">Нажмите на сотрудника, чтобы прочитать результат, на картину за боссом, чтобы открыть доску задач, на шкаф, чтобы открыть архив, или на босса, чтобы дать задачу</footer>
+  <dialog id="reports-dialog" class="win" aria-labelledby="reports-title">
+    <div class="win-head">
+      <h2 id="reports-title">Отчёты: расход токенов</h2>
+      <button id="reports-close" class="win-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div id="reports-scroll" class="win-body">
+      <div id="reports-period" class="usage-period" role="group" aria-label="Период">
+        <button type="button" data-days="1">Сегодня</button>
+        <button type="button" data-days="7">7 дней</button>
+        <button type="button" data-days="30">30 дней</button>
+        <button type="button" data-days="0">Всё время</button>
+      </div>
+      <div id="reports-body"></div>
+      <p id="reports-error" class="win-error hidden" role="alert"></p>
+    </div>
+    <div class="win-foot">
+      <p class="win-note">Подсчёт идёт по журналам Claude Code и сам токены не тратит. Данные лежат в архиве и не пропадают после перезапуска. Это не счёт и не остаток лимита подписки.</p>
+    </div>
+  </dialog>
+
+  <footer id="hint">Нажмите на сотрудника, чтобы прочитать результат, на картину за боссом, чтобы открыть доску задач, на шкаф, чтобы открыть архив, на папку у секретаря, чтобы увидеть расход токенов, или на босса, чтобы дать задачу</footer>
 
   <script src="/js/floor.js"></script>
   <script src="/js/sprites.js"></script>
@@ -216,6 +237,7 @@
   <script src="/js/changes.js"></script>
   <script src="/js/windows.js"></script>
   <script src="/js/archive.js"></script>
+  <script src="/js/reports.js"></script>
   <script src="/js/main.js"></script>
 </body>
 </html>

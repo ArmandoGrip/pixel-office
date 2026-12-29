@@ -20,8 +20,8 @@ function mtime(file) {
   try { return fs.statSync(file).mtimeMs; } catch { return 0; }
 }
 
-/** every subagent transcript of a root session: [{id, file, meta, mtime}] */
-export function listSubagents(rootFile) {
+/** every other transcript of a root session, internal helpers too (meta: null): [{id, file, meta}] */
+export function listTranscripts(rootFile) {
   const out = [];
   const walk = (dir, depth) => {
     for (const e of entries(dir)) {
@@ -33,12 +33,16 @@ export function listSubagents(rootFile) {
       try { meta = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8")); }
       catch { /* older versions have no meta file */ }
       // Internal helpers (compaction etc.) have a non-hex id and no meta file.
-      if (!meta && !/^[0-9a-f]+$/.test(m[1])) continue;
-      out.push({ id: m[1], file, meta: meta || {}, mtime: mtime(file) });
+      out.push({ id: m[1], file, meta: meta || (/^[0-9a-f]+$/.test(m[1]) ? {} : null) });
     }
   };
   walk(path.join(rootFile.replace(/\.jsonl$/, ""), "subagents"), 0);
   return out;
+}
+
+/** every subagent transcript of a root session: [{id, file, meta, mtime}] */
+export function listSubagents(rootFile) {
+  return listTranscripts(rootFile).filter(t => t.meta).map(t => ({ ...t, mtime: mtime(t.file) }));
 }
 
 /** most recently active root session, or null: {id, file, mtime} */
