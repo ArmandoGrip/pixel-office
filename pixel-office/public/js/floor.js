@@ -19,6 +19,8 @@ const LAYOUT = {
   board: { x: 1010, bottom: 120, w: 100, h: 76 },
   // the bookshelf next to the boss opens the knowledge archive
   archive: { x: 1452, bottom: 262, w: 116, h: 223 },
+  // the folder on the secretary's desk opens the reports about spent tokens
+  reports: { x: 1057, bottom: 1172, w: 46, h: 40 },
   door: { x: 1200, y: 1336 },
   rooms: [
     { name: "Разработка", sign: 440, x: 0, y: 620, w: 880, h: 730, floor: "carpet", from: "#9db4d6", to: "#7a92ba" },

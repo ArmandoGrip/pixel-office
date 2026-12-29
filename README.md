@@ -197,6 +197,21 @@ and diagrams in `~/.pixel-office/archive` (`--archive FOLDER`), outside the proj
   does not catch everything and skips files put into the folder by hand.
 - The page needs the key from the terminal. Files are not encrypted or backed up.
 
+### Reports: tokens spent
+
+With `--tasks` a click on the folder on the secretary's desk, or the "Отчёты" button, shows
+how many tokens were spent, by whom (the boss, each permanent employee, temporary
+subagents) and on which task, for today, 7 days, 30 days, or all time.
+
+- The numbers come from Claude Code's own transcripts, so counting spends nothing. "Spent"
+  is new input plus output; tokens read again from the cache are shown separately.
+- The sums are kept in `.usage` inside the archive folder and survive restarts and the
+  deletion of old transcripts by Claude Code. Agents cannot find or change them through
+  the archive tools.
+- Tasks given before this feature are counted too if their transcripts still exist and can
+  be recognized as the office's. Sessions you start yourself are not counted.
+- This is neither a bill nor the remaining limit of a subscription.
+
 Zoom with the mouse wheel and drag to move around.
 
 ## Architecture

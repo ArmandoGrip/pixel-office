@@ -179,6 +179,23 @@ class Scene {
     Scene.sign(ctx, a.x, a.bottom - a.h + 2, "АРХИВ");
   }
 
+  hitReports(x, y) {
+    const r = LAYOUT.reports;
+    return Math.abs(x - r.x) <= r.w / 2 + 4 && y >= r.bottom - r.h - 4 && y <= r.bottom + 4;
+  }
+
+  /** stands on the secretary's desk, drawn together with it */
+  static reportsFolder(ctx, hover) {
+    const r = LAYOUT.reports;
+    SPRITES.draw(ctx, "folder", r.x, r.bottom);
+    if (!hover) return;
+    ctx.save();
+    ctx.strokeStyle = "#f0bd4a";
+    ctx.lineWidth = 3;
+    ctx.beginPath(); ctx.roundRect(r.x - r.w / 2 - 3, r.bottom - r.h - 3, r.w + 6, r.h + 5, 7); ctx.stroke();
+    ctx.restore();
+  }
+
   /** unread: results nobody has opened yet */
   draw(ctx, { hover = false, unread = 0 } = {}) {
     if (!this.built) this.build();

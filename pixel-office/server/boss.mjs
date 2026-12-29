@@ -23,6 +23,8 @@
  * Everybody shares the knowledge archive (archive.mjs) through the one MCP server
  * that is allowed, archive-mcp.mjs. It works in both modes and writes only there.
  *
+ * usage.mjs counts the tokens of every run from the transcripts, for the reports.
+ *
  * Several jobs run at once, up to `parallel`; the others wait. Jobs that could
  * spoil each other never overlap: edits in the same folder, work in the same
  * Claude Code session, work of the same employee.
@@ -196,7 +198,7 @@ function readJson(req) {
  * hooks: task(task), busy(jobs), walk({ids, kind, ms, back}) -> text, runEnd(task, reason), replyQueued/replyStart(id, text),
  *        replyEnd(id, reason), staffStart(id, task, text), staffRecord(id, record), teamChanged()
  */
-export function createBoss({ folder, claudeBin, projectsDir, origins, team, archive, findAgent, hooks, copiesDir, parallel = 3 }) {
+export function createBoss({ folder, claudeBin, projectsDir, origins, team, archive, usage, findAgent, hooks, copiesDir, parallel = 3 }) {
   const key = crypto.randomBytes(24).toString("base64url");
   const firstFolder = folder ? path.resolve(folder) : null;
   const tasks = [];                         // kept until the server stops
@@ -371,6 +373,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       "--restricted", "--strict-mcp-config", "--mcp-config", JSON.stringify(mcp), "--permission-mode", mode.permission,
       "--tools", tools, "--allowedTools", [direct ? READ_TOOLS.replace("Agent,", "") : READ_TOOLS, ...ARCHIVE_TOOLS].join(","),
       ...(!direct && team.list().length ? ["--agents", staffAgents(team.list(), mode.tools)] : []), ...args, "--add-dir", dir, ...more];
+    usage.begin({ sessionId: task.sessionId, task, staff: direct ? job.agentId.replace(/^st-/, "") : null });
     const env = { ...process.env };
     delete env.CLAUDECODE;                    // the server may run inside a session
     const proc = spawn(cli[0], argv, { cwd: cwdOf(task), env, windowsHide: true, stdio: "pipe" });
@@ -406,6 +409,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const end = (code, spawnError) => {
       if (job.proc !== proc) return;
       job.proc = null;
+      usage.refresh();
       if (job.stopping) onEnd("остановлено");
       else if (!spawnError && code === 0 && finished && !failed) onEnd(null);
       else {
@@ -737,6 +741,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       else if (pathname === "/api/boss/pr") send(200, await publish(await readJson(req)));
       else if (pathname === "/api/boss/discard") send(200, await discard(await readJson(req)));
       else if (pathname === "/api/boss/walk") send(200, walk(await readJson(req)));
+      else if (pathname === "/api/boss/usage") { await readJson(req); usage.refresh(); send(200, usage.report()); }
       else if (pathname.startsWith("/api/boss/archive/")) send(200, archiveApi(pathname.slice(18), (await readJson(req)) || {}));
       else throw new HttpError(404, "Не найдено");
     } catch (e) {

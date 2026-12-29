@@ -307,6 +307,7 @@
       const ab = a.hitBounds(), bb = b.hitBounds();
       return (bb.y + bb.h) - (ab.y + ab.h);
     });
+    if (overReports(point)) { ReportsWindow.open(); return; }
     for (const w of workers) {
       if (w.hitTest(point.x, point.y)) { WorkerWindow.open(People.all.get(w.id)); return; }
     }
@@ -315,12 +316,15 @@
     else if (Boss.hitTest(point.x, point.y)) BossPanel.open();
     else if (BossPanel.isEnabled() && office.freeOffice(point)) TeamWindow.open();
   });
-  let overBoard = false, overArchive = false;
+  // small, so it goes before the secretary sitting next to it
+  function overReports(point) { return !!point && BossPanel.isEnabled() && scene.hitReports(point.x, point.y); }
+  let overBoard = false, overArchive = false, overFolder = false;
   canvas.addEventListener("mousemove", (ev) => {
     const point = canvasPoint(ev);
     overBoard = !!point && scene.hitBoard(point.x, point.y);
     overArchive = !!point && BossPanel.isEnabled() && scene.hitArchive(point.x, point.y);
-    canvas.style.cursor = point && (overBoard || overArchive || Boss.hitTest(point.x, point.y) || (BossPanel.isEnabled() && office.freeOffice(point)) || [...office.workers.values()]
+    overFolder = overReports(point);
+    canvas.style.cursor = point && (overBoard || overFolder || overArchive || Boss.hitTest(point.x, point.y) || (BossPanel.isEnabled() && office.freeOffice(point)) || [...office.workers.values()]
       .some(w => w.hitTest(point.x, point.y))) ? "pointer" : "default";
   });
 
@@ -354,7 +358,7 @@
     office.update(now, dt);
     ctx.clearRect(0, 0, LAYOUT.W, LAYOUT.H);
     scene.draw(ctx, { hover: overBoard, unread: People.unread() });
-    office.draw(ctx, now, { overArchive });
+    office.draw(ctx, now, { overArchive, reports: BossPanel.isEnabled(), overReports: overFolder });
     requestAnimationFrame(frame);
   }
 

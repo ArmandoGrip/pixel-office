@@ -192,7 +192,7 @@ const BossPanel = (() => {
   return {
     open, api, toBase64, stopButton, isActive,
     snapshot(s) {
-      enabled = !!s.tasks; show("team-open", enabled); show("archive-open", enabled); busy = s.busy || [];
+      enabled = !!s.tasks; show("team-open", enabled); show("archive-open", enabled); show("reports-open", enabled); busy = s.busy || [];
       tasks.clear(); for (const t of s.taskList || []) tasks.set(t.n, t);
       renderTask(); if (dialog.open) load();
     },

@@ -129,6 +129,13 @@ save("boss_chair", 160, 184, rect(12, 80, 30, 96, 15, dark(C.chair, 0.15)) + rec
   + rect(22, 0, 116, 184, 46, C.chair) + rect(38, 16, 84, 150, 34, light(C.chair, 0.12))
   + [[62, 50], [98, 50], [80, 76], [62, 102], [98, 102]].map(([x, y]) => dot(x, y, 3.5, 3.5, dark(C.chair, 0.35), 0.7)).join(""));
 const panel = (x, y, w, h, c) => rect(x, y, w, h, 12, dark(c, 0.14)) + rect(x + 6, y + 6, w - 12, h - 12, 9, light(c, 0.1));
+// the folder with reports on the secretary's desk
+save("folder", 138, 120, dot(70, 114, 62, 6, "#2a1a3a", 0.25)
+  + shape("M14 24q0-10 10-10h30q6 0 9 5l6 9h48q9 0 9 9v66q0 9-9 9H23q-9 0-9-9z", dark(C.teal, 0.18))
+  + turn(72, 58, 3, rect(-44, -46, 88, 80, 4, C.paper)) + turn(68, 60, -3, rect(-46, -42, 90, 80, 4, C.paper) + line("M-34 -32h52", C.metal, 4))
+  + shape("M6 48q-1-9 8-9h110q9 0 8 9l-6 56q-1 9-10 9H22q-9 0-10-9z", C.teal)
+  + flat(38, 58, 62, 40, 5, C.paper) + flat(48, 80, 9, 12, 2, C.gold) + flat(64, 72, 9, 20, 2, "#e8604f") + flat(80, 64, 9, 28, 2, C.blue));
+
 save("boss_desk", 600, 256, shadow(300, 246, 296, 12)
   + line("M90 30v20", C.gold, 8) + rect(66, 46, 48, 8, 4, C.gold) + rect(44, 4, 92, 28, 13, C.leaf)
   + turn(214, 42, -4, flat(-40, -8, 84, 20, 3, C.paper) + line("M-30 0h60M-30 6h40", "#9aa6bd", 2.5))
