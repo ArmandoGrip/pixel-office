@@ -449,3 +449,6 @@ Licensed under the [MIT License](LICENSE).
 
 ### Task journal and ROI
 See [docs/JOURNAL.md](docs/JOURNAL.md) for the boss journal, weekly ranking and review rules.
+
+### Secretary · ClickUp register and boss notes
+See [docs/SECRETARY.md](docs/SECRETARY.md) for the local read-only task register and daily notes. The former Dudu avatar is replaced by the secretary delivering notes to the boss.

@@ -32,3 +32,6 @@ dudu-state.json
 *.kdbx
 auth/
 .journal/
+
+secretary-config.json
+secretary-state.json

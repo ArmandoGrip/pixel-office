@@ -89,6 +89,15 @@ process.stdin.resume(); process.stdin.on('end',()=>{
   assert.match(await (await fetch(base+"/")).text(),/Вход в локальный офис/);
   assert.match(await (await fetch(base+"/",{headers:{Cookie:cookie}})).text(),/projects-open/);
   assert.equal((await fetch(base+"/api/state",{headers:{Cookie:cookie,"Sec-Fetch-Site":"cross-site"}})).status,403);
+  assert.equal((await api("/secretary/state",{}, {Cookie:""})).status,401);
+  assert.equal((await api("/secretary/config",{}, {Origin:"https://example.com"})).status,403);
+  const emptySecretary=await (await api("/secretary/state",{summary:true})).json();
+  assert.equal(emptySecretary.enabled,true);assert.equal(emptySecretary.configured,false);
+  assert.equal((await api("/secretary/config",{boardIds:["not-a-number"],ownerFieldIds:[],morning:"09:00",evening:"18:00"})).status,400);
+  const secretaryConfig={boardIds:["123"],ownerFieldIds:["11111111-2222-3333-4444-555555555555"],morning:"09:00",evening:"18:00"};
+  const configured=await api("/secretary/config",secretaryConfig);assert.equal(configured.status,200);
+  const secretBox=await (await api("/secretary/state",{})).json();assert.equal(secretBox.configured,true);assert.equal(secretBox.health,"missing_clickup");assert.deepEqual(secretBox.tasks,[]);
+  assert.equal((await api("/secretary/read",{ids:[]},{Origin:"https://example.com"})).status,403);
   assert.equal((await api("/journal",{}, {Cookie:""})).status,401);
   assert.equal((await api("/journal",{}, {Origin:"https://example.com"})).status,403);
   const oldCookie=cookie;

@@ -267,6 +267,9 @@ class Worker {
       case "failed_idle":
       case "idle":
         break;
+      case "note_delivery":
+        if (!this.moveStep(now,dt)) SecretaryWindow.arrived(this,now);
+        break;
       case "returning":
         if (!this.moveStep(now, dt)) this.state = "idle";
         break;
@@ -279,7 +282,7 @@ class Worker {
   /* ---------- drawing ------------------------------------------------ */
   isWalking() {
     return this.waypoints.length > 0 &&
-      ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back", "leaving", "returning"].includes(this.state);
+      ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back", "leaving", "returning", "note_delivery"].includes(this.state);
   }
 
   // no bubble in the queue or on the way anywhere: it would cover the boss.
@@ -326,6 +329,10 @@ class Worker {
         const y = this.y + (this.frame ? -2 : 0);
         SPRITES.draw(ctx, this.look + name, this.x, y, { alpha: this.alpha });
         if (dy < 0) this.drawNo(ctx, this.x - 1, y - 37);
+      }
+      if(this.state==="note_delivery"){
+        ctx.save();ctx.translate(this.x+20,this.y-31);ctx.rotate(.1);ctx.fillStyle="#fff6dc";ctx.strokeStyle="#b4987c";ctx.lineWidth=1;
+        ctx.fillRect(-8,-12,16,24);ctx.strokeRect(-8,-12,16,24);ctx.fillStyle="#b4987c";ctx.fillRect(-5,-6,10,2);ctx.fillRect(-5,0,10,2);ctx.restore();
       }
       return;
     }
@@ -677,6 +684,7 @@ class Office {
   }
 
   update(now, dt) {
+    SecretaryWindow.tick(this);
     for (const w of [...this.workers.values()]) {
       w.update(now, dt, this.workers);
       if (w.gone) this.remove(w.id);
@@ -691,10 +699,11 @@ class Office {
     return most;
   }
 
-  draw(ctx, now, { overArchive = null, reports = false, overReports = false, overJournal = false } = {}) {
+  draw(ctx, now, { overArchive = null, reports = false, overReports = false, overJournal = false, overSecretary = false } = {}) {
     // z-order: boss (back) -> entities sorted by feet y -> bubbles on top
     Boss.draw(ctx, now);
     JournalWindow.draw(ctx,overJournal);
+    SecretaryWindow.drawDesk(ctx,overSecretary);
     if(JournalWindow.enabled())plate(ctx,LAYOUT.boss.x-48,LAYOUT.boss.deskBottom-22,JournalWindow.label("boss"),JournalWindow.tone("boss"));
 
     const ents = [];

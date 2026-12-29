@@ -6,7 +6,7 @@ import vm from "node:vm";
 // Run the actual browser entry point, with a viewport, pointer capture, RAF,
 // canvas API and non-camera office services mocked. No real API credentials.
 function harness(storage=new Map()){
-  let now=0,modal=false,created=0,full=0,journal=0,ranking=0;
+  let now=0,modal=false,created=0,full=0,journal=0,ranking=0,notes=0;
   const events=new Map(),frames=[],elements=new Map(),transforms=[];
   const noop=()=>{};
   function target(id){
@@ -38,7 +38,7 @@ function harness(storage=new Map()){
     performance:{now:()=>now},requestAnimationFrame:fn=>frames.push(fn),
     Office,Scene,People:people,TaskBoard:{latest:()=>1},
     localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
-    JournalWindow:{enabled:()=>true,hit:(x,y)=>x>=1249&&x<=1355&&y>=238&&y<=281,revision:()=>0,openJournal:()=>journal++,openRanking:()=>ranking++},Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
+    SecretaryWindow:{hit:(x,y)=>x>=1120&&x<=1195&&y>=238&&y<=281,revision:()=>0,open:()=>notes++},JournalWindow:{enabled:()=>true,hit:(x,y)=>x>=1249&&x<=1355&&y>=238&&y<=281,revision:()=>0,openJournal:()=>journal++,openRanking:()=>ranking++},Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
     WorkerWindow:{onRead:noop},ProjectRooms:{onMapFocus:noop,create:()=>created++,spriteUrl:()=>new Promise(()=>{})},
     SPRITES:{load:()=>Promise.resolve(),setScale:noop,draw:noop},EventSource:class{}});
   for(const name of ["floor","project-map","camera","main"]){
@@ -48,7 +48,7 @@ function harness(storage=new Map()){
   function tick(dt=100){now+=dt;const fn=frames.shift();assert.ok(fn);fn(now);}
   function transform(){return transforms.findLast(t=>t[0]!==1||t[3]!==1);}
   function key(type,code){const ev={code,target:{closest:()=>null},preventDefault(){this.prevented=true;}};events.get(type)?.(ev);return ev;}
-  return {stage,mini,doc,tick,transform,key,created:()=>created,fullscreen:()=>full,setModal:m=>modal=m,journal:()=>journal,ranking:()=>ranking};
+  return {stage,mini,doc,tick,transform,key,created:()=>created,fullscreen:()=>full,setModal:m=>modal=m,journal:()=>journal,ranking:()=>ranking,notes:()=>notes};
 }
 test("entry point uses viewport-sized backing buffer and scrolls, zooms and opens an empty room",async()=>{
   const h=harness();await Promise.resolve();await Promise.resolve();h.tick();
@@ -102,9 +102,9 @@ test("minimap panel can be hidden and restored, and its visibility survives relo
 
 test("clicking the actual boss desk journal or existing award opens the correct window",async()=>{
  const h=harness();await Promise.resolve();await Promise.resolve();h.tick();
- for(const [x,y] of [[1300,260],[922,80]]){
+ for(const [x,y] of [[1300,260],[922,80],[1155,260]]){
    const t=h.transform(),sx=(x*t[0]+t[4])/2,sy=(y*t[3]+t[5])/2+50;
    h.stage.emit("pointerdown",{clientX:sx,clientY:sy});h.stage.emit("pointerup",{clientX:sx,clientY:sy});h.stage.emit("click",{clientX:sx,clientY:sy});
  }
- assert.equal(h.journal(),1);assert.equal(h.ranking(),1);
+ assert.equal(h.journal(),1);assert.equal(h.ranking(),1);assert.equal(h.notes(),1);
 });

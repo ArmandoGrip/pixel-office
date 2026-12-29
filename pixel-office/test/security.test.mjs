@@ -47,7 +47,7 @@ test("file policy prevents direct secret access, links, broad search and writes 
     fs.linkSync(path.join(other,"private.txt"),path.join(docs,"hard.md"));
     assert.equal(call("Read",{file_path:"docs/hard.md"}),false);
   }
-  for(const name of ["dudu-config.json","dudu-google.json","dudu-state.json",".npmrc","2-id_rsa","prod.env","server.pem"]) assert.equal(secretName(name),true);
+  for(const name of ["dudu-config.json","dudu-google.json","dudu-state.json","secretary-config.json","secretary-state.json",".npmrc","2-id_rsa","prod.env","server.pem"]) assert.equal(secretName(name),true);
   assert.ok(secretDenyRules(privateRoots(home)).some(rule=>rule.includes("google-workspace/**")));
   const ok=spawnSync(process.execPath,[hook,JSON.stringify(policy)],{input:JSON.stringify({tool_name:"Read",tool_input:{file_path:"docs/ok.md"}})});
   const bad=spawnSync(process.execPath,[hook,JSON.stringify(policy)],{input:JSON.stringify({tool_name:"Read",tool_input:{file_path:".env"}})});

@@ -34,6 +34,7 @@ import { createArchive } from "./archive.mjs";
 import { GENERAL_SEATS, SECTIONS } from "./sections.mjs";
 import { createUsage } from "./usage.mjs";
 import { createDudu } from "./dudu.mjs";
+import { createSecretary } from "./secretary.mjs";
 import { createOfficeAuth } from "./office-auth.mjs";
 import { sensitivePath, within } from "./secret-policy.mjs";
 import { agentEvents, listSubagents, newestSession, parentOutcome, sessionFile } from "./claude.mjs";
@@ -60,6 +61,7 @@ const CLAUDE_DIR = opt("claude-dir",
   path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "projects"));
 
 const TASKS = args.includes("--tasks") && !DEMO && !REPLAY;
+const secretary=createSecretary({enabled:TASKS,notifications:()=>dudu.snapshot().notices});
 const TASKS_FOLDER = /^--/.test(opt("tasks", "") || "--") ? null : opt("tasks", null);
 
 const PUBLIC = path.join(__dirname, "..", "public");
@@ -161,7 +163,7 @@ const usage = TASKS ? createUsage({ archiveRoot: archive.root, projectsDir: CLAU
 
 const boss = TASKS ? createBoss({
   authorized: auth.authorized,
-  archive, usage,
+  archive, usage, secretary,
   team, parallel: Math.max(1, Math.min(6, Number(opt("parallel", 3)) || 3)),
   copiesDir: path.resolve(opt("copies-dir", path.join(os.homedir(), ".pixel-office", "copies"))),
   folder: TASKS_FOLDER, claudeBin: opt("claude-bin", null), projectsDir: CLAUDE_DIR,
@@ -1114,6 +1116,7 @@ server.listen(PORT, HOST, () => {
   console.log(`[pixel-office] Код доступа находится в файле: ${auth.file}`);
   registerSidebar();
   dudu.start();
+  secretary.start();
   if (DEMO) runDemo();
   else if (REPLAY) replay(REPLAY, SPEED);
   else {
