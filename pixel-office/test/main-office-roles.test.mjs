@@ -8,7 +8,7 @@ import {createTeam} from "../server/team.mjs";
 import {GENERAL_SEATS,MAX_TEAM,SECTIONS} from "../server/sections.mjs";
 const script=fs.readFileSync(new URL("../public/js/floor.js",import.meta.url),"utf8");
 const {layout,seat,routeTo}=vm.runInNewContext(script+"\n({layout:LAYOUT,seat:staffSeatIndex,routeTo:route})");
-test("all permanent staff have distinct seats; the secretary retains reception and new roles have rooms",t=>{
+test("all permanent staff have distinct seats; the secretary retains reception and new roles have their designated shared rooms",t=>{
  const dir=fs.mkdtempSync(path.join(os.tmpdir(),"common-office-roles-"));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
  const team=createTeam(path.join(dir,"team.json")),people=team.list().map(m=>({...m,id:"st-"+m.id,staff:true}));
  assert.equal(people.length,MAX_TEAM);assert.equal(layout.staffDesks.length,MAX_TEAM);
@@ -18,8 +18,11 @@ test("all permanent staff have distinct seats; the secretary retains reception a
  for(const {id,seats} of SECTIONS)assert.equal(indices.filter(i=>layout.staffDesks[i].section===id).length,seats);
  for(const role of ["st-qa","st-designer","st-support","st-aml"]){
    const person=people.find(p=>p.id===role),d=layout.staffDesks[seat(person,people)];
-   assert.ok(d.y>layout.commonWing.officesTop&&d.y<layout.H);
-   assert.ok(layout.rooms.some(r=>r.y===layout.commonWing.officesTop&&d.x>r.x&&d.x<r.x+r.w));
+   const expected=role==="st-qa"||role==="st-designer"?"Разработка":"Support / AML";
+   const room=layout.rooms.find(r=>r.name===expected);
+   assert.equal(d.roleSlot,role.slice(3));
+   assert.ok(d.y>room.y&&d.y<room.y+room.h&&d.x>room.x&&d.x<room.x+room.w);
+   assert.equal(seat(person,[...people].reverse()),seat(person,people),"role seat is independent of roster order");
    const start={x:d.x-12,y:d.y+4},goal={x:1200,y:396};
    const points=routeTo(start,goal);assert.ok(points.length>1,role+" can reach the boss through real corridors");
    assert.deepEqual({...points.at(-1)},goal);
@@ -27,5 +30,26 @@ test("all permanent staff have distinct seats; the secretary retains reception a
  }
  const noSecretary=people.filter(p=>p.id!=="st-secretary");
  const withoutIndices=noSecretary.map(p=>seat(p,noSecretary));assert.equal(new Set(withoutIndices).size,MAX_TEAM-1);
- assert.ok(layout.door.y>layout.commonWing.officesTop);
+ assert.equal(layout.H,1220);
+ const secretary=layout.staffDesks[layout.secretary];
+ assert.ok(secretary.y<730 && Math.abs(secretary.x-layout.boss.x)<200);
+ assert.equal(layout.reports.x-secretary.x,57);
+ assert.equal(layout.reports.bottom-secretary.y,-43);
+ assert.ok(routeTo({x:secretary.x-12,y:secretary.y+4},{x:1200,y:396}).length>1);
+ assert.ok(layout.rooms.find(r=>r.name==="Кухня").w<880);
+ assert.ok(layout.rooms.find(r=>r.name==="Зона отдыха").w<880);
+ assert.equal(layout.W,2760);
+ assert.equal(layout.desks.length,6);
+ assert.equal(new Set(layout.desks.map(d=>d.y)).size,2);
+ const qa=layout.staffDesks.find(d=>d.roleSlot==="qa");
+ assert.ok(layout.desks.every(d=>d.y<qa.y));
+});
+
+test("the compact plan connects every desk, rest spot and queue point to the entrance and boss",()=>{
+ const goals=[...layout.staffDesks,...layout.desks].map(d=>({x:d.x-12,y:d.y+4}));
+ goals.push(...layout.restSpots,...layout.queueSlots);
+ for(const goal of goals){
+   assert.ok(routeTo(layout.door,goal).length>1,"entrance to "+goal.x+","+goal.y);
+   assert.ok(routeTo(goal,{x:1200,y:396}).length>1 || (goal.x===1200&&goal.y===396),"boss from "+goal.x+","+goal.y);
+ }
 });

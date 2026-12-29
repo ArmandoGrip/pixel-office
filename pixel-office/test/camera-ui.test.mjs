@@ -48,7 +48,7 @@ function harness(storage=new Map()){
   function tick(dt=100){now+=dt;const fn=frames.shift();assert.ok(fn);fn(now);}
   function transform(){return transforms.findLast(t=>t[0]!==1||t[3]!==1);}
   function key(type,code){const ev={code,target:{closest:()=>null},preventDefault(){this.prevented=true;}};events.get(type)?.(ev);return ev;}
-  return {stage,mini,doc,tick,transform,key,created:()=>created,fullscreen:()=>full,setModal:m=>modal=m,journal:()=>journal,ranking:()=>ranking,notes:()=>notes};
+  return {stage,mini,doc,tick,transform,key,created:()=>created,fullscreen:()=>full,setModal:m=>modal=m,journal:()=>journal,ranking:()=>ranking,notes:()=>notes,world:()=>vm.runInContext("ProjectMap.world()",context)};
 }
 test("entry point uses viewport-sized backing buffer and scrolls, zooms and opens an empty room",async()=>{
   const h=harness();await Promise.resolve();await Promise.resolve();h.tick();
@@ -62,9 +62,10 @@ test("entry point uses viewport-sized backing buffer and scrolls, zooms and open
   const z=h.transform()[0];h.stage.emit("wheel",{clientX:400,clientY:350,deltaY:-100,deltaMode:0});
   h.tick();assert.ok(h.transform()[0]>z);
   // Click minimap near the centre of the empty right-hand room.
-  const k=Math.min(176/2760,106/2940),mx=(184-2760*k)/2,my=(114-2940*k)/2;
-  h.mini.emit("pointerdown",{clientX:600+mx+2220*k,clientY:520+my+2400*k});h.tick();
-  const t=h.transform(),sx=(2220*t[0]+t[4])/2,sy=(2400*t[3]+t[5])/2+50;
+  const world=h.world(),room=world.slots.find(r=>r.available),cx=room.x+room.w/2,cy=room.y+room.h/2;
+  const k=Math.min(176/world.W,106/world.H),mx=(184-world.W*k)/2,my=(114-world.H*k)/2;
+  h.mini.emit("pointerdown",{clientX:600+mx+cx*k,clientY:520+my+cy*k});h.tick();
+  const t=h.transform(),sx=(cx*t[0]+t[4])/2,sy=(cy*t[3]+t[5])/2+50;
   h.stage.emit("pointerdown",{clientX:sx,clientY:sy});
   h.stage.emit("pointerup",{clientX:sx,clientY:sy});
   h.stage.emit("click",{clientX:sx,clientY:sy});assert.equal(h.created(),1);
