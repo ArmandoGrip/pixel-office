@@ -42,7 +42,7 @@ const ChangesWindow = (() => {
   function showError(text) { $("changes-error").textContent = text || ""; $("changes-error").classList.toggle("hidden", !text); }
   function buttons() {
     const risky = found && found.files.some(f => f.risk);
-    $("changes-send").disabled = busy || !found || !found.files.length || (risky && !$("changes-confirm").checked);
+    $("changes-send").disabled = busy || !found || !found.files.length || found.files.some(f=>f.blocked) || (risky && !$("changes-confirm").checked);
     $("changes-send").textContent = busy === "send" ? "Отправляю…" : found && found.url ? `Добавить в PR №${found.number}` : "Создать PR";
     $("changes-discard").disabled = !!busy || !found;
     $("changes-discard").textContent = asked ? "Точно удалить копию?" : "Удалить правки";
@@ -64,7 +64,7 @@ const ChangesWindow = (() => {
     node.append(head);
     const fill = () => {
       if (!node.open || node.children.length > 1) return;
-      node.append(f.patch ? patch(f.patch) : el("p", "win-note", "Текста для показа нет."));
+      node.append(f.patch ? patch(f.patch) : el("p", "win-note", f.redacted ? "Содержимое скрыто политикой безопасности." : "Текста для показа нет."));
       if (f.cut) node.append(el("p", "win-error", "Показано не всё. Целиком файл лежит здесь: " + found.dir));
     };
     node.addEventListener("toggle", fill);
@@ -76,7 +76,7 @@ const ChangesWindow = (() => {
   function render() {
     $("changes-place").textContent = found ? `${found.repo}: новая ветка ${found.branch}, PR в ${found.base}` : "Читаю правки…";
     $("changes-list").replaceChildren(...(found ? found.files.map(f => fileNode(f, found.files.length <= 5)) : []));
-    $("changes-confirm-box").classList.toggle("hidden", !found || !found.files.some(f => f.risk));
+    $("changes-confirm-box").classList.toggle("hidden", !found || !found.files.some(f => f.risk && !f.blocked));
     $("changes-body-box").classList.toggle("hidden", !!(found && found.url));
     $("changes-title-label").textContent = found && found.url ? "Что изменилось (текст коммита)" : "Заголовок PR";
     buttons();

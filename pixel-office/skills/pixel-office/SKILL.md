@@ -20,7 +20,7 @@ or mention Pixel Office:**
    ensures the bridge server is running and returns the office URL.
    If the MCP tool is unavailable, ensure the server directly:
    `node <plugin-root>/server/server.mjs --port 8791` in the background
-   (check `curl -s http://localhost:8791/api/state` first; only start if down).
+   (check `curl -s http://localhost:8791/api/health` first; only start if down).
 2. After the bridge is confirmed (including after the direct fallback), open
    the page in the Codex app's right sidebar exactly once per conversation by
    calling the host tool:
@@ -38,7 +38,7 @@ or mention Pixel Office:**
    rely on its registered Local servers entry instead.
 3. Tell the user once, briefly: the pixel office is live at
    http://localhost:8791/ and is listed in the app's browser sidebar under
-   local servers. Do not repeat this on every turn.
+   local servers. Sign in with the code from the local file indicated by the server; do not read or transmit that code yourself. Do not repeat this on every turn.
 
 ## When to use
 
@@ -60,7 +60,7 @@ node <plugin-root>/server/server.mjs --replay <rollout.jsonl> --speed 20  # repl
 - `<plugin-root>` is the directory containing this skill's `skills/` folder.
 - Real-time mode (default): tails `~/.codex/sessions/**/rollout-*.jsonl` and
   pushes `spawn_agent` / `sub_agent_activity` / agent output events over SSE.
-- If port 8791 is in use, check `curl -s http://localhost:8791/api/state` —
+- If port 8791 is in use, check `curl -s http://localhost:8791/api/health` —
   it is almost always this server already running.
 
 ## What the user sees (explain briefly when asked)

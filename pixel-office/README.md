@@ -109,7 +109,7 @@ Open <http://localhost:8792/> for the demo. To check whether the live bridge
 is already running:
 
 ```bash
-curl http://localhost:8791/api/state
+curl http://localhost:8791/api/health
 ```
 
 ## Claude Code
@@ -130,7 +130,7 @@ page start Claude Code for you:
 node server/server.mjs --tasks /path/to/project
 ```
 
-Open the printed link with `#key=`, click the boss, then write a task, attach
+Open the plain local URL, sign in with the code from the file whose path is printed by the server, click the boss, then write a task, attach
 files, and pick a folder. This needs a signed-in `claude` command, found through
 `PATH`, `~/.local/bin`, or `--claude-bin`.
 
@@ -301,13 +301,18 @@ regression checklist.
 Pixel Office reads recent `rollout-*.jsonl` files under
 `~/.codex/sessions`. It also reads Claude Code transcripts under `~/.claude/projects`.
 Those files can contain task prompts and subagent output.
-The bridge makes that content available through `/api/state` and `/events`
-without authentication to programs running on the same computer.
+All content routes (`/api/state`, `/events`, `/api/dudu/state` and boss APIs)
+require a browser session. The server writes a per-launch pairing code to
+`~/.pixel-office/auth/<port>.key`, not to stdout or a URL. Open the plain
+local URL and paste the code into the local login page. The cookie is HttpOnly,
+SameSite Strict, and expires after 12 hours or server restart. Only
+`/api/health` (running boolean) is public. Read
+[Security controls and limitations](docs/SECURITY.md) for the threat model.
 
-Since version `0.1.1` the bridge listens on `127.0.0.1` only, rejects requests
-with a foreign `Host` header, and does not let other websites read its data.
-Other local users of the same computer can still reach the port. Do not
-port-forward it or put it behind a public proxy.
+The server listens on `127.0.0.1` only, checks Host and Origin, and rejects
+cross-site browser requests. Never port-forward it or put it behind a public
+proxy. A process with your own OS-level permissions can still access local
+files; these controls are not isolation between processes running as you.
 
 The bridge itself does not make outbound network requests; tasks given to the
 boss run in Claude Code, which contacts Anthropic. The installer does write
@@ -393,11 +398,11 @@ actually start subagents. Use demo mode to verify the UI independently.
 **Port 8791 is already in use**
 
 ```bash
-curl http://localhost:8791/api/state
+curl http://localhost:8791/api/health
 lsof -nP -iTCP:8791 -sTCP:LISTEN
 ```
 
-If the first command returns Pixel Office state, the existing bridge is the
+If the first command returns `{"running":true}`, the existing bridge is the
 expected process and a second server is unnecessary.
 
 **The installed plugin does not reflect source changes**

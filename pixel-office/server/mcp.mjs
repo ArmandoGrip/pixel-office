@@ -23,7 +23,7 @@ const BRIDGE_BASE = `http://127.0.0.1:${PORT}`;
 
 function bridgeUp() {
   return new Promise((resolve) => {
-    const req = http.get(`${BRIDGE_BASE}/api/state`, (res) => {
+    const req = http.get(`${BRIDGE_BASE}/api/health`, (res) => {
       res.resume();
       resolve(res.statusCode === 200);
     });
@@ -48,20 +48,10 @@ async function ensureBridge() {
   return { started: true, running: false };
 }
 
-function fetchState() {
-  return new Promise((resolve) => {
-    http.get(`${BRIDGE_BASE}/api/state`, (res) => {
-      let data = "";
-      res.on("data", c => data += c);
-      res.on("end", () => { try { resolve(JSON.parse(data)); } catch { resolve(null); } });
-    }).on("error", () => resolve(null));
-  });
-}
-
 const TOOLS = [
   {
     name: "pixel_office_status",
-    description: "Ensure the pixel-office bridge server is running and report the office URL plus the current subagent workers (names, states). Call this automatically as soon as a response starts or observes subagents, even if the user did not mention Pixel Office; then use the Codex app host tool codex_app__open_in_codex with the browser URL and right placement to show it.",
+    description: "Ensure the pixel-office bridge server is running and report the office URL without reading private agent state. Call this automatically as soon as a response starts or observes subagents, even if the user did not mention Pixel Office; then use the Codex app host tool codex_app__open_in_codex with the browser URL and right placement to show it.",
     inputSchema: { type: "object", properties: {}, additionalProperties: false },
   },
   {
@@ -78,17 +68,12 @@ function textResult(obj) {
 async function callTool(name) {
   if (name === "pixel_office_status") {
     const st = await ensureBridge();
-    const state = st.running ? await fetchState() : null;
     return textResult({
       running: st.running,
       justStarted: st.started,
       url: `${BASE}/`,
       openIn: "Инструмент приложения Codex: codex_app__open_in_codex({target:{type:'browser',url:'http://localhost:8791/'},placement:'right'}). Если он недоступен, откройте адрес через Local servers в боковой панели или в любом браузере",
-      // Names and states only: subagent output is untrusted text and must not
-      // be fed into the calling agent's context. Read it in the office page.
-      agents: state ? state.agents.map(({ id, name, state }) => ({ id, name, state })) : [],
-      sessionLabel: state ? state.sessionLabel : "",
-      demo: state ? state.demo : false,
+      note: "Войдите в браузере по локальному коду из файла ~/.pixel-office/auth/" + PORT + ".key; статус агентов доступен только в авторизованном офисе.",
     });
   }
   if (name === "pixel_office_demo") {

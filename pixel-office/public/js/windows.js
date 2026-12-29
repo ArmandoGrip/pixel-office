@@ -47,7 +47,7 @@ function setupDialog(dialog, closeButton) {
 }
 
 function errorText(e) {
-  return e.status === 401 ? "Нужен ключ: откройте ссылку с #key=, которую сервер напечатал при запуске." : e.message;
+  return e.status === 401 ? "Сеанс завершён: обновите страницу и войдите по коду из файла текущего запуска." : e.message;
 }
 
 ChangesWindow.setup();

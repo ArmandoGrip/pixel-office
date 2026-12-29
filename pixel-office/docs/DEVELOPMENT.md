@@ -179,7 +179,7 @@ node server.mjs --sessions-dir <dir>               # 自定义日志目录
 
 ### 4.3 对外接口
 
-仅监听 `127.0.0.1`；校验 `Host`，拒绝跨站请求，不返回 CORS 头。
+仅监听 `127.0.0.1`；校验 `Host`，拒绝跨站请求，不返回 CORS 头。状态、SSE 和任务 API 需要登录会话。只有 `GET /api/health` 无需登录。参见 [SECURITY.md](SECURITY.md)。
 
 | 端点 | 说明 |
 |---|---|

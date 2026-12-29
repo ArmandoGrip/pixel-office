@@ -249,7 +249,7 @@
     };
   }
 
-  document.getElementById("reload-btn").onclick = () => { retries = 0; connect(); };
+  document.getElementById("reload-btn").onclick = () => { location.reload(); };
 
   document.getElementById("tasks-open").onclick = () => TaskBoard.open();
   WorkerWindow.onRead(p => {

@@ -14,3 +14,20 @@ venv/
 service-account.json
 google-workspace-config.json
 google-workspace/
+# Credentials are local, never commit them.
+service_account*.json
+service-account*.json
+credentials.json
+dudu-config.json
+dudu-google.json
+dudu-state.json
+*.pem
+*.key
+*.p12
+*.pfx
+*.ppk
+*.p8
+*.jks
+*.keystore
+*.kdbx
+auth/

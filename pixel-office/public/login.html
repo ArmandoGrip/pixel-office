@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="ru"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pixel Office · Безопасный вход</title><link rel="stylesheet" href="/css/login.css"></head>
+<body><main><h1>Pixel Office</h1><h2>Вход в локальный офис</h2>
+<p>Для просмотра задач, ответов сотрудников и уведомлений нужен код текущего запуска.</p>
+<ol><li>Открой файл кода, путь к которому указан в терминале запуска офиса.</li><li>Скопируй код из файла в это поле. Не отправляй его в чат и не сохраняй в GitHub.</li></ol>
+<form id="office-login" method="post" action="/api/auth/login"><label for="office-code">Код доступа</label>
+<input id="office-code" name="code" type="password" required autocomplete="off" spellcheck="false">
+<button type="submit">Войти в офис</button><p id="login-error" role="alert"></p></form>
+<p class="muted">Доступ только с этого компьютера. Сеанс действует до 12 часов или до перезапуска сервера.</p></main>
+<script src="/js/login.js"></script></body></html>

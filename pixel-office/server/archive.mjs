@@ -36,7 +36,7 @@ const SECRETS = [
   /\b[a-z][a-z0-9+.-]*:\/\/[^\s:/@<>{}$*]*:(?![*<{$%.x])[^\s/@]{4,}@/i,  // login:password in an address
 ];
 /* "password = value"; placeholders, references and descriptions are fine */
-const ASSIGNED = /(?:[\w-]*(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)|парол[ья]|токен|секретный ключ)["'`*]*\s*[:=]\s*["'`*]*([^\s"'`,;]{8,})/giu;
+const ASSIGNED = /(?:\b[\w-]{0,80}(?:password|passwd|pwd|secret|token|api[_-]?key|access[_-]?key|private[_-]?key)|парол[ья]|токен|секретный ключ)["'`*]*\s*[:=]\s*["'`*]*([^\s"'`,;]{8,})/giu;
 const PLACEHOLDER = /^[<{$%*.([]|\*{3}|\.{3}|…|^(x+|your|change|example|placeholder|process\.|os\.|env|settings|config|null|none|undefined|string|required|optional)/i;
 
 export class ArchiveError extends Error {

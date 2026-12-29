@@ -70,27 +70,20 @@ function filePicker({ input, list, dialog, text, onError, active = () => true })
 const BossPanel = (() => {
   const $ = id => document.getElementById(id);
   const dialog = $("boss-dialog"), form = $("boss-form");
-  const KEY = "pixel-office-key";
+  try { localStorage.removeItem("pixel-office-key"); } catch {}
   const STATUS = {
     done: ["Готово", "st-resting"],
     failed: ["Ошибка", "st-failed"], stopped: ["Остановлено", "st-failed"],
   };
   let enabled = false, busy = [], sections = [], seats = 7, jobsShape = "", answer = null, folders = [], sending = false;
 
-  function takeKey() {
-    const m = /^#key=([\w-]+)$/.exec(location.hash);
-    if (!m) return false;
-    localStorage.setItem(KEY, m[1]);
-    history.replaceState(null, "", location.pathname);   // keep it off the screen
-    return true;
-  }
-
   async function api(path, body) {
     const res = await fetch("/api/boss" + path, {
       method: body ? "POST" : "GET",
-      headers: { "X-Office-Key": localStorage.getItem(KEY) || "", ...(body ? { "Content-Type": "application/json" } : {}) },
+      headers: { ...(body ? { "Content-Type": "application/json" } : {}) },
       body: body ? JSON.stringify(body) : undefined,
     });
+    if (res.status === 401) { location.reload(); }
     const data = await res.json().catch(() => ({}));
     if (!res.ok) throw Object.assign(new Error(data.error || "Сервер не ответил"), { status: res.status });
     return data;
@@ -219,9 +212,6 @@ const BossPanel = (() => {
   $("boss-folder").onchange = renderFolder;
   form.addEventListener("change", renderFolder);
   const files = filePicker({ input: $("boss-file"), list: $("boss-files"), dialog, text: $("boss-prompt"), onError: showError });
-  window.addEventListener("hashchange", () => { if (takeKey()) open(); });
-
-  takeKey();
   return {
     open, api, toBase64, stopButton, isActive,
     snapshot(s) {

@@ -7,6 +7,7 @@
 import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
+import os from "node:os";
 
 const args = process.argv.slice(2), after = name => args[args.indexOf(name) + 1];
 const input = fs.readFileSync(0, "utf8"), servers = JSON.parse(after("--mcp-config")).mcpServers;
@@ -30,7 +31,7 @@ if (/сохрани/i.test(message)) {
 }
 
 const line = r => process.stdout.write(JSON.stringify(r) + "\n");
-const { FAKE_LOG, FAKE_PROJECTS } = process.env;
+const FAKE_LOG=path.join(os.homedir(),"log"),FAKE_PROJECTS=path.join(os.homedir(),"projects");
 if (args.includes("--agents")) {
   const id = args.includes("--session-id") ? after("--session-id") : after("--resume"), dir = path.join(FAKE_PROJECTS, "p", id, "subagents");
   fs.mkdirSync(dir, { recursive: true });
