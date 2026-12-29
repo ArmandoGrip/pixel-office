@@ -29,6 +29,8 @@ function opt(name, dflt) {
   return i >= 0 ? args[i + 1] : dflt;
 }
 const PORT = Number(opt("port", 8791));
+// Loopback only: the bridge serves prompts and agent output without auth.
+const HOST = "127.0.0.1";
 const DEMO = args.includes("--demo");
 const REPLAY = opt("replay", null);
 const SPEED = Number(opt("speed", 20));
@@ -684,14 +686,41 @@ function registerSidebar() {
   }
 }
 
+const ALLOWED_HOSTS = new Set([`localhost:${PORT}`, `127.0.0.1:${PORT}`]);
+const API_PATHS = new Set(["/events", "/api/state"]);
+
+function reject(res, status) {
+  res.writeHead(status, { "Content-Type": "text/plain; charset=utf-8" });
+  res.end(http.STATUS_CODES[status]);
+}
+
 const server = http.createServer((req, res) => {
-  const url = new URL(req.url, "http://x");
+  res.setHeader("X-Content-Type-Options", "nosniff");
+  // A foreign Host on a loopback socket means DNS rebinding.
+  if (!ALLOWED_HOSTS.has(String(req.headers.host || "").toLowerCase())) {
+    reject(res, 403);
+    return;
+  }
+  if (req.method !== "GET" && req.method !== "HEAD") { reject(res, 405); return; }
+
+  let url, pathname;
+  try {
+    url = new URL(req.url, "http://x");
+    pathname = decodeURIComponent(url.pathname);
+  } catch { reject(res, 400); return; }
+  if (pathname.includes("\0")) { reject(res, 400); return; }
+
+  // Only our own page (same-origin) or non-browser clients may read the data.
+  const site = req.headers["sec-fetch-site"];
+  if (API_PATHS.has(url.pathname) && site && site !== "same-origin" && site !== "none") {
+    reject(res, 403);
+    return;
+  }
   if (url.pathname === "/events") {
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
       "Cache-Control": "no-cache",
       Connection: "keep-alive",
-      "Access-Control-Allow-Origin": "*",
     });
     res.write(`data: ${JSON.stringify({ type: "snapshot", ...snapshot() })}\n\n`);
     sseClients.add(res);
@@ -704,10 +733,9 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.pathname === "/favicon.ico") { res.writeHead(204); res.end(); return; }
-  let p = decodeURIComponent(url.pathname);
-  if (p === "/") p = "/index.html";
+  const p = pathname === "/" ? "/index.html" : pathname;
   const file = path.join(PUBLIC, p);
-  if (!file.startsWith(PUBLIC)) { res.writeHead(403); res.end(); return; }
+  if (!file.startsWith(PUBLIC + path.sep)) { reject(res, 403); return; }
   fs.readFile(file, (err, data) => {
     if (err) { res.writeHead(404); res.end("not found"); return; }
     res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
@@ -715,7 +743,7 @@ const server = http.createServer((req, res) => {
   });
 });
 
-server.listen(PORT, () => {
+server.listen(PORT, HOST, () => {
   console.log(`[pixel-office] 办公室开张 → http://localhost:${PORT}`);
   registerSidebar();
   if (DEMO) runDemo();

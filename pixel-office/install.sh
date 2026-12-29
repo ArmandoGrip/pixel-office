@@ -58,8 +58,9 @@ codex plugin add pixel-office@local-dev || true
 if [ "${1:-}" != "--no-daemon" ]; then
   NODE_BIN="$(command -v node || true)"
   PLIST="$HOME/Library/LaunchAgents/ai.pixeloffice.bridge.plist"
+  LOG="$HOME/Library/Logs/pixel-office.log"          # private, unlike /tmp
   if [ -n "$NODE_BIN" ]; then
-    mkdir -p "$HOME/Library/LaunchAgents"
+    mkdir -p "$HOME/Library/LaunchAgents" "$HOME/Library/Logs"
     cat > "$PLIST" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
@@ -74,8 +75,8 @@ if [ "${1:-}" != "--no-daemon" ]; then
   </array>
   <key>RunAtLoad</key><true/>
   <key>KeepAlive</key><true/>
-  <key>StandardOutPath</key><string>/tmp/pixel-office.log</string>
-  <key>StandardErrorPath</key><string>/tmp/pixel-office.log</string>
+  <key>StandardOutPath</key><string>$LOG</string>
+  <key>StandardErrorPath</key><string>$LOG</string>
 </dict>
 </plist>
 EOF
