@@ -691,9 +691,11 @@ class Office {
     return most;
   }
 
-  draw(ctx, now, { overArchive = null, reports = false, overReports = false } = {}) {
+  draw(ctx, now, { overArchive = null, reports = false, overReports = false, overJournal = false } = {}) {
     // z-order: boss (back) -> entities sorted by feet y -> bubbles on top
     Boss.draw(ctx, now);
+    JournalWindow.draw(ctx,overJournal);
+    if(JournalWindow.enabled())plate(ctx,LAYOUT.boss.x-48,LAYOUT.boss.deskBottom-22,JournalWindow.label("boss"),JournalWindow.tone("boss"));
 
     const ents = [];
     for (const [name, x, y] of LAYOUT.furniture) ents.push({ y, draw: () => SPRITES.draw(ctx, name, x, y) });
@@ -741,7 +743,16 @@ class Office {
     });
 
     // bubbles above everything
-    for (const w of this.workers.values()) w.drawBubble(ctx, now);
+    for (const w of this.workers.values()) {
+      if(JournalWindow.enabled()&&!w.gone){
+        const seated=w.desk&&["working","failed_idle","idle"].includes(w.state)&&!w.waypoints.length;
+        const x=seated?w.desk.x-46:w.x-36,y=seated?w.desk.y+24:w.y+6;
+        ctx.save();ctx.globalAlpha=w.alpha??1;ctx.font="bold 12px 'Segoe UI',sans-serif";const label=JournalWindow.label(w.id),width=ctx.measureText(label).width+14;
+        ctx.fillStyle="#fff6dc";ctx.beginPath();ctx.roundRect(x,y,width,17,5);ctx.fill();
+        ctx.fillStyle=JournalWindow.tone(w.id);ctx.textBaseline="middle";ctx.fillText(label,x+7,y+9);ctx.restore();
+      }
+      w.drawBubble(ctx, now);
+    }
     Boss.drawBubble(ctx, now);
   }
 

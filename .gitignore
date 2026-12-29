@@ -18,3 +18,4 @@ dudu-state.json
 *.jks
 *.keystore
 *.kdbx
+.journal/

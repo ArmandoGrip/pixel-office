@@ -9,7 +9,7 @@ function harness() {
   const people = { all: new Map(), isSeen:p=>p.seen===true, status:p=>[p.state,""] };
   const draws=[];
   // Mock only drawing APIs; the production geometry, hit test and draw code are executed.
-  const context = vm.createContext({People:people,TaskBoard:{latest:()=>1},LAYOUT:base,
+  const context = vm.createContext({JournalWindow:{enabled:()=>true,label:()=>"ROI —",tone:()=>"#8c8b9b"},People:people,TaskBoard:{latest:()=>1},LAYOUT:base,
     Scene:{planks:(ctx,x,y,w,h)=>draws.push({floor:{x,y,w,h}}),wall:(ctx,w)=>draws.push({wall:w}),sign:(ctx,x,y,label)=>draws.push({label,x,y}),entrance:(ctx,x,y)=>draws.push({entrance:{x,y}})},
     SPRITES:{draw:(ctx,sprite,x,y)=>draws.push({sprite,x,y})}, ProjectRooms:{spriteUrl:()=>new Promise(()=>{})} });
   const map=vm.runInContext(source+"\nProjectMap",context);
@@ -85,6 +85,7 @@ test("temporary agents occupy the project's lobby and rendering keeps real room 
   for(const s of room.lobby)assert.equal(map.find(s.x,s.y,world).person,s.person.id);
   map.draw(ctx,100,world);
   assert.ok(draws.some(d=>d.label===p.name));
+  assert.ok(draws.some(d=>d.label==="ROI —"));
   assert.ok(draws.some(d=>d.label==="РУКОВОДИТЕЛЬ"));
   assert.ok(draws.some(d=>d.label==="Коридор"));
   assert.ok(draws.some(d=>d.label==="Свободная комната"));

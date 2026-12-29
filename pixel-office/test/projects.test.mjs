@@ -89,6 +89,8 @@ process.stdin.resume(); process.stdin.on('end',()=>{
   assert.match(await (await fetch(base+"/")).text(),/Вход в локальный офис/);
   assert.match(await (await fetch(base+"/",{headers:{Cookie:cookie}})).text(),/projects-open/);
   assert.equal((await fetch(base+"/api/state",{headers:{Cookie:cookie,"Sec-Fetch-Site":"cross-site"}})).status,403);
+  assert.equal((await api("/journal",{}, {Cookie:""})).status,401);
+  assert.equal((await api("/journal",{}, {Origin:"https://example.com"})).status,403);
   const oldCookie=cookie;
   const input={name:"Project Alpha",leadName:"Lead Alpha",count:5,color:"#26a269"};
   assert.equal((await api("/project",input,{Cookie:""})).status,401);
@@ -149,6 +151,20 @@ process.stdin.resume(); process.stdin.on('end',()=>{
     }
 
     assert.equal((await api("/task",{projectId:"unknown",prompt:"Synthetic task",folder:work,mode:"read"})).status,400);
+    let journal=await (await api("/journal",{days:7})).json();
+    const recorded=journal.entries.find(e=>e.title==="Synthetic direct task");assert.ok(recorded);
+    assert.equal(recorded.status,"done");assert.equal(recorded.people[0].id,lead.id);
+    assert.ok(!JSON.stringify(recorded).includes(work));
+    const assessment={id:recorded.id,revision:recorded.revision,person:lead.id,decision:"accepted",baselineHours:20,reviewHours:5,hourlyRate:30,aiCost:100};
+    assert.equal((await api("/journal/assess",assessment,{Cookie:""})).status,401);
+    assert.equal((await api("/journal/assess",assessment,{Origin:"https://example.com"})).status,403);
+    const saved=await api("/journal/assess",assessment);assert.equal(saved.status,200);
+    assert.equal((await api("/journal/assess",assessment)).status,409);
+    journal=await (await api("/journal",{summary:true})).json();
+    const roi=journal.ranking.find(p=>p.id===lead.id);assert.equal(roi.roi,140);assert.equal(roi.net,350);
+    assert.equal(journal.entries,undefined);
+    assert.ok(!JSON.stringify(await (await api("/archive/list",{})).json()).includes(".journal"));
+    assert.notEqual((await api("/archive/read",{path:".journal/"+recorded.id+".json"})).status,200);
   }
   await stop();await start();
   assert.equal((await fetch(base+"/api/state",{headers:{Cookie:oldCookie}})).status,401);
@@ -157,4 +173,10 @@ process.stdin.resume(); process.stdin.on('end',()=>{
   assert.equal(picture.agents.filter(a=>a.projectId===alpha.id).length,6);
   assert.equal(picture.agents.filter(a=>a.projectId===beta.id).length,3);
   assert.equal(picture.agents.filter(a=>!a.projectId).length,11);
+  if(fake){
+    const j=await (await api("/journal",{days:0})).json();
+    assert.equal(j.entries.length,4);assert.equal(j.entries.find(e=>e.title==="Synthetic direct task").reviews[0].decision,"accepted");
+    assert.equal(j.ranking.find(p=>p.name==="Renamed lead").roi,140);
+    assert.equal(picture.taskList.length,0); // live task board resets, journal doesn't
+  }
 });

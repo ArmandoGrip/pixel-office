@@ -36,6 +36,7 @@
       if (snapshot.demo) setConn("pill-ok", "Демо");
       else setConn("pill-ok", "Прямой эфир");
       BossPanel.snapshot(snapshot);
+      JournalWindow.enable(!!snapshot.tasks);
       ProjectRooms.snapshot(snapshot);
     }
     // below the canvas, so it can never cover the boss
@@ -418,6 +419,8 @@
       const ab = a.hitBounds(), bb = b.hitBounds();
       return (bb.y + bb.h) - (ab.y + ab.h);
     });
+    if (JournalWindow.hit(point.x,point.y)) { JournalWindow.openJournal(); return; }
+    if (JournalWindow.enabled() && scene.hitAward(point.x,point.y)) { JournalWindow.openRanking(); return; }
     if (overReports(point)) { ReportsWindow.open(); return; }
     for (const w of workers) {
       if (w.hitTest(point.x, point.y)) { WorkerWindow.open(People.all.get(w.id)); return; }
@@ -429,8 +432,8 @@
   });
   // small, so it goes before the secretary sitting next to it
   function overReports(point) { return !!point && BossPanel.isEnabled() && scene.hitReports(point.x, point.y); }
-  let overBoard = false, overArchive = null, overFolder = false, overProject = null;
-  function clearHover(){overBoard=false;overArchive=null;overFolder=false;overProject=null;}
+  let overBoard = false, overArchive = null, overFolder = false, overProject = null, overJournal = false, overAward = false;
+  function clearHover(){overBoard=false;overArchive=null;overFolder=false;overProject=null;overJournal=false;overAward=false;}
   function updateHover(){
     if(!mouse||drag||blocked()){clearHover();return;}
     const p=view.point(mouse.sx,mouse.sy);
@@ -439,7 +442,9 @@
     overBoard=!!point&&scene.hitBoard(point.x,point.y);
     overArchive=(point&&BossPanel.isEnabled()&&scene.hitArchive(point.x,point.y))||null;
     overFolder=overReports(point);
-    canvas.style.cursor=point&&(overProject||overBoard||overFolder||overArchive||Boss.hitTest(point.x,point.y)||
+    overJournal=!!point&&JournalWindow.hit(point.x,point.y);
+    overAward=!!point&&JournalWindow.enabled()&&scene.hitAward(point.x,point.y);
+    canvas.style.cursor=point&&(overProject||overBoard||overFolder||overJournal||overAward||overArchive||Boss.hitTest(point.x,point.y)||
       (BossPanel.isEnabled()&&office.freeOffice(point))||[...office.workers.values()].some(w=>w.hitTest(point.x,point.y)))?"pointer":"grab";
   }
   canvas.addEventListener("pointerleave",()=>{mouse=null;clearHover();});
@@ -477,7 +482,7 @@
     drawMini(world);
     const movingProjects = world.rooms.some(r=>[...r.seats,...r.lobby].some(s=>s.person.state==="working"&&!s.person.waiting));
     const motion = Math.max(office.motion(now), movingProjects ? 1 : 0), unread = People.unread(), reports = BossPanel.isEnabled();
-    const as = [canvas.width, canvas.height, scale, view.scale, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || (overProject?.empty?"empty"+overProject.slot:"")].join(" ");
+    const as = [canvas.width, canvas.height, scale, view.scale, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, overJournal, overAward, JournalWindow.revision(), unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || (overProject?.empty?"empty"+overProject.slot:"")].join(" ");
     if (motion < moved || as !== drawnAs) stale = true;        // what has just stopped is drawn at rest
     moved = motion;
     const wait = !motion ? 1000 : motion === 1 || document.querySelector("dialog[open]") ? 31 : 12;
@@ -487,8 +492,8 @@
     ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
     ctx.setTransform(k,0,0,k,-view.x*k,-view.y*k);
     if(v.y<LAYOUT.H&&v.y+v.h>0&&v.x<LAYOUT.W&&v.x+v.w>0){
-      scene.draw(ctx,{hover:overBoard,unread,extended:world.slots.length>0});
-      office.draw(ctx,now,{overArchive,reports,overReports:overFolder});
+      scene.draw(ctx,{hover:overBoard,unread,extended:world.slots.length>0,roi:JournalWindow.enabled(),overAward});
+      office.draw(ctx,now,{overArchive,reports,overReports:overFolder,overJournal});
     }
     ProjectMap.draw(ctx,now,world,overProject,v);
   }

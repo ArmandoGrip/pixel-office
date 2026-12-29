@@ -446,3 +446,6 @@ session. Keep generated assets and their source scripts in sync.
 ## License
 
 Licensed under the [MIT License](LICENSE).
+
+### Task journal and ROI
+See [docs/JOURNAL.md](docs/JOURNAL.md) for the boss journal, weekly ranking and review rules.

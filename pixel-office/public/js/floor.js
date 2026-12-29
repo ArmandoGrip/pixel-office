@@ -17,6 +17,8 @@ const LAYOUT = {
   ],
   // the picture on the wall behind the boss opens the task board
   board: { x: 1010, bottom: 120, w: 100, h: 76 },
+  // the existing framed award opens the weekly ROI ranking
+  award: { x: 922, bottom: 124, w: 66, h: 84 },
   // the bookshelf next to the boss opens the knowledge archive, the others the closed
   // sections of their departments (server/sections.mjs)
   archives: [

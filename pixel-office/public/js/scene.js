@@ -66,7 +66,7 @@ class Scene {
 
     // wall decor — all fully inside the wall band
     for (const x of windows) SPRITES.draw(ctx, "window", x, 138);
-    SPRITES.draw(ctx, "certificate", 922, 124);
+    SPRITES.draw(ctx, "certificate", LAYOUT.award.x, LAYOUT.award.bottom);
     const b = LAYOUT.board;
     SPRITES.draw(ctx, "chart", b.x, b.bottom);
     ctx.fillStyle = gradient(0, b.bottom + 2, 0, b.bottom + 17, "#f6d077", "#dfa63a");
@@ -173,6 +173,11 @@ class Scene {
     return Math.abs(x - b.x) <= b.w / 2 + 4 && y >= b.bottom - b.h - 4 && y <= b.bottom + 20;
   }
 
+  hitAward(x,y) {
+    const a=LAYOUT.award;
+    return Math.abs(x-a.x)<=a.w/2+3&&y>=a.bottom-a.h-3&&y<=a.bottom+17;
+  }
+
   /** the bookshelf at this point, or undefined */
   hitArchive(x, y) {
     return LAYOUT.archives.find(a => Math.abs(x - a.x) <= a.w / 2 + 2 && y >= a.bottom - a.h - 2 && y <= a.bottom);
@@ -206,12 +211,18 @@ class Scene {
   }
 
   /** unread: results nobody has opened yet */
-  draw(ctx, { hover = false, unread = 0, extended = false } = {}) {
+  draw(ctx, { hover = false, unread = 0, extended = false, roi = false, overAward = false } = {}) {
     if(this.extended!==extended){this.extended=extended;this.built=false;}
     if (!this.built) this.build();
     ctx.drawImage(this.layer, 0, 0, LAYOUT.W, LAYOUT.H);
     const b = LAYOUT.board, top = b.bottom - b.h;
     ctx.save();
+    if(roi){
+      const a=LAYOUT.award;
+      if(overAward){ctx.strokeStyle="#f0bd4a";ctx.lineWidth=3;ctx.beginPath();ctx.roundRect(a.x-a.w/2-2,a.bottom-a.h-2,a.w+4,a.h+4,7);ctx.stroke();}
+      ctx.fillStyle=overAward?"#ffe09b":"#f2c56b";ctx.beginPath();ctx.roundRect(a.x-28,a.bottom+2,56,15,4);ctx.fill();
+      ctx.fillStyle="#3a2c3c";ctx.font="bold 11px 'Segoe UI',sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";ctx.fillText("ROI · 7 Д",a.x,a.bottom+10);
+    }
     if (hover) {
       ctx.strokeStyle = "#f0bd4a";
       ctx.lineWidth = 3;
