@@ -96,3 +96,54 @@ test("marketing has three places; a team saved with the accountant gets it once"
   assert.ok(team.replace(before));
   assert.deepEqual(ids(createTeam(file)), before.map(m => m.id));
 });
+
+test("projects create a lead and real employees without consuming ordinary seats", () => {
+  const file = fileWith(), team = createTeam(file);
+  const a = team.createProject({name:"Core", leadName:"Роман", count:4, color:"#18A0AA"});
+  const b = team.createProject({name:"Nexus", leadName:"Анна", count:2, color:"#ff6633"});
+  assert.equal(team.members("").length, MAX_TEAM);
+  assert.equal(team.members(a.id).length, 5);
+  assert.equal(team.members(b.id).length, 3);
+  assert.equal(team.members(a.id).filter(m => m.projectLead).length, 1);
+  assert.equal(team.members(a.id).find(m => m.projectLead).name, "Роман");
+  assert.ok(team.members(a.id).every(m => m.section === "" && m.shirtColor === "#18a0aa"));
+  assert.equal(new Set(ids(team)).size, MAX_TEAM + 8);
+  assert.ok(team.replace(team.members("").slice(0, -1)));
+  const reopened = createTeam(file);
+  assert.deepEqual(reopened.projects(), [a, b]);
+  assert.deepEqual(reopened.members(a.id), team.members(a.id));
+  assert.equal(reopened.members("").length, MAX_TEAM - 1);
+});
+
+test("project input is bounded and duplicate names are rejected", () => {
+  const team = createTeam(fileWith());
+  const input = {name:"Test",leadName:"Lead",count:2,color:"#aabbcc"};
+  for (const bad of [{ count:0 },{ count:13 },{ count:2.5 },{ count:"2" },{ name:" " },{leadName:""},{color:"red"},{color:"#aabbcc\";alert(1)"}])
+    assert.throws(() => team.createProject({...input,...bad}));
+  team.createProject(input);
+  assert.throws(() => team.createProject({...input,name:" test "}));
+  for (let i=1;i<8;i++) team.createProject({...input,name:"Test "+i});
+  assert.throws(() => team.createProject({...input,name:"Ninth"}));
+  assert.equal(team.projects().length,8);
+});
+
+test("project edits keep agent IDs, session, roles and individual shirt colours", () => {
+  const file = fileWith(), team = createTeam(file);
+  const p = team.createProject({name:"Core",leadName:"Роман",count:2,color:"#abcdef"});
+  const members = team.members(p.id);
+  const sessionId = "11111111-2222-3333-4444-555555555555";
+  team.remember(members[1].id,sessionId,"/project");
+  const input = {name:"Core V2",leadName:"Майя",color:"#123456",members:members.map((m,i)=>({id:m.id,name:i===1?"Пётр":m.name,role:i===1?"QA":m.role,shirtColor:i===1?"#ff00ab":"#123456"}))};
+  assert.throws(() => team.editProject(p.id,{...input,members:input.members.slice(1)}));
+  assert.throws(() => team.editProject(p.id,{...input,members:input.members.map(m=>({...m,shirtColor:"bad"}))}));
+  team.editProject(p.id,input);
+  const reopened = createTeam(file);
+  assert.equal(reopened.project(p.id).name, "Core V2");
+  assert.deepEqual(reopened.members(p.id).map(m => m.id), members.map(m=>m.id));
+  assert.equal(reopened.members(p.id)[0].name,"Майя");
+  assert.equal(reopened.members(p.id)[1].name,"Пётр");
+  assert.equal(reopened.members(p.id)[1].role,"QA");
+  assert.equal(reopened.members(p.id)[1].shirtColor,"#ff00ab");
+  assert.equal(reopened.members(p.id)[1].sessionId,sessionId);
+  assert.equal(reopened.members(p.id)[1].folder,"/project");
+});

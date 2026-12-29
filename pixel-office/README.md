@@ -178,6 +178,25 @@ employees in their own offices. Subagents still come and go in the development r
 - Permissions are the same as for the boss. Shell commands stay blocked, so the
   system administrator prepares commands but does not run them.
 
+
+### Project rooms
+
+In `--tasks` mode, open **Проекты → Новый проект** to create a named room with a
+project lead and 1–12 dedicated employees, plus a shirt colour. There can be up
+to eight rooms. Switch rooms with the selector, or return to the common office.
+Click a person to assign an individual task; the project-task button preselects
+that room's team for the boss. Temporary project subagents appear in that room
+as well. The project lead is a real permanent employee who can take planning
+and coordination assignments. The existing task folder, permission modes and
+parallelism limit still apply.
+
+Use **Настроить** to change the room title, lead name, employee names/roles and
+shirt colours (individual or shared). Rooms and staff are saved in the local
+`team.json`; creating or editing them does not start Claude Code. Rooms organize
+the visible team and task routing, not data access: the knowledge archive is
+shared and file rights still depend on the selected folder and task mode.
+
+
 ### Handing work over
 
 When an employee is done, choose "Передать коллеге" in the window, or write "Отдай это

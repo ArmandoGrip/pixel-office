@@ -6,6 +6,7 @@
 <title>Pixel Office · Офис субагентов</title>
 <link rel="stylesheet" href="/css/office.css">
 <link rel="stylesheet" href="/css/dudu.css">
+<link rel="stylesheet" href="/css/projects.css">
 </head>
 <body>
   <header id="topbar">
@@ -18,6 +19,7 @@
       <span id="session-label" class="session-label"></span>
       <span id="agent-count" class="pill pill-dim">Сотрудников: 0</span>
       <button id="zoom-reset" class="top-btn hidden" type="button">Весь офис</button>
+      <button id="projects-open" class="top-btn hidden" type="button">Проекты</button>
       <button id="team-open" class="top-btn hidden" type="button">Команда</button>
       <button id="archive-open" class="top-btn hidden" type="button">Архив</button>
       <button id="reports-open" class="top-btn hidden" type="button">Отчёты</button>
@@ -28,6 +30,16 @@
 
   <main id="stage-wrap">
     <canvas id="stage" width="1920" height="1080"></canvas>
+    <section id="project-view" class="hidden" aria-label="Проектная комната">
+      <div class="project-toolbar">
+        <button id="project-home" class="top-btn" type="button">← Общий офис</button>
+        <label>Комната <select id="project-select"></select></label>
+        <button id="project-create" class="top-btn" type="button">+ Новый проект</button>
+        <button id="project-edit" class="top-btn hidden" type="button">Настроить</button>
+        <button id="project-task" class="top-btn hidden" type="button">Дать задачу проекту</button>
+      </div>
+      <div id="project-room" class="project-room"></div>
+    </section>
 
     <div id="offline-hint" class="overlay hidden">
       <div class="card">
@@ -38,6 +50,23 @@
     </div>
   </main>
 
+  <dialog id="project-dialog" class="win" aria-labelledby="project-title">
+    <div class="win-head"><h2 id="project-title">Новый проект</h2><button id="project-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-body">
+      <form id="project-form">
+        <div class="project-form-grid">
+          <label>Название проекта<input id="project-name" required maxlength="60" placeholder="Например, Migration"></label>
+          <label>Имя руководителя<input id="project-lead" required maxlength="40" placeholder="Руководитель проекта"></label>
+          <label id="project-count-label">Количество агентов (без руководителя)<input id="project-count" type="number" min="1" max="12" value="4" required></label>
+          <label>Цвет футболок<input id="project-color" type="color" value="#407bc0"></label>
+        </div>
+        <div id="project-members" class="project-members"></div>
+        <p class="win-note">Руководитель и агенты работают только по выданным им задачам. Создание комнаты не расходует токены. Архив знаний остаётся общим.</p>
+        <p id="project-error" class="win-error hidden" role="alert"></p>
+        <button id="project-save" class="win-primary" type="submit">Создать комнату</button>
+      </form>
+    </div>
+  </dialog>
   <dialog id="worker-dialog" class="win" aria-labelledby="worker-title">
     <div class="win-head">
       <h2 id="worker-title">—</h2>
@@ -121,6 +150,8 @@
         <label for="boss-file">Файлы (до 10, вместе до 25 МБ)</label>
         <input id="boss-file" type="file" multiple>
         <ul id="boss-files"></ul>
+        <label for="boss-project">Команда проекта</label>
+        <select id="boss-project"><option value="">Общий офис</option></select>
         <label for="boss-folder">Папка проекта</label>
         <select id="boss-folder"></select>
         <div class="boss-models">
@@ -274,6 +305,7 @@
   <script src="/js/windows.js"></script>
   <script src="/js/archive.js"></script>
   <script src="/js/reports.js"></script>
+  <script src="/js/projects.js"></script>
   <script src="/js/main.js"></script>
   <script src="/js/dudu.js"></script>
 </body>

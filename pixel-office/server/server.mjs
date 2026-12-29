@@ -91,7 +91,7 @@ function syncTeam() {
   for (const m of team.list()) {
     const id = "st-" + m.id;
     const a = old.get(id) || { id, staff: true, threadId: null, direct: false, state: "idle", text: "", task: "", history: [], turns: [], no: null, since: Date.now(), spawnedAt: Date.now() };
-    agents.set(id, Object.assign(a, { name: m.name, role: m.role, about: m.about, look: m.look, model: m.model, section: m.section }));
+    agents.set(id, Object.assign(a, { name: m.name, role: m.role, about: m.about, look: m.look, model: m.model, section: m.section, projectId: m.projectId || "", projectLead: !!m.projectLead, shirtColor: m.shirtColor || "" }));
   }
   for (const [id, a] of rest) agents.set(id, a);
 }
@@ -119,7 +119,7 @@ const pick = list => list[Math.floor(Math.random() * list.length)];
 const isFree = a => a.staff && a.state !== "working" && !a.waiting && !a.walk;
 
 function stroll() {
-  const staff = [...agents.values()].filter(a => a.staff);
+  const staff = [...agents.values()].filter(a => a.staff && !a.projectId);
   const free = staff.filter(isFree);
   // most of the team stays at work, and nobody walks while no page is open
   if (!sseClients.size || !free.length || staff.length - free.length >= Math.ceil(staff.length / 2)) return;
@@ -221,7 +221,7 @@ function publicAgent(a) {
     id: a.id, name: a.name, state: a.state, text: a.text,
     task: a.task, history: [...(a.history || [])],
     no: a.no || null, turns: a.turns || [], waiting: !!a.waiting, since: a.since || null,
-    staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man", model: a.model || "", section: a.section || "", walk: a.walk || null,
+    staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man", model: a.model || "", section: a.section || "", projectId: a.projectId || "", projectLead: !!a.projectLead, shirtColor: a.shirtColor || "", walk: a.walk || null,
   };
 }
 
@@ -230,6 +230,7 @@ function snapshot() {
     agents: [...agents.values()].map(publicAgent),
     sessionActive, sessionLabel, demo: DEMO || !!REPLAY,
     sections: SECTIONS.map(({ id, title, folder, seats }) => ({ id, title, folder, seats })), seats: GENERAL_SEATS,
+    projects: team?.projects() || [],
     tasks: TASKS, taskList: boss ? boss.tasks() : DEMO ? DEMO_TASKS : [], busy: boss ? boss.jobs() : [],
   };
 }
@@ -637,7 +638,7 @@ function claudeAgent(info, bossTask) {
   if (a || Date.now() - info.mtime > CLAUDE_STALE_MS) return a;
   const name = String(info.meta.description || info.meta.agentType || "agent-" + ++anonCounter);
   const employee = boss && agents.get(String(info.meta.agentType || "").replace(/^staff-/, "st-"));
-  if (employee && employee.staff && employee.state !== "working" && !employee.waiting) {
+  if (employee && employee.staff && bossTask && (employee.projectId || "") === (bossTask.projectId || "") && employee.state !== "working" && !employee.waiting) {
     const task = bossTask;
     staffThreads.set(info.id, employee.id);
     assign(employee, { no: task.n, threadId: info.id, direct: false, task: name });
@@ -652,13 +653,14 @@ function claudeAgent(info, bossTask) {
     id: "cc-" + info.id, name, threadId: info.id, state: "working",
     text: "Приступаю к работе…", task: name, history: [], spawnedAt: Date.now(),
     no: bossTask ? bossTask.n : null,
+    projectId: bossTask?.projectId || "", shirtColor: team?.project(bossTask?.projectId)?.color || "",
   };
   // A fork starts with a copy of its parent's history: skip that part.
   if (info.meta.agentType === "fork") {
     try { a.bornAt = fs.statSync(info.file).birthtimeMs || 0; } catch { /* gone */ }
   }
   agents.set(a.id, a);
-  broadcast("spawn", { id: a.id, name, state: "working", task: a.task, no: a.no });
+  broadcast("spawn", { id: a.id, name, state: "working", task: a.task, no: a.no, projectId: a.projectId, shirtColor: a.shirtColor });
   return a;
 }
 

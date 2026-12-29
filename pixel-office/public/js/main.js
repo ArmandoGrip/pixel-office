@@ -35,6 +35,7 @@
       if (snapshot.demo) setConn("pill-ok", "Демо");
       else setConn("pill-ok", "Прямой эфир");
       BossPanel.snapshot(snapshot);
+      ProjectRooms.snapshot(snapshot);
     }
     // below the canvas, so it can never cover the boss
     const idle = gotSnapshot && [...People.all.values()].every(p => p.staff && p.state === "idle" && !p.waiting);
@@ -44,6 +45,7 @@
       : BossPanel.isEnabled() ? "Нажмите на босса или на постоянного сотрудника, чтобы дать задачу. Колесо мыши приближает офис"
       : "Сейчас никто не работает. Сотрудники придут, когда Codex или Claude Code запустит субагентов";
     Boss.invite(idle && BossPanel.isEnabled() && !BossPanel.isRunning());
+    ProjectRooms.refresh();
   }
 
   /* ------------------------------------------------------------ SSE */
@@ -51,6 +53,7 @@
 
   /** make the picture in the office match what is known about a worker */
   function place(p) {
+    if (p.projectId) return; // project members have their own room, not a seat in the common office
     const seen = People.isSeen(p), latest = TaskBoard.latest();
     if (p.staff) {
       // the secretary sits at the entrance, the others have offices
@@ -92,6 +95,7 @@
 
   /** a walk nobody asked for never takes away someone who brings a result */
   function startWalk(p) {
+    if (p.projectId) return false;
     const w = office.get(p.id), host = p.walk.host && office.get(p.walk.host);
     const unread = p.state !== "idle" && !People.isSeen(p);
     if (!w || p.state === "working" || (p.walk.auto && unread) || (p.walk.host && !(host && host.state === "idle"))) {
@@ -155,9 +159,9 @@
           break;
         case "spawn": {
           const p = { id: msg.id, name: msg.name, no: msg.no || null, task: msg.task || msg.name,
-            state: "working", waiting: false, history: [], turns: [], text: "" };
+            state: "working", waiting: false, history: [], turns: [], text: "", projectId: msg.projectId || "", shirtColor: msg.shirtColor || "" };
           People.all.set(p.id, p);
-          office.spawn(p.id, p.name, p.no).setText("Приступаю к работе…");
+          if (!p.projectId) office.spawn(p.id, p.name, p.no).setText("Приступаю к работе…");
           changed(p);
           break;
         }
@@ -187,7 +191,7 @@
             person.state = "working"; person.waiting = false;
             if (w && w.state === "leaving") { office.remove(w.id); w = null; }
             if (w) w.onRecalled();
-            else office.spawn(person.id, person.name, person.no);
+            else if (!person.projectId) office.spawn(person.id, person.name, person.no);
           } else if (msg.state === "completed") {
             person.state = "completed";
             if (w && msg.summary) w.setText(msg.summary);
@@ -213,7 +217,7 @@
           if (!person) break;
           const w = office.get(msg.id);
           person.walk = msg.walk;
-          if (!w || person.state === "working") break;
+          if (!w || person.state === "working") { changed(person); break; }
           if (msg.walk) startWalk(person);
           else if (["resting", "rest_walk"].includes(w.state)) {
             w.goHome();
@@ -250,6 +254,7 @@
   WorkerWindow.onRead(p => {
     office.get(p.id)?.onRead(performance.now());
     TaskBoard.render();
+    ProjectRooms.refresh();
   });
 
   /* zoom with the wheel, move by dragging; x, y is the top left corner shown */
