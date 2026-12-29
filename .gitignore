@@ -19,3 +19,6 @@ dudu-state.json
 *.keystore
 *.kdbx
 .journal/
+
+secretary-config.json
+secretary-state.json

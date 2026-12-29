@@ -339,9 +339,9 @@ rm "$HOME/Library/LaunchAgents/ai.pixeloffice.bridge.plist"
 
 [MIT](LICENSE)
 
-## Уведомления Dudu
+## Секретарь и уведомления
 
-Локальные уведомления ClickUp и Google Calendar: [настройка и демо](docs/DUDU.md).
+[Реестр ClickUp и записки шефу](docs/SECRETARY.md); [прежняя конфигурация ClickUp/Calendar](docs/DUDU.md) остаётся источником.
 
 ### Журнал задач и ROI
 См. [инструкцию](docs/JOURNAL.md): журнал на столе босса, недельный рейтинг по диплому и оценка результатов.

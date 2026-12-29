@@ -244,7 +244,7 @@ function readJson(req) {
  * hooks: task(task), busy(jobs), walk({ids, kind, ms, back}) -> text, runEnd(task, reason), replyQueued/replyStart(id, text),
  *        replyEnd(id, reason), staffStart(id, task, text), staffRecord(id, record), teamChanged()
  */
-export function createBoss({ folder, claudeBin, projectsDir, origins, team, archive, usage, findAgent, hooks, copiesDir, parallel = 3, authorized = () => false }) {
+export function createBoss({ folder, claudeBin, projectsDir, origins, team, archive, usage, secretary, findAgent, hooks, copiesDir, parallel = 3, authorized = () => false }) {
   const firstFolder = folder ? path.resolve(folder) : null;
   const tasks = [];                         // kept until the server stops
   const fileDirs = new Map();               // task number -> folder with its attachments
@@ -883,6 +883,14 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       else if (pathname === "/api/boss/pr") send(200, await publish(await readJson(req)));
       else if (pathname === "/api/boss/discard") send(200, await discard(await readJson(req)));
       else if (pathname === "/api/boss/walk") send(200, walk(await readJson(req)));
+      else if (pathname === "/api/boss/secretary/state") {const b=await readJson(req);send(200,secretary.snapshot(b?.summary===true));}
+      else if (pathname === "/api/boss/secretary/config") {
+        const b=await readJson(req);
+        try{secretary.configure(b);}catch(e){throw new HttpError(400,"Не удалось сохранить настройки: "+(e.code?"проверьте локальный файл":e.message));}
+        send(200,secretary.snapshot(true));
+      }
+      else if (pathname === "/api/boss/secretary/refresh") {await readJson(req);void secretary.poll(true);send(200,secretary.snapshot(true));}
+      else if (pathname === "/api/boss/secretary/read") {const b=await readJson(req);secretary.readBriefs(b?.ids);send(200,secretary.snapshot(true));}
       else if (pathname === "/api/boss/journal") {
         const body=await readJson(req);
         if(body?.summary===true){const {ranking}=journal.report({days:7});send(200,{ranking});}

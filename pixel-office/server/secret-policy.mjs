@@ -6,7 +6,7 @@ import path from "node:path";
 import os from "node:os";
 import { hasSecret } from "./archive.mjs";
 
-const SECRET_NAME = /(?:^|\.)env(?:\.|$)|^(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|\.?(?:npmrc|pypirc|netrc|pgpass)|credentials(?:\.json)?|service[-_]?account.*\.json|dudu-(?:config|google|state)\.json|google-workspace-config\.json|secrets?\.(?:json|ya?ml|toml|ini)|\.credentials\.json)$|\.(?:pem|key|pfx|p12|p8|jks|keystore|kdbx?|ppk|ovpn)$/i;
+const SECRET_NAME = /(?:^|\.)env(?:\.|$)|^(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|\.?(?:npmrc|pypirc|netrc|pgpass)|credentials(?:\.json)?|service[-_]?account.*\.json|dudu-(?:config|google|state)\.json|secretary-(?:config|state)\.json|google-workspace-config\.json|secrets?\.(?:json|ya?ml|toml|ini)|\.credentials\.json)$|\.(?:pem|key|pfx|p12|p8|jks|keystore|kdbx?|ppk|ovpn)$/i;
 const SECRET_DIR = /^(?:\.git|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.claude|\.codex|\.docker|\.password-store)$/i;
 const EXAMPLE = /\.(?:example|sample|template|dist)$/i;
 // Permit obvious environment templates, not files that only look like key templates.
@@ -106,8 +106,8 @@ export function secretDenyRules(extra=[]) {
 }
 export function privateRoots(home=os.homedir(),extra=[]) {
   const root=path.join(home,".pixel-office");
-  const list=[path.join(root,"auth"),path.join(root,"google-workspace"),path.join(root,"dudu-config.json"),path.join(root,"dudu-google.json"),path.join(root,"dudu-state.json"),...extra];
-  return [...new Set(list.flatMap(p=>{try{return [path.resolve(p),fs.realpathSync(p)];}catch{return[path.resolve(p)];}}))];
+  const list=[path.join(root,"auth"),path.join(root,"google-workspace"),path.join(root,"dudu-config.json"),path.join(root,"dudu-google.json"),path.join(root,"dudu-state.json"),path.join(root,"secretary-config.json"),path.join(root,"secretary-state.json"),process.env.DUDU_CONFIG,process.env.DUDU_STATE,...extra];
+  return [...new Set(list.filter(Boolean).flatMap(p=>{try{return [path.resolve(p),fs.realpathSync(p)];}catch{return[path.resolve(p)];}}))];
 }
 // Explicit environment allowlist. Provider credential variables are the only
 // deliberate exception when the installed Claude CLI needs its own API login.

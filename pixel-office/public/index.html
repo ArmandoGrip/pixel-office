@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pixel Office · Офис субагентов</title>
 <link rel="stylesheet" href="/css/office.css">
-<link rel="stylesheet" href="/css/dudu.css">
+<link rel="stylesheet" href="/css/secretary.css">
 <link rel="stylesheet" href="/css/projects.css">
 <link rel="stylesheet" href="/css/journal.css">
 </head>
@@ -25,6 +25,7 @@
       <button id="projects-open" class="top-btn hidden" type="button">Проекты</button>
       <button id="team-open" class="top-btn hidden" type="button">Команда</button>
       <button id="archive-open" class="top-btn hidden" type="button">Архив</button>
+      <button id="secretary-open" class="top-btn hidden" type="button">Секретарь</button>
       <button id="journal-open" class="top-btn hidden" type="button">Журнал и ROI</button>
       <button id="reports-open" class="top-btn hidden" type="button">Отчёты</button>
       <button id="tasks-open" class="top-btn" type="button">Доска задач</button>
@@ -81,7 +82,7 @@
   <dialog id="worker-dialog" class="win" aria-labelledby="worker-title">
     <div class="win-head">
       <h2 id="worker-title">—</h2>
-      <span id="worker-state" class="pill">—</span><button id="worker-roi" class="top-btn hidden" type="button">ROI —</button>
+      <span id="worker-state" class="pill">—</span><button id="worker-roi" class="top-btn hidden" type="button">ROI —</button><button id="worker-clickup" class="top-btn hidden" type="button">План ClickUp</button>
       <button id="worker-close" class="win-close" type="button" aria-label="Закрыть">×</button>
     </div>
     <div class="win-body">
@@ -300,28 +301,40 @@
     </div>
   </dialog>
 
-  <dialog id="dudu-dialog" aria-labelledby="dudu-title">
-    <div class="dudu-head"><h2 id="dudu-title">Dudu · Уведомления</h2><button id="dudu-close" type="button" aria-label="Закрыть">×</button></div>
-    <div id="dudu-off" hidden>
-      <p>Уведомления выключены: сервер запущен без флага <code>--dudu</code>. Остановите сервер (Ctrl+C) и запустите его так:</p>
-      <p><code>node server\server.mjs --tasks . --dudu</code></p>
-      <p>Посмотреть на примере, без ClickUp и Google Calendar:</p>
-      <p><code>node server\server.mjs --demo --dudu-demo --port 8792</code></p>
-      <p>Как подключить свои задачи и календарь, написано в <code>docs\DUDU.md</code>.</p>
+  <dialog id="secretary-dialog" class="win" aria-labelledby="secretary-title">
+    <div class="win-head"><h2 id="secretary-title">Секретарь · ClickUp</h2><button id="secretary-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-body">
+      <p id="secretary-health" class="win-note" role="status"></p>
+      <p id="secretary-error" class="win-error hidden" role="alert"></p>
+      <div class="usage-period" role="group" aria-label="Раздел секретаря">
+        <button id="secretary-tab-notes" type="button">Записки шефу</button>
+        <button id="secretary-tab-today" type="button">Сегодня</button>
+        <button id="secretary-tab-register" type="button">Реестр задач</button>
+        <button id="secretary-tab-settings" type="button">Настройки</button>
+      </div>
+      <section id="secretary-notes-pane"><p class="win-note">Новые записи появляются после полной синхронизации, календарь и упоминания переносятся из прежнего источника. Первая синхронизация не создаёт сотни записок.</p><div id="secretary-notes"></div><button id="secretary-read" class="win-close" type="button">Отметить записки прочитанными</button></section>
+      <section id="secretary-today-pane" class="hidden">
+        <div id="secretary-briefs"></div><div id="secretary-agenda"></div>
+      </section>
+      <section id="secretary-register-pane" class="hidden">
+        <div class="secretary-controls"><label>Область <select id="secretary-scope"><option value="all">Все без дублей</option><option value="personal">Мои (Owner / исполнитель)</option><option value="board">Доска команды</option></select></label><label>Статус <select id="secretary-filter"><option value="open">В работе / открытые</option><option value="all">Все</option><option value="done">Завершённые</option><option value="cancelled">Отменённые / отклонённые</option></select></label><label>Поиск <input id="secretary-search" type="search" placeholder="Название, исполнитель"></label></div>
+        <div id="secretary-register"></div>
+      </section>
+      <section id="secretary-settings-pane" class="hidden">
+        <p class="win-note">Используется уже настроенный локальный источник ClickUp. Токен не вводится здесь и не передаётся агентам. Задачи только читаются.</p>
+        <form id="secretary-config">
+          <label>ID досок ClickUp (ID списков, через запятую) <input id="secretary-boards" required placeholder="123456789"></label>
+          <label>ID полей Owner (через запятую) <input id="secretary-owners" required placeholder="UUID поля Owner"></label>
+          <div class="secretary-controls"><label>Утренний план <input id="secretary-morning" type="time" required value="09:00"></label><label>Вечерние итоги <input id="secretary-evening" type="time" required value="18:00"></label></div>
+          <button type="submit" class="win-primary">Сохранить и синхронизировать</button>
+        </form>
+        <p class="win-note">Проверка примерно каждые 5 минут, утренний и вечерний отчёт по местному времени компьютера. Если офис выключен, записки появятся после запуска.</p>
+      </section>
     </div>
-    <div id="dudu-health" role="status"></div>
-    <div id="dudu-list"></div>
-    <div class="dudu-foot" id="dudu-foot"><span>Локальные данные, только чтение</span><button id="dudu-read" type="button">Прочитать все</button></div>
+    <div class="win-foot"><button id="secretary-refresh" class="win-close" type="button">Обновить из ClickUp</button></div>
   </dialog>
-  <!-- Dudu stands below the canvas, so that he never covers the office -->
   <div id="bottom-bar">
     <footer id="hint">Нажмите на сотрудника, чтобы прочитать результат, на картину за боссом, чтобы открыть доску задач, на шкаф, чтобы открыть архив, на папку у секретаря, чтобы увидеть расход токенов, или на босса, чтобы дать задачу</footer>
-    <div id="dudu-panel" hidden>
-      <button id="dudu-toggle" type="button" aria-haspopup="dialog">
-        <span class="dudu-avatar" aria-hidden="true"></span>
-        <span><strong>Dudu</strong><span id="dudu-count" aria-label="Непрочитанные">0</span><span id="dudu-bubble" role="status">Подключение…</span></span>
-      </button>
-    </div>
   </div>
 
   <script src="/js/floor.js"></script>
@@ -336,11 +349,11 @@
   <script src="/js/archive.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/journal.js"></script>
+  <script src="/js/secretary.js"></script>
   <script src="/js/project-map.js"></script>
   <script src="/js/projects.js"></script>
   <script src="/js/camera.js"></script>
   <script src="/js/main.js"></script>
-  <script src="/js/dudu.js"></script>
   <script src="/js/session.js"></script>
 </body>
 </html>

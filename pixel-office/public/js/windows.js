@@ -167,6 +167,7 @@ const WorkerWindow = (() => {
     $("worker-title").textContent = (person.no && person.state !== "idle" ? `№${person.no} · ` : "") + person.name
       + (person.role ? ", " + person.role.toLowerCase() : "");
     JournalWindow.showWorker(person);
+    SecretaryWindow.worker(person);
     $("worker-task-box").classList.toggle("hidden", person.staff && !person.no);
     $("worker-progress").classList.toggle("hidden", person.staff && !person.no);
     $("worker-task").textContent = person.task || "Описание задачи не указано";
