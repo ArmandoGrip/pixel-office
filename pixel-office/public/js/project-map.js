@@ -130,7 +130,7 @@ const ProjectMap = (() => {
     text(ctx,"РУКОВОДИТЕЛЬ",x+w/2,y+94,268,16,"#efe6ff");
     for(const seat of room.seats) {
       const p=seat.person,bob=working(p)?Math.sin(now/280+p.name.length)*1.6:0;
-      SPRITES.draw(ctx,"desk",seat.x,seat.y);
+      Workstations.draw(ctx,p,seat.x,seat.y);
       SPRITES.draw(ctx,"chair",seat.x-8,seat.y+18);
       drawPerson(ctx,p,"upper_back",seat.x-8,seat.y+4,58,bob);
       statusPlate(ctx,p,seat.x,seat.y+25,seat.lead?210:174);

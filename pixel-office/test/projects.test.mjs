@@ -171,6 +171,12 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
     assert.equal((await api("/journal/assess",assessment)).status,409);
     journal=await (await api("/journal",{summary:true})).json();
     const roi=journal.ranking.find(p=>p.id===lead.id);assert.equal(roi.roi,140);assert.equal(roi.net,350);
+    assert.equal((await api("/journal/tasks",{days:0},{Cookie:""})).status,401);
+    const taskOnly=await (await api("/journal/tasks",{days:0})).json();
+    const history=taskOnly.entries.find(e=>e.id===recorded.id);assert.ok(history);
+    assert.equal(taskOnly.ranking,undefined);assert.equal(history.reviews,undefined);assert.equal(history.tokens,undefined);
+    assert.equal(history.revision,undefined);assert.ok(history.title&&history.people.length);
+
     assert.equal(journal.entries,undefined);
     assert.ok(!JSON.stringify(await (await api("/archive/list",{})).json()).includes(".journal"));
     assert.notEqual((await api("/archive/read",{path:".journal/"+recorded.id+".json"})).status,200);

@@ -719,7 +719,7 @@ class Office {
       ents.push({
         y: d.y,
         draw: () => {
-          SPRITES.draw(ctx, "desk", d.x, d.y);
+          Workstations.draw(ctx,owners.get(d),d.x,d.y);
           if (reports && d === LAYOUT.staffDesks[LAYOUT.secretary]) Scene.reportsFolder(ctx, overReports);
           if (owners.has(d)) this.drawNameplate(ctx, owners.get(d));
         },

@@ -40,7 +40,7 @@ const ProjectRooms = (() => {
     const [status, cls] = People.status(p);
     const portrait = html("span", "project-portrait");
     const sprite = html("img", "project-sprite"); sprite.alt = ""; avatar(sprite, p);
-    const desk = html("img", "project-desk"); desk.alt = ""; desk.src = "/assets/desk.svg";
+    const desk = html("img", "project-desk"); desk.alt = ""; desk.src = Workstations.asset(p); desk.title = Workstations.label(p);
     portrait.append(sprite, desk);
     const badge = html("span", "pill " + cls, status);
     button.append(portrait, html("strong", "project-agent-name", p.name), html("span", "project-role", p.role || "Временный субагент"), badge);

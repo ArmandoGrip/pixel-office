@@ -12,6 +12,7 @@ function harness() {
   const context = vm.createContext({JournalWindow:{enabled:()=>true,label:()=>"ROI —",tone:()=>"#8c8b9b"},People:people,TaskBoard:{latest:()=>1},LAYOUT:base,
     Scene:{planks:(ctx,x,y,w,h)=>draws.push({floor:{x,y,w,h}}),wall:(ctx,w)=>draws.push({wall:w}),sign:(ctx,x,y,label)=>draws.push({label,x,y}),entrance:(ctx,x,y)=>draws.push({entrance:{x,y}})},
     SPRITES:{draw:(ctx,sprite,x,y)=>draws.push({sprite,x,y})}, ProjectRooms:{spriteUrl:()=>new Promise(()=>{})} });
+  vm.runInContext(fs.readFileSync(new URL("../public/js/workstations.js",import.meta.url),"utf8"),context);
   const map=vm.runInContext(source+"\nProjectMap",context);
   const ctx=new Proxy({}, {get(target,key) {
     if(key==="measureText")return s=>({width:s.length*8});
@@ -86,6 +87,8 @@ test("temporary agents occupy the project's lobby and rendering keeps real room 
   map.draw(ctx,100,world);
   assert.ok(draws.some(d=>d.label===p.name));
   assert.ok(draws.some(d=>d.label==="ROI —"));
+  assert.ok(draws.some(d=>d.sprite==="desk_manager"));
+  assert.ok(draws.some(d=>d.sprite==="desk_general"));
   assert.ok(draws.some(d=>d.label==="РУКОВОДИТЕЛЬ"));
   assert.ok(draws.some(d=>d.label==="Коридор"));
   assert.ok(draws.some(d=>d.label==="Свободная комната"));
@@ -97,7 +100,7 @@ test("temporary agents occupy the project's lobby and rendering keeps real room 
   assert.equal(side.length,2);
   assert.equal(side[0].y1,room.door.y0);
   assert.equal(side[1].y0,room.door.y1);
-  assert.equal(draws.filter(d=>d.sprite==="desk").length,4);
+  assert.equal(draws.filter(d=>d.sprite?.startsWith("desk_")).length,4);
   assert.ok(draws.some(d=>d.label?.includes("+2")));
 });
 
@@ -121,4 +124,14 @@ test("removing rooms compacts the map and never resurrects deleted project worke
   assert.equal(world.rooms[0].seats.length,3);assert.equal(world.slots.length,2);assert.equal(world.H,2430);
   assert.equal(map.focus(p.id),null);assert.equal(map.focus(r.id),null);
   map.sync([]);assert.equal(map.world().H,base.H);assert.equal(map.world().slots.length,0);
+});
+
+test("project desk equipment follows a live role edit while seat geometry stays unchanged",()=>{
+ const {map,people,draws,ctx}=harness(),p=project(1),[lead,member]=staff(p,1);member.role="DevOps";
+ people.all.set(lead.id,lead);people.all.set(member.id,member);map.sync([p]);
+ let room=map.world().rooms[0],seat=room.seats.find(s=>s.person.id===member.id);const at=[seat.x,seat.y];
+ map.draw(ctx,100,map.world());assert.ok(draws.some(d=>d.sprite==="desk_devops"&&d.x===at[0]&&d.y===at[1]));
+ member.role="QA";draws.length=0;map.draw(ctx,100,map.world());
+ assert.ok(draws.some(d=>d.sprite==="desk_qa"&&d.x===at[0]&&d.y===at[1]));
+ assert.ok(!draws.some(d=>d.sprite==="desk_devops"));
 });
