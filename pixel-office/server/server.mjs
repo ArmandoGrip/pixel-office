@@ -157,7 +157,7 @@ const boss = TASKS ? createBoss({
   origins: new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]),
   findAgent: id => {
     const a = agents.get(id);
-    return a && { id: a.id, threadId: a.threadId, no: a.no, busy: a.state === "working", staff: !!a.staff, direct: !!a.direct };
+    return a && { id: a.id, threadId: a.threadId, no: a.no, busy: a.state === "working", staff: !!a.staff, direct: !!a.direct, name: a.name, turns: a.turns || [] };
   },
   hooks: {
     task: task => broadcast("task-update", { item: task }),

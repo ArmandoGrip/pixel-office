@@ -13,9 +13,9 @@ const PLACES = [["billiard", /бильярд/], ["game", /пристав|тел�
   ["chaise", /шезлонг/], ["pouf", /пуф/], ["", /отдых|отдох|передох|перерыв/]];
 const DEFAULT_MS = 5 * 60e3, MAX_MS = 60 * 60e3;
 
-const plain = s => String(s).toLowerCase().replace(/ё/g, "е");
+export const plain = s => String(s).toLowerCase().replace(/ё/g, "е");
 
-function matches(word, member) {
+export function matches(word, member) {
   const name = plain(member.name).split(/\s+/)[0], stem = name.replace(/[аеиоуыэюяйь]$/, "");
   if (stem.length > 1 && word.startsWith(stem) && word.length <= name.length + 2) return true;
   return plain(member.role).split(/[^\p{L}]+/u).some(r => r.length >= 6 && r.slice(0, 6) === word.slice(0, 6));
