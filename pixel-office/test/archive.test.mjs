@@ -73,3 +73,14 @@ test("search finds other forms of a word, in names and in texts", t => {
   assert.deepEqual(archive.search("отчет").map(f => f.path), ["Nexus/Отчёт.md"]);
   assert.deepEqual(archive.search("нет такого"), []);
 });
+
+test("search sees what was changed after the last one", t => {
+  const { base, archive } = fresh(t), file = path.join(base, "archive", "a.md");
+  fs.writeFileSync(file, "Первая строка\n  Очередь ЗАДАЧ\n");
+  assert.deepEqual(archive.search("очередь"), [{ path: "a.md", lines: [{ n: 2, text: "Очередь ЗАДАЧ" }] }]);
+  fs.writeFileSync(file, "Совсем другое\n");
+  assert.deepEqual(archive.search("очередь"), []);
+  assert.equal(archive.search("другое").length, 1);
+  fs.rmSync(file);
+  assert.deepEqual(archive.search("другое"), []);
+});

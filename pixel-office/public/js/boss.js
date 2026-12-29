@@ -216,6 +216,7 @@ const BossPanel = (() => {
     },
     update(task) { tasks.set(task.n, task); renderTask(); },
     setBusy(value) { busy = value || []; renderTask(); },
+    jobsOf: task => busy.filter(j => j.no === task.n),
     isEnabled: () => enabled,
     isRunning: () => busy.some(j => !j.waiting),
   };

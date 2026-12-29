@@ -139,6 +139,8 @@ function gitBranch(folder) {
   }
 }
 
+const sessionCwd = new Map();                 // transcript -> its folder, which never changes
+
 /** folders of local Claude Code sessions, most recent first */
 function sessionFolders(projectsDir) {
   const found = [];
@@ -153,11 +155,15 @@ function sessionFolders(projectsDir) {
         if (!best || t > best.t) best = { file, t };
       }
       if (!best) continue;
-      const fd = fs.openSync(best.file, "r"), buf = Buffer.alloc(262144);
-      const n = fs.readSync(fd, buf, 0, buf.length, 0);
-      fs.closeSync(fd);
-      const m = /"cwd":("(?:[^"\\]|\\.)*")/.exec(buf.toString("utf8", 0, n));
-      if (m) found.push({ path: JSON.parse(m[1]), t: best.t });
+      if (!sessionCwd.has(best.file)) {
+        const fd = fs.openSync(best.file, "r"), buf = Buffer.alloc(262144);
+        const n = fs.readSync(fd, buf, 0, buf.length, 0);
+        fs.closeSync(fd);
+        const m = /"cwd":("(?:[^"\\]|\\.)*")/.exec(buf.toString("utf8", 0, n));
+        if (!m) continue;                     // not written yet
+        sessionCwd.set(best.file, JSON.parse(m[1]));
+      }
+      found.push({ path: sessionCwd.get(best.file), t: best.t });
     } catch { /* unreadable */ }
   }
   return found.sort((a, b) => b.t - a.t).map(f => f.path);
@@ -769,7 +775,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       else if (pathname === "/api/boss/pr") send(200, await publish(await readJson(req)));
       else if (pathname === "/api/boss/discard") send(200, await discard(await readJson(req)));
       else if (pathname === "/api/boss/walk") send(200, walk(await readJson(req)));
-      else if (pathname === "/api/boss/usage") { await readJson(req); usage.refresh(); send(200, usage.report()); }
+      else if (pathname === "/api/boss/usage") { await readJson(req); await usage.refresh(); send(200, usage.report()); }
       else if (pathname.startsWith("/api/boss/archive/")) send(200, archiveApi(pathname.slice(18), (await readJson(req)) || {}));
       else throw new HttpError(404, "Не найдено");
     } catch (e) {

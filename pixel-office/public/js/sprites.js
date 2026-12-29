@@ -97,5 +97,36 @@ const SPRITES = (() => {
     ctx.restore();
   }
 
-  return { load, setScale, get, draw };
+  /* Signs and speech bubbles have a blurred shadow and measured text, which is slow
+     to draw, yet they look the same for a long time. The second time in a row they
+     are kept as a picture made at the very same screen pixels, so nothing changes. */
+  const stamps = new Map();
+  let view = "";
+
+  /** paint(ctx) must stay inside the box x, y, w, h; key names everything it depends on */
+  function stamp(ctx, key, x, y, w, h, paint) {
+    const m = ctx.getTransform(), now = [m.a, m.b, m.c, m.d, m.e, m.f].join(" ");
+    if (now !== view || stamps.size > 300) { view = now; stamps.clear(); }
+    const id = [key, x, y, w, h].join("|");
+    let s = stamps.get(id);
+    if (!s) {
+      if (s === undefined) stamps.set(id, null);
+      else {
+        const left = Math.floor(m.a * x + m.e), top = Math.floor(m.d * y + m.f), c = document.createElement("canvas");
+        c.width = Math.ceil(m.a * (x + w) + m.e) - left;
+        c.height = Math.ceil(m.d * (y + h) + m.f) - top;
+        const to = c.getContext("2d");
+        to.setTransform(m.a, 0, 0, m.d, m.e - left, m.f - top);
+        paint(to);
+        stamps.set(id, s = { c, left, top });
+      }
+    }
+    if (!s) { paint(ctx); return; }
+    ctx.save();
+    ctx.setTransform(1, 0, 0, 1, 0, 0);
+    ctx.drawImage(s.c, s.left, s.top);
+    ctx.restore();
+  }
+
+  return { load, setScale, get, draw, stamp };
 })();

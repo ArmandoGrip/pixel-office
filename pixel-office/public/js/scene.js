@@ -140,6 +140,10 @@ class Scene {
 
   /** the name of a room or the role of an employee, centered at x */
   static sign(ctx, x, y, text, max = 264) {
+    SPRITES.stamp(ctx, "sign " + text, x - max / 2 - 30, y - 32, max + 60, 64, c => Scene.paintSign(c, x, y, text, max));
+  }
+
+  static paintSign(ctx, x, y, text, max) {
     ctx.save();
     ctx.font = "bold 17px 'Segoe UI','Helvetica Neue',sans-serif";
     let t = text;

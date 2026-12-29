@@ -13,6 +13,8 @@
  *  - A conversation is always counted as a whole and replaces its earlier sums, so
  *    a continued one is never added twice. One answer takes several lines in a
  *    transcript, all with the same message id; it counts once.
+ *  - Transcripts are read in small pieces, and only what was added since the last
+ *    time, so that the page never waits for a long one.
  *  - Sums never go down: a transcript that is gone or cut keeps what was counted.
  */
 import crypto from "node:crypto";
@@ -44,15 +46,41 @@ function textOf(rec) {
   return typeof c === "string" ? c : Array.isArray(c) ? c.filter(x => x && x.type === "text").map(x => x.text || "").join("\n") : "";
 }
 
-function* records(file, wanted) {
-  let text = "";
-  try { text = fs.readFileSync(file, "utf8"); } catch { return; }
-  for (const line of text.split("\n")) {
-    if (!wanted.test(line)) continue;
-    let rec;
-    try { rec = JSON.parse(line); } catch { continue; }   // still being written
-    if (rec && typeof rec === "object") yield rec;
-  }
+const CHUNK = 1024 * 1024, TAIL = 64;
+const NOTHING = Buffer.alloc(0);
+
+/** the records of a transcript from the byte `from` on; between the pieces others may work.
+    Returns the byte after the last whole line and the bytes before it, by which a file that was written anew is noticed */
+async function read(file, wanted, visit, { offset: from = 0, tail = NOTHING } = {}, restart = () => {}) {
+  const fh = await fs.promises.open(file, "r");
+  try {
+    if (tail.length) {
+      const was = Buffer.alloc(tail.length), { bytesRead } = await fh.read(was, 0, was.length, from - was.length);
+      if (bytesRead < was.length || !was.equals(tail)) { restart(); from = 0; tail = NOTHING; }
+    }
+    const take = buf => {
+      for (const line of buf.toString("utf8").split("\n")) {
+        if (!wanted.test(line)) continue;
+        let rec;
+        try { rec = JSON.parse(line); } catch { continue; }
+        if (rec && typeof rec === "object") visit(rec);
+      }
+    };
+    let parts = [], pos = from;                           // the line begun in the earlier pieces
+    for (;;) {
+      const buf = Buffer.allocUnsafe(CHUNK), { bytesRead } = await fh.read(buf, 0, CHUNK, pos);
+      if (!bytesRead) break;
+      pos += bytesRead;
+      const piece = buf.subarray(0, bytesRead), end = piece.lastIndexOf(10) + 1;
+      if (!end) { parts.push(piece); continue; }
+      const whole = Buffer.concat([...parts, piece.subarray(0, end)]);
+      take(whole);
+      from += whole.length;
+      tail = Buffer.from(whole.subarray(-TAIL));
+      parts = [piece.subarray(end)];
+    }
+    return { offset: from, tail, rest: Buffer.concat(parts) };
+  } finally { await fh.close(); }
 }
 
 /** team: see team.mjs */
@@ -60,6 +88,7 @@ export function createUsage({ archiveRoot, projectsDir, team }) {
   const dir = path.join(archiveRoot, ".usage");
   const office = crypto.randomUUID().slice(0, 8);         // task numbers start again with every server
   const book = new Map();                                 // session id -> its record
+  const files = new Map();                                // transcript -> {offset, tail, messages}, what was read already
   fs.mkdirSync(dir, { recursive: true, mode: 0o700 });
   for (const name of fs.readdirSync(dir)) {
     const id = name.replace(/\.json$/, "");
@@ -107,23 +136,38 @@ export function createUsage({ archiveRoot, projectsDir, team }) {
     return staff ? member(staff[1]) : { who: "sub", name: String(meta.description || meta.agentType || "Субагент").slice(0, 120), role: "" };
   }
 
+  /** message id -> {u, model, at} of a transcript, null if it cannot be read */
+  async function messagesOf(file) {
+    const old = files.get(file) || { messages: new Map() };
+    const add = to => r => {
+      const m = r.message, u = m && m.usage;
+      if (r.type === "assistant" && u && m.id) to.set(m.id, { u, model: String(m.model || ""), at: to.get(m.id)?.at || Date.parse(r.timestamp) || 0 });
+    };
+    try {
+      const { offset, tail, rest } = await read(file, /"usage"/, add(old.messages), old, () => old.messages.clear());
+      files.set(file, { offset, tail, messages: old.messages });
+      if (!rest.length) return old.messages;
+      // the last line may be whole already, only without its end; it is read again the next time
+      const messages = new Map(old.messages);
+      try { add(messages)(JSON.parse(rest.toString("utf8"))); } catch { /* still being written */ }
+      return messages;
+    } catch { files.delete(file); return null; }
+  }
+
   /** counts one conversation from its transcripts; true if something is new */
-  function count(id, file) {
+  async function count(id, file) {
     const rec = book.get(id), parts = [{ id: "main", file, meta: null }, ...listTranscripts(file)];
     const seen = parts.map(p => { try { return `${p.id}:${fs.statSync(p.file).size}`; } catch { return p.id; } }).join(" ");
     const mark = crypto.createHash("sha256").update(seen).digest("hex").slice(0, 16);
     if (rec.mark === mark) return false;
+    for (const part of parts) part.messages = await messagesOf(part.file) || new Map();
     const taken = new Set();                              // a fork begins with a copy of its parent's messages
     for (const part of parts) {
-      const messages = new Map();
-      for (const r of records(part.file, /"usage"/)) {
-        const m = r.message, u = m && m.usage;
-        if (r.type !== "assistant" || !u || !m.id || taken.has(m.id)) continue;
-        messages.set(m.id, { u, model: String(m.model || ""), at: messages.get(m.id)?.at || Date.parse(r.timestamp) || rec.runs[0].at });
-      }
       const sums = new Map();
-      for (const [mid, { u, model, at }] of messages) {
+      for (const [mid, { u, model, at: written }] of part.messages) {
+        if (taken.has(mid)) continue;
         taken.add(mid);
+        const at = written || rec.runs[0].at;
         const row = { input: number(u.input_tokens), output: number(u.output_tokens), cacheRead: number(u.cache_read_input_tokens), cacheWrite: number(u.cache_creation_input_tokens) };
         if (!total([row])) continue;
         let run = 0;
@@ -140,21 +184,23 @@ export function createUsage({ archiveRoot, projectsDir, team }) {
   }
 
   /** office conversations from before the counting, or whose record is lost */
-  function recover(id, file) {
+  async function recover(id, file) {
     let head = "";
     try {
-      const fd = fs.openSync(file, "r"), buf = Buffer.alloc(HEAD);
-      head = buf.toString("utf8", 0, fs.readSync(fd, buf, 0, HEAD, 0));
-      fs.closeSync(fd);
+      const fh = await fs.promises.open(file, "r");
+      try {
+        const buf = Buffer.alloc(HEAD), { bytesRead } = await fh.read(buf, 0, HEAD, 0);
+        head = buf.toString("utf8", 0, bytesRead);
+      } finally { await fh.close(); }
     } catch { return; }
     if (!/"entrypoint":"sdk-/.test(head)) return;         // started by hand, not by the office
     const known = team.list().find(m => m.sessionId === id);
     if (!known && !head.includes('"content":' + JSON.stringify(BOSS_TASK).slice(0, -1)) && !head.includes("Напоминание о твоей роли:") && !head.includes("mcp__archive__archive_")) return;
     let owner = known ? member(known.id) : null;
     const runs = [];
-    for (const r of records(file, /"type":"user"/)) {
+    await read(file, /"type":"user"/, r => {
       const text = textOf(r), at = Date.parse(r.timestamp);
-      if (r.type !== "user" || r.isMeta || !text || /^\s*<|^\[Request interrupted/.test(text) || !at) continue;
+      if (r.type !== "user" || r.isMeta || !text || /^\s*<|^\[Request interrupted/.test(text) || !at) return;
       if (!runs.length && text.startsWith(BOSS_TASK)) {
         owner = BOSS;
         runs.push({ id: "old-" + id, title: titleOf(text.slice(BOSS_TASK.length)), at });
@@ -163,18 +209,23 @@ export function createUsage({ archiveRoot, projectsDir, team }) {
         if (said && !known) owner = m ? member(m.id) : { who: "gone-" + said[1], name: said[1], role: said[2] };
         runs.push({ id: `old-${id}-${runs.length}`, title: titleOf(said ? text.split("\n\nСообщение пользователя:\n\n").slice(1).join(" ") : text), at });
       }
-    }
-    if (!runs.length) return;
+    });
+    if (!runs.length || book.has(id)) return;             // or it was continued in the meantime
     book.set(id, { v: 1, owner: owner || { who: "gone", name: "Сотрудник, имя не сохранилось", role: "" }, runs, files: {} });
-    count(id, file);
+    await count(id, file);
   }
 
   /** everything Claude Code has written since the last time */
-  function refresh() {
+  async function readNew() {
     for (const [id, file] of transcripts()) {
-      try { if (book.has(id)) count(id, file); } catch (e) { console.warn("[pixel-office] usage:", e.message); }
+      try { if (book.has(id)) await count(id, file); } catch (e) { console.warn("[pixel-office] usage:", e.message); }
     }
   }
+
+  // one after another; those who ask while others wait share the next turn
+  let turn = Promise.resolve(), next = null;
+  const queued = work => (turn = turn.then(work));
+  const refresh = () => (next ||= queued(() => { next = null; return readNew(); }));
 
   return {
     dir,
@@ -189,12 +240,12 @@ export function createUsage({ archiveRoot, projectsDir, team }) {
     },
     refresh,
     /** once, when the server starts */
-    recover() {
+    recover: () => queued(async () => {
       for (const [id, file] of transcripts()) {
-        try { if (!book.has(id)) recover(id, file); } catch (e) { console.warn("[pixel-office] usage:", e.message); }
+        try { if (!book.has(id)) await recover(id, file); } catch (e) { console.warn("[pixel-office] usage:", e.message); }
       }
-      refresh();
-    },
+      await readNew();
+    }),
     /** {tasks: [{id, title, at}], rows: [{task, who, name, role, day, model, input, output, cacheRead, cacheWrite, calls}]} */
     report() {
       const tasks = new Map(), rows = [];
