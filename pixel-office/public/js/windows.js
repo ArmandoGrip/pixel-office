@@ -432,7 +432,7 @@ const TeamWindow = (() => {
     sending = false;
   });
   function open() {
-    list.replaceChildren(...[...People.all.values()].filter(p => p.staff)
+    list.replaceChildren(...[...People.all.values()].filter(p => p.staff && !p.projectId)
       .map(p => row({ ...p, id: p.id.replace(/^st-/, "") })));
     refresh(); showError("");
     dialog.showModal();

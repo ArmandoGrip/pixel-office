@@ -125,8 +125,8 @@ ${m.about}
 const sectionTools = (m, asked) => SECTIONS.flatMap(s => (s.id === m?.section ? toolsOf(s.id) : asked.includes(s) ? toolsOf(s.id, true) : []));
 
 /** permanent employees as subagent types the boss can choose from */
-const staffAgents = (team, tools, asked) => JSON.stringify(Object.fromEntries(team.map(m => ["staff-" + m.id, {
-  description: `${m.name}, ${m.role}. ${m.about.slice(0, 300)}`, prompt: STAFF_PROMPT(m, asked), tools: [...tools.split(",").filter(t => t !== "Agent"), ...ARCHIVE_TOOLS, ...sectionTools(m, asked)], model: m.model,
+const staffAgents = (team, tools, asked, projectName = "") => JSON.stringify(Object.fromEntries(team.map(m => ["staff-" + m.id, {
+  description: `${m.name}, ${m.role}. ${m.about.slice(0, 300)}`, prompt: STAFF_PROMPT(m, asked) + (projectName ? "\nНазвание проектной комнаты: " + JSON.stringify(projectName) : ""), tools: [...tools.split(",").filter(t => t !== "Agent"), ...ARCHIVE_TOOLS, ...sectionTools(m, asked)], model: m.model,
 }])));
 
 export function findClaude(custom) {
@@ -418,6 +418,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       asked: sections the user's message opens for reading, see sections.mjs */
   function launch(job, { cli, task, args, input, asked = [], hooks: guards = [], onText, onRecord, onEnd }) {
     const { direct } = job, mode = MODES[task.mode], dir = fileDirs.get(task.n);
+    const roster = team.members(task.projectId);
     // the project copy of the colleague whose work was handed over
     const theirs = copies.get(sources.get(task.n))?.cwd, more = theirs && isDir(theirs) ? [theirs] : [];
     const member = direct ? team.get(job.agentId.replace(/^st-/, "")) : null, who = direct ? member?.name : "Босс и субагенты";
@@ -435,7 +436,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const argv = [...cli.slice(1), "-p", "--output-format", "stream-json", "--verbose",
       "--restricted", "--strict-mcp-config", "--mcp-config", JSON.stringify(mcp), "--permission-mode", mode.permission,
       "--tools", tools, "--allowedTools", [direct ? READ_TOOLS.replace("Agent,", "") : READ_TOOLS, ...ARCHIVE_TOOLS, ...closed].join(","),
-      ...(!direct && team.list().length ? ["--agents", staffAgents(team.list(), mode.tools, asked)] : []), ...args, "--add-dir", dir, ...more];
+      ...(!direct && roster.length ? ["--agents", staffAgents(roster, mode.tools, asked, team.project(task.projectId)?.name)] : []), ...args, "--add-dir", dir, ...more];
     argv.push("--model", task.model, "--fallback-model", FALLBACK);
     const pre = direct ? [] : [...guards, { matcher: "Agent", hooks: [{ type: "command", command: process.execPath, args: [AGENT_MODEL, task.subModel] }] },
       { matcher: `mcp__(${SECTIONS.map(s => s.id).join("|")})__.*`, hooks: [{ type: "command", command: process.execPath, args: [SECTION_GUARD, JSON.stringify(sectionRules)] }] }];
@@ -531,7 +532,9 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const model = modelFrom(body.model, DEFAULT_MODEL), subModel = modelFrom(body.subModel, "");
     const place = placeFor(body.folder, body.mode);
     const files = filesFrom(body);
-    const walk = !files.length && parseWalk(prompt, team.list());
+    const projectId = typeof body.projectId === "string" ? body.projectId : "";
+    if (projectId && !team.project(projectId)) throw new HttpError(400, "Проект не найден");
+    const walk = !files.length && parseWalk(prompt, team.members(projectId));
     if (walk) return { ok: true, note: hooks.walk(walk) };
     if (mode === "pr" && !place.branch) throw new HttpError(400, "В этой папке нет git. Выберите папку проекта");
     claude();
@@ -540,7 +543,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const task = {
       n: tasks.length + 1, status: "waiting", queue: "", sessionId: crypto.randomUUID(), task: prompt,
       folder: place.path, branch: place.branch, mode, model, subModel, modelNote: "", files: names.map(n => path.basename(n)),
-      text: "", startedAt: Date.now(), endedAt: null, team: [],
+      text: "", startedAt: Date.now(), endedAt: null, team: [], projectId,
     };
     fileDirs.set(task.n, dir);
     tasks.push(task);
@@ -551,10 +554,11 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
 
   function runTask(job, prompt, names) {
     const { task } = job;
+    const roster = team.members(task.projectId);
     update(task, { status: "running", queue: "", startedAt: Date.now() });
     prepared(job, cli => launch(job, {
       cli, task,
-      args: ["--session-id", task.sessionId, "--append-system-prompt", INSTRUCTIONS + modelsHint(task.subModel) + (team.list().length ? STAFF_HINT : "") + (task.mode === "pr" ? PR_HINT : "") + ARCHIVE_HINT + ARCHIVE_BOSS_HINT + SECTIONS_BOSS_HINT(team.list())],
+      args: ["--session-id", task.sessionId, "--append-system-prompt", INSTRUCTIONS + modelsHint(task.subModel) + (roster.length ? STAFF_HINT : "") + (task.projectId ? "\nПользователь выбрал проектную комнату. Используй её постоянных сотрудников, в том числе руководителя для координации и проверки. Не подключай сотрудников других проектов без явного поручения." : "") + (task.mode === "pr" ? PR_HINT : "") + ARCHIVE_HINT + ARCHIVE_BOSS_HINT + SECTIONS_BOSS_HINT(roster)],
       asked: askedSections(prompt),
       input: "Задача от пользователя:\n\n" + prompt
         + (names.length ? "\n\nПриложенные файлы (прочитай их через Read, передай пути субагентам):\n" + names.join("\n") : ""),
@@ -600,9 +604,9 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const task = agent && tasks.find(t => t.n === agent.no);
     if (!task) throw new HttpError(404, "Такого сотрудника нет");
     const files = filesFrom(body);
-    const walk = agent.staff && !files.length && parseWalk(message, team.list(), agent.id.replace(/^st-/, ""));
+    const walk = agent.staff && !files.length && parseWalk(message, team.members(team.get(agent.id.replace(/^st-/, ""))?.projectId || task.projectId), agent.id.replace(/^st-/, ""));
     if (walk) return { ok: true, note: hooks.walk(walk) };
-    const to = parseHandoff(message, team.list(), agent.staff ? agent.id.replace(/^st-/, "") : null);
+    const to = parseHandoff(message, team.members(task.projectId), agent.staff ? agent.id.replace(/^st-/, "") : null);
     if (to) return handoff({ agent: agent.id, to: "st-" + to, message, files: body.files });
     if (task.pr && task.pr.state === "removed") throw new HttpError(409, "Копия проекта для этой задачи удалена. Дайте новую задачу");
     if (agent.busy || jobs.some(j => j.agentId === agent.id)) throw new HttpError(409, "Сотрудник ещё занят");
@@ -627,7 +631,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       hooks.replyEnd(agentId, why);
     };
     if (!member) { ended("Этого сотрудника больше нет в команде"); finish(job); return; }
-    const asked = askedSections(message), role = STAFF_PROMPT(member, asked) + (task.mode === "pr" ? PR_HINT : "");
+    const asked = askedSections(message), project = team.project(member.projectId), role = STAFF_PROMPT(member, asked) + (project ? "\nНазвание проектной комнаты: " + JSON.stringify(project.name) : "") + (task.mode === "pr" ? PR_HINT : "");
     // a conversation belongs to a folder; elsewhere the employee starts a new one
     const inCopy = task.mode === "pr";
     const last = inCopy ? task.sessionId : member.folder === task.folder && member.sessionId;
@@ -654,7 +658,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const agent = findAgent(String(body.agent || ""));
     if (!agent || !agent.staff) throw new HttpError(404, "Такого сотрудника нет");
     const files = filesFrom(body);
-    const walk = !files.length && parseWalk(message, team.list(), agent.id.replace(/^st-/, ""));
+    const walk = !files.length && parseWalk(message, team.members(team.get(agent.id.replace(/^st-/, ""))?.projectId), agent.id.replace(/^st-/, ""));
     if (walk) return { ok: true, note: hooks.walk(walk) };
     if (!Object.hasOwn(MODES, body.mode)) throw new HttpError(400, "Неизвестный режим");
     const place = placeFor(body.folder, body.mode);
@@ -670,7 +674,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const own = names.slice(theirs.length);
     const task = {
       n: tasks.length + 1, status: "waiting", queue: "", sessionId: null, task: message, folder: place.path, branch: place.branch,
-      mode, model, subModel: "", modelNote: "", files: names.map(n => path.basename(n)), text: "", startedAt: Date.now(), endedAt: null, staff: agent.id, team: [agent.id],
+      mode, model, subModel: "", modelNote: "", files: names.map(n => path.basename(n)), text: "", startedAt: Date.now(), endedAt: null, staff: agent.id, team: [agent.id], projectId: team.get(agent.id.replace(/^st-/, ""))?.projectId || "",
     };
     fileDirs.set(task.n, dir);
     if (from) sources.set(task.n, from.source);
@@ -729,9 +733,20 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const crowded = team.crowded(items);
     if (crowded !== null) throw new HttpError(400, `${crowded ? `В отделе «${sectionById(crowded)?.title}»` : "В общем офисе"} мест: ${seatsOf(crowded)}. Посадите кого-нибудь в другой кабинет`);
     if (jobs.length) throw new HttpError(409, "Команду можно менять, когда никто не работает");
+    if (items.some(m => team.get(m?.id)?.projectId)) throw new HttpError(400, "Проектных сотрудников настраивают в комнатах");
     if (!team.replace(items)) throw new HttpError(400, "У каждого сотрудника должны быть имя и роль");
     hooks.teamChanged();
     return { ok: true };
+  }
+
+  function saveProject(body) {
+    if (jobs.length) throw new HttpError(409, "Проектные комнаты можно настраивать, когда никто не работает");
+    let project;
+    try {
+      project = body?.id ? team.editProject(body.id, body) : team.createProject(body);
+    } catch (e) { if (e.code) throw e; throw new HttpError(400, e.message); }
+    hooks.teamChanged();
+    return { ok: true, project };
   }
 
   /** stops the work on one task, or takes it out of the queue */
@@ -829,6 +844,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       else if (pathname === "/api/boss/staff") send(200, staffTask(await readJson(req)));
       else if (pathname === "/api/boss/handoff") send(200, handoff(await readJson(req)));
       else if (pathname === "/api/boss/team") send(200, saveTeam(await readJson(req)));
+      else if (pathname === "/api/boss/project") send(200, saveProject(await readJson(req)));
       else if (pathname === "/api/boss/stop") send(200, stop(await readJson(req)));
       else if (pathname === "/api/boss/changes") send(200, await changes(await readJson(req)));
       else if (pathname === "/api/boss/pr") send(200, await publish(await readJson(req)));

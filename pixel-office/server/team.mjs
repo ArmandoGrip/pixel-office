@@ -10,6 +10,9 @@ import { isModel, modelForRole } from "./models.mjs";
 import { MAX_TEAM, sectionById, SECTIONS, seatsOf } from "./sections.mjs";
 
 export { MAX_TEAM };
+export const MAX_PROJECTS = 8, MAX_PROJECT_AGENTS = 12;
+const validId = id => typeof id === "string" && /^[a-z0-9]{1,24}$/.test(id);
+const color = value => typeof value === "string" && /^#[0-9a-f]{6}$/i.test(value) ? value.toLowerCase() : null;
 const LIMITS = { name: 40, role: 60, about: 1500 };
 
 const EXAMPLE = [
@@ -35,13 +38,27 @@ const clean = (v, max) => (typeof v === "string" ? v.replace(/[\u0000-\u0009\u00
 
 export function createTeam(file) {
   let list = EXAMPLE.map(m => ({ ...m }));
+  let projects = [];
   let known = EXAMPLE.map(m => m.id);        // sample employees this team has been offered
   try {
     const saved = JSON.parse(fs.readFileSync(file, "utf8"));
     // the first releases saved a bare list
     const items = Array.isArray(saved) ? saved : saved && saved.team;
     if (Array.isArray(items)) {
-      list = seated(items.map(normal).filter(Boolean));
+      const savedProjects = Array.isArray(saved.projects) ? saved.projects : [];
+      projects = savedProjects.slice(0, MAX_PROJECTS).map(p => ({
+        id: validId(p?.id) ? p.id : "", name: clean(p?.name, 60), color: color(p?.color),
+      })).filter((p, i, all) => p.id && p.name && p.color && all.findIndex(x => x.id === p.id) === i);
+      const common = items.filter(m => !m?.projectId).map(normal).filter(Boolean);
+      list = seated(common);
+      for (const project of projects) {
+        const members = items.filter(m => m?.projectId === project.id).map(normal).filter(Boolean);
+        const lead = members.find(m => m.projectLead);
+        if (!lead) continue;
+        const employees = members.filter(m => !m.projectLead).slice(0, MAX_PROJECT_AGENTS);
+        for (const member of [lead, ...employees]) if (!list.some(m => m.id === member.id)) list.push(member);
+      }
+      projects = projects.filter(p => list.some(m => m.projectId === p.id && m.projectLead));
       known = Array.isArray(saved.known) ? saved.known.filter(id => typeof id === "string") : known.filter(id => !ADDED[id]);
       welcome();
     }
@@ -49,7 +66,7 @@ export function createTeam(file) {
     if (e.code !== "ENOENT") console.warn(`[pixel-office] Не удалось прочитать ${file}: ${e.message}`);
   }
 
-  function hasRoom(people, section) { return people.filter(m => m.section === section).length < seatsOf(section); }
+  function hasRoom(people, section) { return people.filter(m => !m.projectId && m.section === section).length < seatsOf(section); }
 
   /** teams saved before the sections: whoever has the role gets the room, if it is free */
   function seated(people) {
@@ -66,7 +83,7 @@ export function createTeam(file) {
   function welcome() {
     for (const m of EXAMPLE) {
       if (known.includes(m.id)) continue;
-      if (!list.some(x => x.id === m.id || ADDED[m.id]?.test(x.role))) {
+      if (!list.some(x => !x.projectId && (x.id === m.id || ADDED[m.id]?.test(x.role)))) {
         if (!hasRoom(list, m.section)) {
           console.warn(`[pixel-office] Для сотрудника «${m.role}» нет свободного кабинета. Уберите кого-нибудь в окне «Команда» и перезапустите сервер.`);
           continue;
@@ -80,10 +97,15 @@ export function createTeam(file) {
   function normal(m) {
     if (!m || typeof m !== "object") return null;
     const out = {
-      id: /^[a-z0-9]{1,24}$/.test(m.id) ? m.id : crypto.randomBytes(6).toString("hex"),
+      id: validId(m.id) ? m.id : crypto.randomBytes(6).toString("hex"),
       name: clean(m.name, LIMITS.name), role: clean(m.role, LIMITS.role), about: clean(m.about, LIMITS.about), look: m.look === "woman" ? "woman" : "man",
     };
-    if (m.section === "" || sectionById(m.section)) out.section = m.section;
+    if (validId(m.projectId) && projects.some(p => p.id === m.projectId)) {
+      out.projectId = m.projectId;
+      out.projectLead = m.projectLead === true;
+      out.shirtColor = color(m.shirtColor) || projects.find(p => p.id === m.projectId).color;
+      out.section = ""; // a project is not a closed archive department
+    } else if (m.section === "" || sectionById(m.section)) out.section = m.section;
     out.model = isModel(m.model) ? m.model : modelForRole(out.role);   // teams saved before the choice have none
     if (/^[0-9a-f-]{36}$/.test(m.sessionId) && typeof m.folder === "string") {
       out.sessionId = m.sessionId; out.folder = m.folder;
@@ -94,16 +116,63 @@ export function createTeam(file) {
   function save() {
     fs.mkdirSync(path.dirname(file), { recursive: true });
     const tmp = file + ".tmp";
-    fs.writeFileSync(tmp, JSON.stringify({ known, team: list }, null, 2), { mode: 0o600 });
+    fs.writeFileSync(tmp, JSON.stringify({ known, team: list, projects }, null, 2), { mode: 0o600 });
     fs.renameSync(tmp, file);
   }
 
   return {
     list: () => list,
     get: id => list.find(m => m.id === id),
+    projects: () => projects.map(p => ({ ...p, count: list.filter(m => m.projectId === p.id && !m.projectLead).length })),
+    project: id => projects.find(p => p.id === id),
+    members: id => list.filter(m => id ? m.projectId === id : !m.projectId),
+    /** Create a room plus its lead and a team of real, idle employees. No Claude calls. */
+    createProject(input) {
+      if (!input || typeof input !== "object") throw new Error("Неверные настройки проекта");
+      const name = clean(input.name, 60), leadName = clean(input.leadName, LIMITS.name), shirtColor = color(input.color);
+      const count = input.count;
+      if (!name || !leadName || !shirtColor || !Number.isInteger(count) || count < 1 || count > MAX_PROJECT_AGENTS)
+        throw new Error("Нужны название, имя руководителя, цвет и от 1 до 12 агентов");
+      if (projects.length >= MAX_PROJECTS) throw new Error("Не больше 8 проектных комнат");
+      if (projects.some(p => p.name.toLocaleLowerCase() === name.toLocaleLowerCase()))
+        throw new Error("Проект с таким названием уже есть");
+      const id = crypto.randomBytes(8).toString("hex"), project = { id, name, color: shirtColor };
+      const member = (name, role, about, projectLead, look = "man") => ({
+        id: crypto.randomBytes(8).toString("hex"), name, role, about, look, section: "",
+        model: modelForRole(role), projectId: id, projectLead, shirtColor,
+      });
+      const lead = member(leadName, "Руководитель проекта", "Координирует работу проекта, составляет план, распределяет ответственность и проверяет результаты; сам не запускает других агентов.", true);
+      const employees = Array.from({ length: count }, (_, i) =>
+        member(`Агент ${i + 1}`, "Исполнитель проекта", "Выполняет порученную часть задачи проекта, проверяет результат и сообщает о блокерах.", false, i % 2 ? "woman" : "man"));
+      const previous = list, previousProjects = projects;
+      list = [...list, lead, ...employees]; projects = [...projects, project];
+      try { save(); } catch (e) { list = previous; projects = previousProjects; throw e; }
+      return { ...project, count };
+    },
+    /** Change room name and lead name; set a common or individual shirt colour. Never remove conversations. */
+    editProject(id, input) {
+      const project = projects.find(p => p.id === id);
+      if (!project || !input || typeof input !== "object") throw new Error("Проект не найден");
+      const name = clean(input.name, 60), leadName = clean(input.leadName, LIMITS.name), shirtColor = color(input.color);
+      if (!name || !leadName || !shirtColor) throw new Error("Нужны название, имя руководителя и цвет");
+      if (projects.some(p => p.id !== id && p.name.toLocaleLowerCase() === name.toLocaleLowerCase()))
+        throw new Error("Проект с таким названием уже есть");
+      const members = list.filter(m => m.projectId === id);
+      const edits = input.members;
+      if (!Array.isArray(edits) || edits.length !== members.length || new Set(edits.map(m => m?.id)).size !== members.length)
+        throw new Error("Обновите список сотрудников проекта");
+      const changed = new Map(edits.map(m => [m?.id, { name: clean(m?.name, LIMITS.name), role: clean(m?.role, LIMITS.role), shirtColor: color(m?.shirtColor) }]));
+      if (members.some(m => !changed.get(m.id)?.name || !changed.get(m.id)?.role || !changed.get(m.id)?.shirtColor))
+        throw new Error("У каждого сотрудника должны быть имя, роль и цвет");
+      const previous = list, previousProjects = projects;
+      list = list.map(m => m.projectId !== id ? m : { ...m, ...changed.get(m.id), ...(m.projectLead ? { name: leadName, role: "Руководитель проекта" } : {}) });
+      projects = projects.map(p => p.id === id ? { ...p, name, color: shirtColor } : p);
+      try { save(); } catch (e) { list = previous; projects = previousProjects; throw e; }
+      return { ...projects.find(p => p.id === id), count: members.length - 1 };
+    },
     /** the section with more people than places, "" for the common office, or null */
     crowded(items) {
-      const people = items.map(i => ({ section: i?.section ?? list.find(m => m.id === i?.id)?.section ?? "" }));
+      const people = items.filter(i => !this.get(i?.id)?.projectId).map(i => ({ section: i?.section ?? list.find(m => m.id === i?.id)?.section ?? "" }));
       return ["", ...SECTIONS.map(s => s.id)].find(s => people.filter(p => p.section === s).length > seatsOf(s)) ?? null;
     },
     /** replaces the list; the conversation of a kept employee goes on */
@@ -111,13 +180,13 @@ export function createTeam(file) {
       const seen = new Set();
       const next = items.map(item => {
         const id = item && item.id;
-        const old = list.find(m => m.id === id);
-        const m = normal({ ...item, id: old ? old.id : undefined, model: (item && item.model) || (old && old.model), section: item?.section ?? old?.section ?? "", sessionId: old && old.sessionId, folder: old && old.folder });
+        const old = list.find(m => m.id === id && !m.projectId);
+        const m = normal({ ...item, projectId: undefined, id: old ? old.id : undefined, model: (item && item.model) || (old && old.model), section: item?.section ?? old?.section ?? "", sessionId: old && old.sessionId, folder: old && old.folder });
         return m && !seen.has(m.id) && seen.add(m.id) ? m : null;
       });
       if (next.includes(null)) return false;
       const before = list;
-      list = next;
+      list = [...next, ...before.filter(m => m.projectId)];
       try { save(); } catch (e) { list = before; throw e; }
       return true;
     },

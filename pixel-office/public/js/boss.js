@@ -189,7 +189,8 @@ const BossPanel = (() => {
     }
   }
 
-  function open() {
+  function open(projectId = "") {
+    $("boss-project").value = typeof projectId === "string" ? projectId : "";
     showError(""); showNote("");
     if (!dialog.open) dialog.showModal();
     load();
@@ -201,11 +202,11 @@ const BossPanel = (() => {
     sending = true; showError(""); showNote(""); renderTask();
     try {
       const res = await api("/task", {
-        prompt: $("boss-prompt").value, folder: $("boss-folder").value,
+        projectId: $("boss-project").value, prompt: $("boss-prompt").value, folder: $("boss-folder").value,
         mode: form.elements.mode.value, files: await files.data(), model: $("boss-model").value, subModel: $("boss-submodel").value,
       });
-      const folder = $("boss-folder").value;
-      form.reset(); $("boss-model").value = "sonnet"; files.clear(); $("boss-folder").value = folder; renderFolder();
+      const folder = $("boss-folder").value, project = $("boss-project").value;
+      form.reset(); $("boss-project").value = project; $("boss-model").value = "sonnet"; files.clear(); $("boss-folder").value = folder; renderFolder();
       showNote(res.note || (res.waiting ? `Задача №${res.n} встала в очередь. Можно дать следующую.` : `Босс взял задачу №${res.n}. Можно дать следующую.`));
     } catch (e) { showError(e.message); }
     sending = false; renderTask();
@@ -225,6 +226,9 @@ const BossPanel = (() => {
     open, api, toBase64, stopButton, isActive,
     snapshot(s) {
       sections = s.sections || []; seats = s.seats || 7;
+      const projectSelect = $("boss-project"), oldProject = projectSelect.value;
+      projectSelect.replaceChildren(new Option("Общий офис", ""), ...(s.projects || []).map(p => new Option(p.name, p.id)));
+      if ([...projectSelect.options].some(o => o.value === oldProject)) projectSelect.value = oldProject;
       enabled = !!s.tasks; show("team-open", enabled); show("archive-open", enabled); show("reports-open", enabled); busy = s.busy || [];
       tasks.clear(); for (const t of s.taskList || []) tasks.set(t.n, t);
       renderTask(); if (dialog.open) load();
