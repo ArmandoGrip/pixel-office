@@ -197,11 +197,23 @@ and diagrams in `~/.pixel-office/archive` (`--archive FOLDER`), outside the proj
   does not catch everything and skips files put into the folder by hand.
 - The page needs the key from the terminal. Files are not encrypted or backed up.
 
+### Claude models
+
+- The boss runs on Sonnet by default and picks a model for each temporary subagent: Haiku
+  for simple parts, Sonnet for the main work, Opus for hard ones. Both can be changed for
+  one task in the boss's window.
+- Permanent employees use the model set in the "Команда" window. The sample secretary starts
+  on Haiku, the architect and cyber security on Opus, the others on Sonnet. An employee's
+  window can change it for one task.
+- If a model is not available, Claude Code goes on with another one: Sonnet instead of Haiku
+  or Opus, Opus instead of Sonnet. The task says so. There is no switch when a usage limit
+  is reached: the task stops and says what to do.
+
 ### Reports: tokens spent
 
 With `--tasks` a click on the folder on the secretary's desk, or the "Отчёты" button, shows
 how many tokens were spent, by whom (the boss, each permanent employee, temporary
-subagents) and on which task, for today, 7 days, 30 days, or all time.
+subagents), on which model, and on which task, for today, 7 days, 30 days, or all time.
 
 - The numbers come from Claude Code's own transcripts, so counting spends nothing. "Spent"
   is new input plus output; tokens read again from the cache are shown separately.

@@ -85,6 +85,8 @@ const WorkerWindow = (() => {
       const first = colleagues.find(p => p.id === old) || colleagues.find(p => /архитект/i.test(p.role)) || colleagues[0];
       if (first) to.value = first.id;
     }
+    ownModel($("worker-pass-model"), People.all.get(to.value));
+    ownModel($("worker-model"), person);
     $("worker-kind-reply").textContent = `Ответить по задаче №${person.no}`;
     const fresh = form.elements.kind.value === "new";
     $("worker-place").classList.toggle("hidden", !fresh);
@@ -99,6 +101,12 @@ const WorkerWindow = (() => {
     $("worker-send").textContent = occupied && queue ? "Поставить в очередь" : person.waiting ? "Ждёт очереди" : occupied ? "Сотрудник работает" : "Отправить";
     $("worker-walk").classList.toggle("hidden", !person.staff || occupied);
     $("worker-walk").textContent = person.walk ? "Вернуть на место" : "Отправить отдохнуть";
+  }
+  /** the first choice is the employee's own model */
+  function ownModel(select, p) {
+    if (!select.options.length) select.append(new Option("", ""), ...Models.options());
+    const text = "Как у сотрудника" + (p && p.model ? ` (${Models.names[p.model]})` : "");
+    if (select.options[0].text !== text) select.options[0].text = text;
   }
   function showNote(text) {
     $("worker-note").textContent = text || "";
@@ -160,6 +168,10 @@ const WorkerWindow = (() => {
     renderProgress();
     renderState();
     const task = person.staff && person.no && TaskBoard.get(person.no);
+    // in a boss's task the note may be about somebody else; the board shows it
+    const note = task && task.staff === person.id && task.modelNote;
+    $("worker-model-note").textContent = note || "";
+    $("worker-model-note").classList.toggle("hidden", !note);
     $("worker-pr").replaceChildren(...[task && ChangesWindow.row(task)].filter(Boolean));
   }
 
@@ -171,7 +183,7 @@ const WorkerWindow = (() => {
 
   function open(p) {
     if (person !== p) {
-      if (!person || person.id !== p.id) { input.value = ""; showError(""); showNote(""); }
+      if (!person || person.id !== p.id) { input.value = ""; showError(""); showNote(""); $("worker-model").value = $("worker-pass-model").value = ""; }
       person = p; shownTurns = -1;
       $("worker-history").replaceChildren();
       $("worker-progress").open = p.state === "working" && !p.turns.length;
@@ -204,11 +216,13 @@ const WorkerWindow = (() => {
     let res;
     try {
       if (form.elements.kind.value === "new") {
-        res = await BossPanel.api("/staff", { agent: id, message: input.value, folder: $("worker-folder").value, mode: $("worker-mode").value });
+        res = await BossPanel.api("/staff", { agent: id, message: input.value, folder: $("worker-folder").value, mode: $("worker-mode").value, model: $("worker-model").value });
         form.elements.kind.value = "reply";
         $("worker-mode").value = "read";      // editing is allowed for one task at a time
+        $("worker-model").value = "";
       } else if (form.elements.kind.value === "pass") {
-        res = await BossPanel.api("/handoff", { agent: id, to: $("worker-to").value, message: input.value });
+        res = await BossPanel.api("/handoff", { agent: id, to: $("worker-to").value, message: input.value, model: $("worker-pass-model").value });
+        $("worker-pass-model").value = "";
         form.elements.kind.value = "reply";
       } else res = await BossPanel.api("/reply", { agent: id, message: input.value });
       if (person.id === id) {
@@ -270,8 +284,9 @@ const TaskBoard = (() => {
     if (BossPanel.isEnabled() && BossPanel.isActive(task)) head.append(BossPanel.stopButton(task, text => { $("tasks-summary").textContent = text; }));
     node.append(head, el("p", "task-text", task.task));
     if (task.status === "waiting" && task.queue) node.append(el("p", "win-note", task.queue));
-    const place = [task.folder, task.branch, task.mode === "edit" ? "можно менять файлы" : task.mode === "pr" ? "отдельная копия для PR" : task.mode ? "только чтение" : ""];
+    const place = [task.folder, task.branch, task.mode === "edit" ? "можно менять файлы" : task.mode === "pr" ? "отдельная копия для PR" : task.mode ? "только чтение" : "", Models.ofTask(task)];
     if (task.folder) node.append(el("p", "win-note", place.filter(Boolean).join(" · ")));
+    if (task.modelNote) node.append(el("p", "model-note", task.modelNote));
     const people = el("div", "task-people");
     for (const p of workers) {
       const b = el("button", "person"), [text, cls] = People.status(p);
@@ -357,7 +372,12 @@ const TeamWindow = (() => {
     select.append(new Option("Мужчина", "man"), new Option("Женщина", "woman"));
     select.value = p.look === "woman" ? "woman" : "man";
     look.append("Персонаж", select);
-    node.append(field("Имя", "name", p.name || "", 40), field("Роль", "role", p.role || "", 60), look, del,
+    const model = document.createElement("label"), models = document.createElement("select");
+    models.name = "model";
+    models.append(...Models.options());
+    models.value = p.model || "sonnet";
+    model.append("Модель", models);
+    node.append(field("Имя", "name", p.name || "", 40), field("Роль", "role", p.role || "", 60), look, model, del,
       field("Что делает и как работает", "about", p.about || "", 1500, "textarea"));
     return node;
   }
@@ -372,7 +392,7 @@ const TeamWindow = (() => {
     const value = (node, name) => node.querySelector(`[name=${name}]`).value;
     try {
       await BossPanel.api("/team", { team: [...list.children].map(node => ({
-        id: node.dataset.id, name: value(node, "name"), role: value(node, "role"), look: value(node, "look"), about: value(node, "about"),
+        id: node.dataset.id, name: value(node, "name"), role: value(node, "role"), look: value(node, "look"), model: value(node, "model"), about: value(node, "about"),
       })) });
       dialog.close();
     } catch (e) { showError(errorText(e)); }

@@ -430,6 +430,8 @@ node server/server.mjs --replay ~/.codex/sessions/2026/08/16/rollout-....jsonl -
 | `public/js/floor.js` | — | 平面图 LAYOUT、绕墙寻路 route() |
 | `server/walk.mjs` | — | 识别“去休息”之类的请求，不启动 Claude |
 | `server/team.mjs` | — | 常驻员工名单（~/.pixel-office/team.json） |
+| `server/models.mjs` | — | 模型选择、备用模型与提示（Haiku/Sonnet/Opus） |
+| `server/agent-model.mjs` | — | PreToolUse 钩子：固定子代理的模型 |
 | `public/js/scene.js` | 77 | 静态背景层（地板/墙/装饰） |
 | `public/js/actors.js` | 495 | 员工/老板状态机、动画、z-order、名牌 |
 | `public/js/bubbles.js` | 281 | 云朵/喊话气泡引擎、换行/滚动/裁剪 |

@@ -265,6 +265,13 @@ dialog :focus-visible, .top-btn:focus-visible { outline: 3px solid var(--blue); 
 .md .md-right { text-align: right; }
 .md-cut { color: #6f5f72; font-style: italic; }
 
+/* ---- models ---- */
+.boss-models { display: flex; flex-wrap: wrap; gap: 0 14px; }
+.boss-models label { flex: 1 1 220px; min-width: 0; font-weight: 600; }
+#boss-form .boss-models select { font-weight: 400; }
+.boss-body .boss-models-note { margin: -8px 0 14px; }
+.model-note { margin: 8px 0; padding: 8px 12px; background: #fdf1d3; color: #6b4a10; border-radius: 8px; font-size: 13.5px; }
+
 /* ---- permanent employees ---- */
 .win-choice { display: flex; flex-wrap: wrap; gap: 4px 18px; margin-bottom: 6px; }
 .win-foot .win-choice label { font-weight: 400; margin: 0; }
@@ -276,7 +283,7 @@ dialog :focus-visible, .top-btn:focus-visible { outline: 3px solid var(--blue); 
 }
 #team-form { display: flex; flex-direction: column; min-height: 0; }
 .team-row {
-  display: grid; grid-template-columns: 1fr 1.4fr auto auto; gap: 8px 12px; align-items: end; margin: 12px 0; padding: 12px 14px;
+  display: grid; grid-template-columns: 1fr 1.4fr auto auto auto; gap: 8px 12px; align-items: end; margin: 12px 0; padding: 12px 14px;
   background: #fff; border: 1px solid #eaddd7; border-radius: 10px; font-size: 13px;
 }
 .team-row label:last-child { grid-column: 1 / -1; }
