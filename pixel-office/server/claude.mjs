@@ -93,7 +93,8 @@ export function agentEvents(rec) {
   const msg = rec.message;
   if (!msg || (rec.type !== "user" && rec.type !== "assistant")) return out;
   if (rec.type === "user") {
-    if (rec.isMeta) return out;
+    // a follow-up from the main agent puts a finished subagent back to work
+    if (rec.isMeta) return rec.origin && rec.origin.kind === "coordinator" ? [{ kind: "active" }] : out;
     const text = contentText(msg.content).trim();
     if (text.startsWith("[Request interrupted by user")) out.push({ kind: "failed", reason: "остановлен пользователем" });
     else if (text && !text.startsWith("<")) out.push({ kind: "prompt", text });
@@ -107,7 +108,7 @@ export function agentEvents(rec) {
   const done = msg.stop_reason === "end_turn" && !!text;
   if (!done) out.push({ kind: "active" });
   if (text) out.push({ kind: "text", text });
-  for (const c of tools) out.push({ kind: "text", text: toolLabel(c) });
+  for (const c of tools) out.push({ kind: "text", text: toolLabel(c), tool: true });
   if (done) out.push({ kind: "completed" });
   return out;
 }

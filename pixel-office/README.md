@@ -3,7 +3,7 @@
 English | [Русский](README_ru.md)
 
 Watch Codex subagents work in a live pixel-art office. Each subagent becomes
-an employee with a desk, a moving speech bubble, a task drawer, delivery and
+an employee with a desk, a moving speech bubble, a result window, delivery and
 rest animations, and a visible failure state.
 
 ![Pixel Office showing several Codex subagents at work](docs/preview.png)
@@ -19,8 +19,9 @@ official OpenAI product.
 | --- | --- |
 | `spawn_agent` starts a subagent | A new employee enters and walks to an available desk |
 | The subagent produces output | A cloud bubble follows the employee and shows the latest message |
-| You click an employee | A side drawer shows the employee name, current state, main task, and complete output history |
-| The subagent completes its task | The employee carries documents to the Boss, delivers them, and moves to a rest area |
+| You click an employee | A window shows the result as formatted text, plus the task and complete output history |
+| The subagent completes its task | The employee queues at the Boss with a paper until you open the result, then goes to rest |
+| You click the picture behind the Boss | The task board lists tasks, their employees, and unread results |
 | An existing subagent receives more work | The employee is recalled to its desk |
 | The task fails, pauses, or is interrupted | The employee discards the documents, returns to the desk, and enters a red failed state |
 | More than eight subagents are active | Additional employees wait near the entrance with briefcases |
@@ -86,8 +87,8 @@ If the sidebar does not open automatically, open the local-server entry named
 
 <http://localhost:8791/>
 
-Click an employee, not its speech bubble, to open the detail drawer. The
-drawer updates in real time and contains the employee's task plus every output
+Click an employee, not its speech bubble, to open the detail window. The
+window updates in real time and contains the employee's task plus every output
 message observed for that subagent.
 
 ## Manual and demo modes
@@ -134,7 +135,13 @@ Open the printed link with `#key=`, click the boss, then write a task, attach
 files, and pick a folder. This needs a signed-in `claude` command, found through
 `PATH`, `~/.local/bin`, or `--claude-bin`.
 
-- The office stays empty until the boss gets a task and shows only that task's
+- Each task has a number, worn on the back by its subagents. When a new task starts,
+  employees whose results you have read leave; unread ones keep waiting.
+- Write below a result to ask or correct that employee. The same subagent resumes
+  with its context, in the same folder and with the same limits. If the boss is
+  busy, the message waits.
+- The board and copies of attached files are gone when the server stops.
+- The office stays empty until the boss gets a task and shows only the boss's
   subagents. Run without `--tasks` to watch other sessions.
 - Agents can only read files by default. The second mode lets them edit files in
   the chosen folder, on the current git branch. Shell commands, git, web access,
@@ -155,7 +162,7 @@ server/server.mjs
         | exposes snapshot JSON and Server-Sent Events
         v
 public/
-        | Canvas 2D scene, animation state machine, bubbles, and detail drawer
+        | Canvas 2D scene, animation state machine, bubbles, and result window
         v
 Codex right sidebar or a regular browser
 ```
@@ -202,9 +209,10 @@ pixel-office/
 ├── skills/pixel-office/            Implicit invocation and sidebar behavior
 ├── server/server.mjs               Rollout parser, state bridge, SSE, static server
 ├── server/boss.mjs                 Runs tasks from the page (`--tasks`)
+├── server/guard.mjs                Lets a reply reach only the chosen subagent
 ├── server/claude.mjs               Claude Code transcript reader
 ├── server/mcp.mjs                  MCP status tool and bridge bootstrap
-├── public/                         Canvas office, drawer UI, and generated PNG assets
+├── public/                         Canvas office, windows, and generated PNG assets
 ├── tools/                          Pillow-based pixel-art generators
 ├── docs/DEVELOPMENT.md             Architecture and development notes
 └── install.sh                      Local marketplace and macOS installer
@@ -276,7 +284,7 @@ Run `./install.sh` again, then start a new Codex thread. Codex materializes a
 plugin cache; editing this repository does not automatically update an
 already-loaded conversation.
 
-**The task drawer shows only a short task name**
+**The task window shows only a short task name**
 
 The full `spawn_agent.message` may be encrypted in the local rollout. Pixel
 Office uses `task_name` as the safe fallback.

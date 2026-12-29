@@ -52,7 +52,20 @@ class Scene {
     // wall decor — all fully inside the wall band
     SPRITES.draw(ctx, "window", 250, 138);       // bottom y=138 < 150
     SPRITES.draw(ctx, "certificate", 66, 128);
-    SPRITES.draw(ctx, "chart", 452, 122);
+    const b = LAYOUT.board;
+    SPRITES.draw(ctx, "chart", b.x, b.bottom);
+    ctx.fillStyle = "#d9a821";
+    ctx.strokeStyle = "#4c2f1a";
+    ctx.lineWidth = 2;
+    ctx.fillRect(b.x - 38, b.bottom + 2, 76, 15);
+    ctx.strokeRect(b.x - 38, b.bottom + 2, 76, 15);
+    ctx.fillStyle = "#3c2412";
+    ctx.font = "bold 11px 'Segoe UI','Helvetica Neue',sans-serif";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText("ЗАДАЧИ", b.x, b.bottom + 10);
+    ctx.textAlign = "start";
+    ctx.textBaseline = "alphabetic";
     SPRITES.draw(ctx, "clock", 560, 92);
     SPRITES.draw(ctx, "ac", 996, 70);
 
@@ -70,8 +83,36 @@ class Scene {
     this.built = true;
   }
 
-  draw(ctx) {
+  hitBoard(x, y) {
+    const b = LAYOUT.board;
+    return Math.abs(x - b.x) <= b.w / 2 + 4 && y >= b.bottom - b.h - 4 && y <= b.bottom + 20;
+  }
+
+  /** unread: results nobody has opened yet */
+  draw(ctx, { hover = false, unread = 0 } = {}) {
     if (!this.built) this.build();
     ctx.drawImage(this.layer, 0, 0);
+    const b = LAYOUT.board, top = b.bottom - b.h;
+    ctx.save();
+    if (hover) {
+      ctx.strokeStyle = "#ffe08a";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(b.x - b.w / 2 - 2, top - 2, b.w + 4, b.h + 4);
+    }
+    if (unread) {
+      ctx.fillStyle = "#c0453a";
+      ctx.strokeStyle = "#fffdf2";
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.arc(b.x + b.w / 2, top, 11, 0, Math.PI * 2);
+      ctx.fill();
+      ctx.stroke();
+      ctx.fillStyle = "#fff";
+      ctx.font = "bold 12px 'Segoe UI','Helvetica Neue',sans-serif";
+      ctx.textAlign = "center";
+      ctx.textBaseline = "middle";
+      ctx.fillText(unread > 99 ? "99" : unread, b.x + b.w / 2, top + 1);
+    }
+    ctx.restore();
   }
 }

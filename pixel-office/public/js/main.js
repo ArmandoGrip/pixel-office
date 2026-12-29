@@ -14,7 +14,7 @@
     wp: w.waypoints.length, queue: [...deliveryQueue],
     zzz: w.zzz.map(z => ({ x: Math.round(z.x), y: Math.round(z.y), t: Math.round(z.t) })),
     visible: w.bubble.visible, head: w.headPos(), hitBounds: w.hitBounds(),
-    task: w.task, progressCount: w.history.length,
+    no: w.no, id: w.id,
   }));
 
   const connPill = document.getElementById("conn-pill");
@@ -23,21 +23,6 @@
   const hint = document.getElementById("hint");
   const HINT = hint.textContent;
   const offlineHint = document.getElementById("offline-hint");
-  const drawer = document.getElementById("drawer");
-  const drawerBody = document.getElementById("drawer-body");
-  const drawerName = document.getElementById("drawer-name");
-  const drawerState = document.getElementById("drawer-state");
-  const drawerTask = document.getElementById("drawer-task");
-  const drawerProgress = document.getElementById("drawer-progress");
-  const drawerProgressCount = document.getElementById("drawer-progress-count");
-  let drawerAgentId = null;
-
-  const STATE_LABEL = {
-    spawning: "Приходит", working: "Работает", delivering: "Сдаёт работу",
-    resting: "Отдыхает", failed: "Ошибка", failed_idle: "Ждёт доработки",
-    recalled: "Возвращается", completed: "Сдаёт работу",
-  };
-
   function setConn(cls, text) {
     connPill.className = "pill " + cls;
     connPill.textContent = text;
@@ -53,7 +38,7 @@
       BossPanel.snapshot(snapshot);
     }
     // below the canvas, so it can never cover the boss
-    const idle = gotSnapshot && n === 0;
+    const idle = gotSnapshot && n === 0 && !People.all.size;
     hint.classList.toggle("idle", idle);
     hint.textContent = !idle ? HINT
       : BossPanel.isRunning() ? "Босс разбирает задачу, сотрудники скоро придут"
@@ -65,31 +50,52 @@
   /* ------------------------------------------------------------ SSE */
   let es = null, retries = 0, gotSnapshot = false;
 
-  function applySnapshot(s) {
-    const selectedId = drawerAgentId;
-    office.reset();
-    for (const a of s.agents || []) {
-      const w = office.spawn(a.id, a.name);
-      w.setText(a.text || "");
-      w.setTask(a.task || a.name);
-      w.setHistory(a.history || []);
-      if (a.state === "working") w.state = "working";
-      else if (a.state === "failed") { w.state = "failed_idle"; w.bubble.mood = "error"; }
-      else if (a.state === "completed" || a.state === "resting") {
-        // join mid-story: place him in the rest corner
-        w.state = "resting";
-        const s = claimRestSpot(w.id);
-        w.restSpot = s;
-        w.x = s.kind === "chaise" ? s.x - 46 : s.x;
-        w.y = s.y;
-        w.waypoints = [];
-        w.bubble.mood = "dim";
-      }
+  /** make the picture in the office match what is known about a worker */
+  function place(p) {
+    const seen = People.isSeen(p), latest = TaskBoard.latest();
+    if (p.state !== "working" && seen && latest && p.no !== latest) return;   // went home
+    const w = office.spawn(p.id, p.name, p.no);
+    w.setText(p.text || "");
+    if (p.state === "working") w.state = "working";
+    else if (p.state === "failed" || p.state === "failed_idle") { w.state = "failed_idle"; w.bubble.mood = "error"; }
+    else if (!seen) {                         // still in the queue at the boss
+      w.onCompleted();
+      const slot = w.queueSlot();
+      w.x = slot.x; w.y = slot.y;
+    } else {
+      w.state = "resting";
+      const s = w.restSpot = claimRestSpot(w.id);
+      w.x = s.kind === "chaise" ? s.x - 46 : s.x;
+      w.y = s.y;
+      w.bubble.mood = "dim";
     }
+    w.waypoints = [];
+    if (w.desk && w.state === "working") { w.x = w.desk.x - 12; w.y = w.desk.y + 4; }
+  }
+
+  function applySnapshot(s) {
+    office.reset();
+    People.persist = !s.demo;                 // demo workers come back with the same ids
+    People.all.clear();
+    for (const a of s.agents || []) People.all.set(a.id, a);
+    TaskBoard.setLabel(s.sessionLabel);
+    TaskBoard.snapshot(s);
     refreshChrome(s);
-    const selected = selectedId && office.get(selectedId);
-    if (selected) openDrawer(selected);
-    else closeDrawer();
+    for (const p of People.all.values()) { place(p); WorkerWindow.update(p); }
+    refreshChrome();
+  }
+
+  /** a new task: those whose results were read make room for the new workers */
+  function sendHome(no) {
+    for (const p of People.all.values()) {
+      if (p.no !== no && p.state !== "working" && !p.waiting && People.isSeen(p)) office.get(p.id)?.onLeave();
+    }
+  }
+
+  function changed(p) {
+    WorkerWindow.update(p);
+    TaskBoard.render();
+    refreshChrome();
   }
 
   function connect() {
@@ -107,66 +113,73 @@
       let msg;
       try { msg = JSON.parse(e.data); } catch { return; }
       const now = performance.now();
+      const person = msg.id != null ? People.all.get(msg.id) : null;
       switch (msg.type) {
         case "snapshot":
           gotSnapshot = true;
           applySnapshot(msg);
           break;
         case "spawn": {
-          const w = office.spawn(msg.id, msg.name);
-          w.setTask(msg.task || msg.name);
-          w.setText("Приступаю к работе…");
-          refreshChrome();
+          const p = { id: msg.id, name: msg.name, no: msg.no || null, task: msg.task || msg.name,
+            state: "working", waiting: false, history: [], turns: [], text: "" };
+          People.all.set(p.id, p);
+          office.spawn(p.id, p.name, p.no).setText("Приступаю к работе…");
+          changed(p);
           break;
         }
-        case "task": {
-          const w = office.get(msg.id);
-          if (w) {
-            w.setTask(msg.task);
-            if (drawerAgentId === w.id) renderDrawer(w);
-          }
+        case "task":
+          if (person) { person.task = msg.task; changed(person); }
           break;
-        }
-        case "progress": {
-          const w = office.get(msg.id);
-          if (w && w.appendProgress(msg.text) && drawerAgentId === w.id) {
-            renderProgress(w);
-          }
+        case "progress":
+          if (person) { person.history.push(msg.text); WorkerWindow.update(person); }
           break;
-        }
-        case "output": {
-          const w = office.get(msg.id);
-          if (w) w.setText(msg.text);
+        case "output":
+          if (person) { person.text = msg.text; office.get(msg.id)?.setText(msg.text); }
           break;
-        }
+        case "turns":
+          if (person) { person.turns = msg.turns; person.waiting = msg.waiting; changed(person); }
+          break;
         case "state": {
-          const w = office.get(msg.id);
-          if (!w) break;
-          if (msg.state === "completed") {
-            if (msg.summary) w.setText(msg.summary);
-            w.onCompleted(now);
-          } else if (msg.state === "recalled") {
-            w.onRecalled();
+          if (!person) break;
+          let w = office.get(msg.id);
+          if (msg.state === "recalled" || msg.state === "working") {
+            person.state = "working"; person.waiting = false;
+            if (w && w.state === "leaving") { office.remove(w.id); w = null; }
+            if (w) w.onRecalled();
+            else office.spawn(person.id, person.name, person.no);
+          } else if (msg.state === "completed") {
+            person.state = "completed";
+            if (w && msg.summary) w.setText(msg.summary);
+            w?.onCompleted();
           } else if (msg.state === "failed") {
-            w.onFailed(now);
-          } else if (msg.state === "working") {
-            w.onRecalled();
+            person.state = "failed";
+            w?.onFailed(now);
           }
-          if (drawerAgentId === w.id) renderDrawerState(w);
+          changed(person);                    // an open window marks it as read
+          if (msg.state === "completed" && People.isSeen(person)) w?.onRead(now);
+          break;
+        }
+        case "task-update": {
+          const fresh = !TaskBoard.get(msg.item.n);
+          TaskBoard.update(msg.item);
+          BossPanel.update(msg.item);
+          if (fresh) sendHome(msg.item.n);
           refreshChrome();
           break;
         }
-        case "boss":
-          BossPanel.update(msg.boss);
+        case "busy":
+          BossPanel.setBusy(msg.busy);
           refreshChrome();
           break;
         case "session":
-          if (msg.label) sessionLabel.textContent = msg.label;
+          if (msg.label) { sessionLabel.textContent = msg.label; TaskBoard.setLabel(msg.label); }
           refreshChrome();
           break;
         case "reset":
           office.reset();
-          closeDrawer();
+          People.forget();
+          WorkerWindow.close();
+          TaskBoard.render();
           refreshChrome();
           break;
       }
@@ -175,60 +188,11 @@
 
   document.getElementById("reload-btn").onclick = () => { retries = 0; connect(); };
 
-  /* ------------------------------------------------------------ drawer */
-  function renderDrawerState(w) {
-    drawerState.textContent = STATE_LABEL[w.state] || w.state;
-    drawerState.className = "pill st-" + (w.state === "failed_idle" ? "failed" : w.state);
-  }
-
-  function renderProgress(w) {
-    const stickToBottom = drawerBody.scrollTop + drawerBody.clientHeight
-      >= drawerBody.scrollHeight - 24;
-    drawerProgress.replaceChildren();
-    drawerProgressCount.textContent = "Записей: " + w.history.length;
-    if (!w.history.length) {
-      const empty = document.createElement("p");
-      empty.className = "drawer-empty";
-      empty.textContent = "Пока ничего нет";
-      drawerProgress.appendChild(empty);
-      return;
-    }
-    const fragment = document.createDocumentFragment();
-    w.history.forEach((text, index) => {
-      const entry = document.createElement("article");
-      entry.className = "progress-entry";
-      entry.setAttribute("role", "listitem");
-      const label = document.createElement("span");
-      label.className = "progress-index";
-      label.textContent = "Запись " + (index + 1);
-      const content = document.createElement("pre");
-      content.textContent = text;
-      entry.append(label, content);
-      fragment.appendChild(entry);
-    });
-    drawerProgress.setAttribute("role", "list");
-    drawerProgress.appendChild(fragment);
-    if (stickToBottom) drawerBody.scrollTop = drawerBody.scrollHeight;
-  }
-
-  function renderDrawer(w) {
-    drawerName.textContent = w.name;
-    drawerTask.textContent = w.task || "Описание задачи не указано";
-    renderDrawerState(w);
-    renderProgress(w);
-  }
-
-  function openDrawer(w) {
-    drawerAgentId = w.id;
-    renderDrawer(w);
-    drawer.classList.remove("hidden");
-  }
-
-  function closeDrawer() {
-    drawer.classList.add("hidden");
-    drawerAgentId = null;
-  }
-  document.getElementById("drawer-close").onclick = closeDrawer;
+  document.getElementById("tasks-open").onclick = () => TaskBoard.open();
+  WorkerWindow.onRead(p => {
+    office.get(p.id)?.onRead(performance.now());
+    TaskBoard.render();
+  });
 
   function canvasPoint(ev) {
     const r = canvas.getBoundingClientRect();
@@ -243,21 +207,23 @@
 
   canvas.addEventListener("click", (ev) => {
     const point = canvasPoint(ev);
-    if (!point) { closeDrawer(); return; }
+    if (!point) return;
     // Employees with lower feet are drawn later, so test those first.
     const workers = [...office.workers.values()].sort((a, b) => {
       const ab = a.hitBounds(), bb = b.hitBounds();
       return (bb.y + bb.h) - (ab.y + ab.h);
     });
     for (const w of workers) {
-      if (w.hitTest(point.x, point.y)) { openDrawer(w); return; }
+      if (w.hitTest(point.x, point.y)) { WorkerWindow.open(People.all.get(w.id)); return; }
     }
-    if (Boss.hitTest(point.x, point.y)) { closeDrawer(); BossPanel.open(); return; }
-    closeDrawer();
+    if (scene.hitBoard(point.x, point.y)) TaskBoard.open();
+    else if (Boss.hitTest(point.x, point.y)) BossPanel.open();
   });
+  let overBoard = false;
   canvas.addEventListener("mousemove", (ev) => {
     const point = canvasPoint(ev);
-    canvas.style.cursor = point && (Boss.hitTest(point.x, point.y) || [...office.workers.values()]
+    overBoard = !!point && scene.hitBoard(point.x, point.y);
+    canvas.style.cursor = point && (overBoard || Boss.hitTest(point.x, point.y) || [...office.workers.values()]
       .some(w => w.hitTest(point.x, point.y))) ? "pointer" : "default";
   });
 
@@ -268,13 +234,8 @@
     last = now;
     office.update(now, dt);
     ctx.clearRect(0, 0, LAYOUT.W, LAYOUT.H);
-    scene.draw(ctx);
+    scene.draw(ctx, { hover: overBoard, unread: People.unread() });
     office.draw(ctx, now);
-    if (drawerAgentId) {
-      const w = office.get(drawerAgentId);
-      if (w) renderDrawerState(w);
-      else closeDrawer();
-    }
     requestAnimationFrame(frame);
   }
 

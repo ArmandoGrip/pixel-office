@@ -16,7 +16,8 @@
       <span id="conn-pill" class="pill pill-warn">Подключение…</span>
       <span id="session-label" class="session-label"></span>
       <span id="agent-count" class="pill pill-dim">Сотрудников: 0</span>
-      <button id="boss-open" type="button">Дать задачу</button>
+      <button id="tasks-open" class="top-btn" type="button">Доска задач</button>
+      <button id="boss-open" class="top-btn" type="button">Дать задачу</button>
     </div>
   </header>
 
@@ -32,26 +33,40 @@
     </div>
   </main>
 
-  <aside id="drawer" class="hidden">
-    <div class="drawer-head">
-      <span id="drawer-name">—</span>
-      <span id="drawer-state" class="pill">—</span>
-      <button id="drawer-close" type="button" aria-label="Закрыть">×</button>
+  <dialog id="worker-dialog" class="win" aria-labelledby="worker-title">
+    <div class="win-head">
+      <h2 id="worker-title">—</h2>
+      <span id="worker-state" class="pill">—</span>
+      <button id="worker-close" class="win-close" type="button" aria-label="Закрыть">×</button>
     </div>
-    <div id="drawer-body" class="drawer-body">
-      <section class="drawer-section" aria-labelledby="drawer-task-title">
-        <h2 id="drawer-task-title">Задача</h2>
-        <p id="drawer-task" class="drawer-task">—</p>
-      </section>
-      <section class="drawer-section drawer-progress-section" aria-labelledby="drawer-progress-title">
-        <div class="drawer-section-head">
-          <h2 id="drawer-progress-title">Ход работы</h2>
-          <span id="drawer-progress-count">Записей: 0</span>
-        </div>
-        <div id="drawer-progress" class="drawer-progress" aria-live="polite"></div>
-      </section>
+    <div class="win-body">
+      <details><summary>Что было поручено</summary><p id="worker-task" class="turn-plain"></p></details>
+      <details id="worker-progress"><summary id="worker-progress-title">Ход работы</summary><ol id="worker-history"></ol></details>
+      <div id="worker-turns" aria-live="polite"></div>
     </div>
-  </aside>
+    <div class="win-foot">
+      <form id="worker-form">
+        <label for="worker-message">Написать этому сотруднику</label>
+        <textarea id="worker-message" rows="3" maxlength="50000" required
+          placeholder="Спросите о результате или дайте доработку"></textarea>
+        <div class="win-row"><span class="win-note">Ctrl+Enter отправляет</span>
+          <button id="worker-send" class="win-primary" type="submit">Отправить</button></div>
+        <p id="worker-error" class="win-error hidden" role="alert"></p>
+      </form>
+      <p id="worker-noreply" class="win-note">Ответить можно, только если задачу дали через босса (сервер запущен с <code>--tasks</code>).</p>
+    </div>
+  </dialog>
+
+  <dialog id="tasks-dialog" class="win" aria-labelledby="tasks-title">
+    <div class="win-head">
+      <h2 id="tasks-title">Доска задач</h2>
+      <button id="tasks-close" class="win-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="win-body">
+      <p id="tasks-summary"></p>
+      <div id="tasks-list"></div>
+    </div>
+  </dialog>
 
   <dialog id="boss-dialog" aria-labelledby="boss-title">
     <div class="boss-head">
@@ -64,7 +79,7 @@
           <button id="boss-stop" type="button">Остановить</button></div>
         <p id="boss-task-text"></p>
         <p id="boss-task-folder" class="boss-note"></p>
-        <pre id="boss-answer" aria-live="polite"></pre>
+        <div id="boss-answer" aria-live="polite"></div>
       </section>
       <p id="boss-off" class="hidden">Сейчас офис только показывает агентов. Чтобы давать задачи, остановите сервер
         (Ctrl+C) и запустите его так, точка означает «эта папка»:<br>
@@ -97,13 +112,15 @@
     </div>
   </dialog>
 
-  <footer id="hint">Нажмите на сотрудника, чтобы увидеть его работу, или на босса, чтобы дать задачу</footer>
+  <footer id="hint">Нажмите на сотрудника, чтобы прочитать результат, на картину за боссом, чтобы открыть доску задач, или на босса, чтобы дать задачу</footer>
 
   <script src="/js/sprites.js"></script>
   <script src="/js/bubbles.js"></script>
   <script src="/js/scene.js"></script>
   <script src="/js/actors.js"></script>
+  <script src="/js/markdown.js"></script>
   <script src="/js/boss.js"></script>
+  <script src="/js/windows.js"></script>
   <script src="/js/main.js"></script>
 </body>
 </html>

@@ -88,11 +88,16 @@ const LAYOUT = {
   wallBottom: 150,
   boss: { x: 640, deskBottom: 352, chairBottom: 305, bossBottom: 256,
           headX: 640, headY: 180, frontY: 396 },
+  // two columns in the aisle, then two more beside them for a long queue
   queueSlots: [
-    { x: 640, y: 396 }, { x: 640, y: 438 }, { x: 654, y: 480 },
-    { x: 626, y: 522 }, { x: 654, y: 562 }, { x: 626, y: 602 },
-    { x: 654, y: 640 }, { x: 626, y: 672 },
+    { x: 640, y: 396 }, { x: 596, y: 472 }, { x: 684, y: 472 },
+    { x: 596, y: 550 }, { x: 684, y: 550 }, { x: 596, y: 628 }, { x: 684, y: 628 },
+    { x: 596, y: 706 }, { x: 684, y: 706 },
+    { x: 530, y: 452 }, { x: 742, y: 452 }, { x: 530, y: 620 }, { x: 742, y: 620 },
+    { x: 530, y: 700 }, { x: 742, y: 700 },
   ],
+  // the picture on the wall behind the boss opens the task board
+  board: { x: 452, bottom: 120, w: 100, h: 76 },
   door: { x: 640, y: 706 },
   aisleX: 640,
   chaise: { x: 1160, y: 712 },

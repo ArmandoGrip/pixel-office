@@ -1,13 +1,13 @@
 /* dynamic actors: workers (subagents) and the boss (orchestrator).
    Worker animation is a small state machine driven by server events:
-     spawning -> working -> (completed) delivering -> resting
+     spawning -> working -> (completed) delivering: waits in the queue at the
+     boss until the user reads the result -> resting ; anyone idle -> leaving
      resting/working <- recalled ; working -> failed -> failed_idle
 */
 "use strict";
 
 const WALK_SPEED = 150;         // px/s
 const FRAME_MS = 170;           // walk frame flip
-const PRESENT_MS = 1900;        // standing at the boss with documents
 const ZZZ_MS = 950;
 
 const deliveryQueue = [];       // worker ids waiting at the boss
@@ -32,8 +32,9 @@ function releaseRestSpot(id) {
 function corridorY(deskY) { return deskY + 20; }
 
 class Worker {
-  constructor(id, name, deskIdx) {
+  constructor(id, name, deskIdx, no) {
     this.id = id;
+    this.no = no || null;                    // task number, worn on the back
     this.name = name;
     this.deskIdx = deskIdx;                  // -1 => no desk (overflow)
     this.desk = deskIdx >= 0 ? LAYOUT.desks[deskIdx] : null;
@@ -43,12 +44,9 @@ class Worker {
     this.waypoints = [];
     this.facing = 1;                         // 1 right, -1 left (side sprites)
     this.bubble = new CloudBubble();
-    this.task = "";
-    this.history = [];
     this.bobT = Math.random() * 10;
     this.frame = 0;
     this.lastFrame = 0;
-    this.presentUntil = 0;
     this.zzz = [];                           // resting particles
     this.lastZzz = 0;
     this.throwAnim = null;                   // {t0, from, to}
@@ -57,7 +55,6 @@ class Worker {
       this.waypoints = this.pathTo(this.desk.x - 12, this.desk.y + 4);
     } else {
       // overflow: stand by the door with a briefcase
-      const n = deliveryQueue.length;
       this.waypoints = [{ x: LAYOUT.door.x - 180 + (id.charCodeAt(3) % 5) * 46, y: LAYOUT.door.y - 6 }];
     }
   }
@@ -96,32 +93,53 @@ class Worker {
 
   /* ---------- server-driven state changes --------------------------- */
   setText(text) { this.bubble.setText(text); }
-  setTask(task) { this.task = String(task || "").trim(); }
-  setHistory(history) {
-    this.history = Array.isArray(history)
-      ? history.map(text => String(text || "").trim()).filter(Boolean) : [];
-  }
-  appendProgress(text) {
-    text = String(text || "").replace(/\r/g, "").trim();
-    if (!text) return false;
-    this.history.push(text);
-    return true;
+  queueSlot() {
+    const i = deliveryQueue.indexOf(this.id);
+    return LAYOUT.queueSlots[Math.min(i, LAYOUT.queueSlots.length - 1)];
   }
 
-  onCompleted(now) {
-    if (["delivering", "resting", "rest_walk"].includes(this.state)) return;
+  onCompleted() {
+    if (["delivering", "resting", "rest_walk", "leaving"].includes(this.state)) return;
     this.state = "delivering";
-    this.waypoints = this.pathTo(LAYOUT.queueSlots[0].x, LAYOUT.queueSlots[0].y);
+    this.bubble.mood = "normal";
     if (!deliveryQueue.includes(this.id)) deliveryQueue.push(this.id);
+    const slot = this.queueSlot();
+    this.waypoints = this.pathTo(slot.x, slot.y);
+  }
+
+  leaveQueue() {
+    const i = deliveryQueue.indexOf(this.id);
+    if (i >= 0) deliveryQueue.splice(i, 1);
+  }
+
+  /** the user opened the result: hand the paper over and go to rest */
+  onRead(now) {
+    if (this.state !== "delivering") return;
+    this.leaveQueue();
+    deliveredPile = Math.min(deliveredPile + 1, 6);
+    Boss.nod(now);
+    this.state = "rest_walk";
+    this.restSpot = claimRestSpot(this.id);
+    const s = this.restSpot;
+    this.waypoints = this.pathTo(s.kind === "chaise" ? s.x - 46 : s.x, s.y);
+  }
+
+  /** a new task has begun and this one is finished: go home */
+  onLeave() {
+    if (this.state === "leaving") return;
+    this.leaveQueue();
+    releaseRestSpot(this.id);
+    this.throwAnim = null;
+    this.state = "leaving";
+    this.waypoints = this.pathTo(LAYOUT.door.x, LAYOUT.door.y);
   }
 
   onRecalled() {
     if (this.state === "working") return;
     this.state = "recalled";
     // called back before handing over: free the queue for the others
-    const qi = deliveryQueue.indexOf(this.id);
-    if (qi >= 0) deliveryQueue.splice(qi, 1);
-    this.presentUntil = 0;
+    this.leaveQueue();
+    this.throwAnim = null;
     this.bubble.mood = "normal";
     releaseRestSpot(this.id);
     this.restSpot = null;
@@ -130,9 +148,7 @@ class Worker {
 
   onFailed(now) {
     if (this.state === "failed" || this.state === "failed_idle") return;
-    const qi = deliveryQueue.indexOf(this.id);
-    if (qi >= 0) deliveryQueue.splice(qi, 1);
-    this.presentUntil = 0;
+    this.leaveQueue();
     this.throwAnim = null;
     releaseRestSpot(this.id);
     this.restSpot = null;
@@ -164,26 +180,10 @@ class Worker {
         break;
       case "delivering": {
         if (this.moveStep(now, dt)) break;
-        // wait for our queue slot (only the front worker presents)
-        const qi = deliveryQueue.indexOf(this.id);
-        const slot = LAYOUT.queueSlots[Math.min(qi, LAYOUT.queueSlots.length - 1)];
+        // stand there until the user reads the result; move up when others go
+        const slot = this.queueSlot();
         if (Math.abs(this.x - slot.x) > 2 || Math.abs(this.y - slot.y) > 2) {
           this.waypoints = [{ x: slot.x, y: slot.y }];
-          break;
-        }
-        if (qi === 0) {
-          if (!this.presentUntil) this.presentUntil = now + PRESENT_MS;
-          if (now >= this.presentUntil) {
-            deliveryQueue.shift();
-            this.presentUntil = 0;
-            deliveredPile = Math.min(deliveredPile + 1, 6);
-            Boss.nod(now);
-            this.state = "rest_walk";
-            this.restSpot = claimRestSpot(this.id);
-            const s = this.restSpot;
-            const standX = s.kind === "chaise" ? s.x - 46 : s.x;
-            this.waypoints = this.pathTo(standX, s.y);
-          }
         }
         break;
       }
@@ -223,13 +223,35 @@ class Worker {
         break;
       case "failed_idle":
         break;
+      case "leaving":
+        if (!this.moveStep(now, dt)) this.gone = true;
+        break;
     }
   }
 
   /* ---------- drawing ------------------------------------------------ */
+  isWalking() {
+    return this.waypoints.length > 0 &&
+      ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back", "leaving"].includes(this.state);
+  }
+
+  /** task number on the shirt; y is the middle of the back */
+  drawNo(ctx, x, y) {
+    if (!this.no) return;
+    ctx.save();
+    ctx.globalAlpha = this.alpha;
+    ctx.fillStyle = "#f5f4ee";
+    ctx.fillRect(x - 13, y - 9, 26, 18);       // covers the seam of the shirt
+    ctx.fillStyle = "#1f4a8a";
+    ctx.font = `bold ${this.no > 99 ? 12 : 17}px 'Segoe UI','Helvetica Neue',sans-serif`;
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(this.no, x, y + 1);
+    ctx.restore();
+  }
+
   drawSprite(ctx, now) {
-    const walking = this.waypoints.length > 0 &&
-      ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back"].includes(this.state);
+    const walking = this.isWalking();
 
     if (walking) {
       const dx = this.waypoints[0].x - this.x;
@@ -241,15 +263,29 @@ class Worker {
       } else {
         name = dy < 0 ? "walk_back" : "walk_front";
         // subtle 2-frame hop so vertical walks don't look static
-        SPRITES.draw(ctx, name, this.x, this.y + (this.frame ? -2 : 0), { alpha: this.alpha });
+        const y = this.y + (this.frame ? -2 : 0);
+        SPRITES.draw(ctx, name, this.x, y, { alpha: this.alpha });
+        if (dy < 0) this.drawNo(ctx, this.x - 1, y - 37);
       }
       return;
     }
 
     switch (this.state) {
       case "delivering": {
-        // standing in front of the boss holding the documents
-        SPRITES.draw(ctx, "documents", this.x, this.y);
+        // facing the boss with the result in his hand
+        SPRITES.draw(ctx, "stand_back", this.x, this.y);
+        this.drawNo(ctx, this.x - 1, this.y - 37);
+        ctx.save();
+        ctx.translate(this.x + 22, this.y - 32 + Math.sin(now / 500 + this.bobT) * 1.5);
+        ctx.rotate(0.12);
+        ctx.fillStyle = "#fffdf2";
+        ctx.strokeStyle = "#4a3b2c";
+        ctx.lineWidth = 2;
+        ctx.fillRect(-9, -13, 18, 24);
+        ctx.strokeRect(-9, -13, 18, 24);
+        ctx.fillStyle = "#8b98a8";
+        for (let i = 0; i < 4; i++) ctx.fillRect(-5, -8 + i * 5, i === 3 ? 6 : 10, 2);
+        ctx.restore();
         break;
       }
       case "failed": {
@@ -270,14 +306,17 @@ class Worker {
       }
       case "failed_idle": {
         // face-down on the desk: slumped low, only the back of the head shows
-        if (this.desk) SPRITES.draw(ctx, "upper_back", this.desk.x - 8, this.desk.y - 18);
-        else SPRITES.draw(ctx, "stand_front", this.x, this.y);
+        if (this.desk) {
+          SPRITES.draw(ctx, "upper_back", this.desk.x - 8, this.desk.y - 18);
+          this.drawNo(ctx, this.desk.x - 9, this.desk.y - 36);
+        } else SPRITES.draw(ctx, "stand_front", this.x, this.y);
         break;
       }
       case "working": {
         if (this.desk) {
           const bob = Math.sin(this.bobT / 140) * 1.6;
           SPRITES.draw(ctx, "upper_back", this.desk.x - 8, this.desk.y + 2 + bob);
+          this.drawNo(ctx, this.desk.x - 9, this.desk.y - 16 + bob);
         } else {
           SPRITES.draw(ctx, "briefcase", this.x, this.y);
         }
@@ -289,9 +328,7 @@ class Worker {
   }
 
   visualPose() {
-    const walking = this.waypoints.length > 0 &&
-      ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back"].includes(this.state);
-    if (walking) return { x: this.x, y: this.y, sprite: "walk_front" };
+    if (this.isWalking()) return { x: this.x, y: this.y, sprite: "walk_front" };
     if (this.state === "working" && this.desk) {
       return { x: this.desk.x - 8, y: this.desk.y + 2, sprite: "upper_back" };
     }
@@ -337,13 +374,36 @@ class Worker {
     return px >= b.x && px <= b.x + b.w && py >= b.y && py <= b.y + b.h;
   }
 
+  /** name over the head of a worker waiting in the queue */
+  drawTag(ctx, x, y) {
+    ctx.save();
+    ctx.font = "bold 11px 'Segoe UI','Helvetica Neue',sans-serif";
+    let label = this.name;
+    while (label.length > 2 && ctx.measureText(label).width > 72) label = label.slice(0, -1);
+    if (label !== this.name) label = label.slice(0, -1).trimEnd() + "…";
+    const w = ctx.measureText(label).width + 10;
+    ctx.fillStyle = "#fff3cf";
+    ctx.strokeStyle = "#4c2f1a";
+    ctx.lineWidth = 1.5;
+    ctx.beginPath();
+    ctx.roundRect(x - w / 2, y - 8, w, 16, 4);
+    ctx.fill();
+    ctx.stroke();
+    ctx.fillStyle = "#3c2412";
+    ctx.textAlign = "center";
+    ctx.textBaseline = "middle";
+    ctx.fillText(label, x, y + 0.5);
+    ctx.restore();
+  }
+
   drawBubble(ctx, now) {
     // while delivering / heading to the lounge the documents pose tells the
     // story — hide the cloud so it never covers the boss
-    const hidden = ["delivering", "rest_walk", "spawning"].includes(this.state)
-      && this.waypoints.length > 0;
+    const hidden = this.state === "delivering" || this.state === "leaving"
+      || (["rest_walk", "spawning"].includes(this.state) && this.waypoints.length > 0);
     this.bubble.visible = !hidden;
     const h = this.headPos();
+    if (this.state === "delivering" && !this.waypoints.length) this.drawTag(ctx, h.x, this.y - 88);
     const cx = Math.max(BUBBLE.width / 2 + 6,
       Math.min(LAYOUT.W - BUBBLE.width / 2 - 6, h.x));
     this.bubble.draw(ctx, cx, h.x, h.y, now);
@@ -451,16 +511,28 @@ class Office {
     this.usedDesks = new Map(); // id -> deskIdx
   }
 
-  spawn(id, name) {
+  spawn(id, name, no) {
     if (this.workers.has(id)) return this.workers.get(id);
     const deskIdx = this.freeDesks.length ? this.freeDesks.shift() : -1;
-    const w = new Worker(id, name, deskIdx);
+    const w = new Worker(id, name, deskIdx, no);
     if (deskIdx >= 0) this.usedDesks.set(id, deskIdx);
     this.workers.set(id, w);
     return w;
   }
 
   get(id) { return this.workers.get(id); }
+
+  remove(id) {
+    if (!this.workers.delete(id)) return;
+    if (this.usedDesks.has(id)) {
+      this.freeDesks.push(this.usedDesks.get(id));
+      this.freeDesks.sort((a, b) => a - b);
+      this.usedDesks.delete(id);
+    }
+    const q = deliveryQueue.indexOf(id);
+    if (q >= 0) deliveryQueue.splice(q, 1);
+    releaseRestSpot(id);
+  }
 
   reset() {
     this.workers.clear();
@@ -473,11 +545,14 @@ class Office {
 
   anyWorking() {
     return [...this.workers.values()].some(w =>
-      ["working", "spawning", "delivering", "recalled"].includes(w.state));
+      ["working", "spawning", "recalled"].includes(w.state));
   }
 
   update(now, dt) {
-    for (const w of this.workers.values()) w.update(now, dt, this.workers);
+    for (const w of [...this.workers.values()]) {
+      w.update(now, dt, this.workers);
+      if (w.gone) this.remove(w.id);
+    }
     Boss.update(now, this.anyWorking());
   }
 
@@ -546,7 +621,8 @@ class Office {
   drawNameplate(ctx, w) {
     const d = w.desk;
     ctx.save();
-    const label = w.name.length > 9 ? w.name.slice(0, 9) : w.name;
+    const name = w.name.length > 10 ? w.name.slice(0, 9).trimEnd() + "…" : w.name;
+    const label = w.no ? `№${w.no} ${name}` : name;
     ctx.font = "11px 'Segoe UI','Helvetica Neue',sans-serif";
     const tw = Math.max(46, ctx.measureText(label).width + 20);
     // bottom-right corner of the desk front, clear of the seated worker
