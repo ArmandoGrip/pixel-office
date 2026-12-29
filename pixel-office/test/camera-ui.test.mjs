@@ -5,7 +5,7 @@ import vm from "node:vm";
 
 // Run the actual browser entry point, with a viewport, pointer capture, RAF,
 // canvas API and non-camera office services mocked. No real API credentials.
-function harness(){
+function harness(storage=new Map()){
   let now=0,modal=false,created=0,full=0;
   const events=new Map(),frames=[],elements=new Map(),transforms=[];
   const noop=()=>{};
@@ -17,11 +17,12 @@ function harness(){
       if(k==="measureText")return s=>({width:s.length*8});
       return noop;
     }});
+    const attributes=new Map();
     return {id,width:id==="minimap"?184:1920,height:id==="minimap"?114:1080,
       textContent:"",style:{},classList:{contains:c=>classes.has(c),add:c=>classes.add(c),remove:c=>classes.delete(c),toggle(c,b){if(b??!classes.has(c))classes.add(c);else classes.delete(c);}},
       getContext:()=>ctx,getBoundingClientRect:()=>id==="minimap"?{left:600,top:520,width:184,height:114}:{left:0,top:50,width:800,height:600},
       addEventListener:(type,fn)=>listeners.set(type,fn),setPointerCapture:i=>captured.add(i),hasPointerCapture:i=>captured.has(i),releasePointerCapture:i=>captured.delete(i),
-      setAttribute:noop,emit(type,p={}){const ev={type,button:0,pointerId:1,pointerType:"mouse",target:{closest:()=>null},preventDefault(){this.prevented=true;},...p};listeners.get(type)?.(ev);return ev;}
+      setAttribute:(k,v)=>attributes.set(k,v),getAttribute:k=>attributes.get(k),emit(type,p={}){const ev={type,button:0,pointerId:1,pointerType:"mouse",target:{closest:()=>null},preventDefault(){this.prevented=true;},...p};listeners.get(type)?.(ev);return ev;}
     };
   }
   const doc={getElementById(id){if(!elements.has(id))elements.set(id,target(id));return elements.get(id);},querySelector:()=>modal?{}:null,
@@ -36,6 +37,7 @@ function harness(){
   const context=vm.createContext({window:win,document:doc,console,
     performance:{now:()=>now},requestAnimationFrame:fn=>frames.push(fn),
     Office,Scene,People:people,TaskBoard:{latest:()=>1},
+    localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
     Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
     WorkerWindow:{onRead:noop},ProjectRooms:{onMapFocus:noop,create:()=>created++,spriteUrl:()=>new Promise(()=>{})},
     SPRITES:{load:()=>Promise.resolve(),setScale:noop,draw:noop},EventSource:class{}});
@@ -73,4 +75,27 @@ test("entry point uses viewport-sized backing buffer and scrolls, zooms and open
   h.stage.emit("click",{clientX:sx-20,clientY:sy-20});assert.equal(h.created(),1);
   h.setModal(true);assert.equal(h.key("keydown","ArrowDown").prevented,undefined);
   await h.doc.getElementById("fullscreen-toggle").onclick();assert.equal(h.fullscreen(),1);
+});
+
+test("minimap panel can be hidden and restored, and its visibility survives reload",async()=>{
+  const storage=new Map(),h=harness(storage);
+  await Promise.resolve();await Promise.resolve();h.tick();
+  const panel=h.doc.getElementById("map-controls"),toggle=h.doc.getElementById("map-toggle");
+  assert.equal(panel.classList.contains("hidden"),false);
+  assert.equal(toggle.getAttribute("aria-pressed"),"true");
+  h.doc.getElementById("map-hide").onclick();
+  assert.equal(panel.classList.contains("hidden"),true);
+  assert.equal(toggle.getAttribute("aria-pressed"),"false");
+  assert.equal(storage.get("pixel-office:minimap-visible"),"false");
+  // Camera movement still works when the minimap panel is gone.
+  const before=h.transform();h.key("keydown","ArrowDown");h.tick();h.key("keyup","ArrowDown");
+  assert.ok(h.transform()[5]<before[5]);
+  const reload=harness(storage);
+  await Promise.resolve();await Promise.resolve();reload.tick();
+  assert.equal(reload.doc.getElementById("map-controls").classList.contains("hidden"),true);
+  reload.doc.getElementById("map-toggle").onclick();
+  assert.equal(reload.doc.getElementById("map-controls").classList.contains("hidden"),false);
+  assert.equal(storage.get("pixel-office:minimap-visible"),"true");
+  const restored=harness(storage);
+  assert.equal(restored.doc.getElementById("map-controls").classList.contains("hidden"),false);
 });

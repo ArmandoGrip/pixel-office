@@ -263,6 +263,23 @@
   const view = new OfficeCamera(LAYOUT);
   const minimap=document.getElementById("minimap"), miniCtx=minimap.getContext("2d");
   let drag=null,dragged=false,mouse=null,edgeEnabled=true,miniSignature="";
+  const mapControls=document.getElementById("map-controls"),mapToggle=document.getElementById("map-toggle");
+  const mapVisibilityKey="pixel-office:minimap-visible";
+  let mapVisible=true;
+  try{mapVisible=localStorage.getItem(mapVisibilityKey)!=="false";}catch{}
+  function setMapVisible(visible,remember=true){
+    mapVisible=visible;
+    mapControls.classList.toggle("hidden",!visible);
+    mapToggle.setAttribute("aria-pressed",String(visible));
+    mapToggle.title=visible?"Скрыть мини-карту":"Показать мини-карту";
+    // Repaint when shown again. Camera zoom/drag/keyboard/edge settings stay independent.
+    if(visible)miniSignature="";
+    if(remember)try{localStorage.setItem(mapVisibilityKey,String(visible));}catch{}
+  }
+  setMapVisible(mapVisible,false);
+  mapToggle.onclick=()=>setMapVisible(!mapVisible);
+  document.getElementById("map-hide").onclick=()=>setMapVisible(false);
+
   const keys=new Set();
   const blocked=()=>canvas.classList.contains("hidden")||!!document.querySelector("dialog[open]");
   function resizeView(world=ProjectMap.world()){
@@ -355,6 +372,7 @@
     return {k,x:(minimap.width-world.W*k)/2,y:(minimap.height-world.H*k)/2};
   }
   function drawMini(world){
+    if(!mapVisible)return;
     const sig=[world.W,world.H,ProjectMap.revision(),view.x,view.y,view.scale,view.w,view.h].join(":");
     if(sig===miniSignature)return;miniSignature=sig;
     const {k,x,y}=miniTransform(world),c=miniCtx;
@@ -368,7 +386,7 @@
     c.strokeStyle="#fff";c.lineWidth=2/k;c.strokeRect(v.x,v.y,v.w,v.h);
   }
   function miniGo(ev){
-    if(blocked()||!view.w)return;
+    if(!mapVisible||blocked()||!view.w)return;
     const r=minimap.getBoundingClientRect(),t=miniTransform(view.world);
     view.center(((ev.clientX-r.left)*minimap.width/r.width-t.x)/t.k,
       ((ev.clientY-r.top)*minimap.height/r.height-t.y)/t.k);

@@ -19,6 +19,7 @@
       <span id="session-label" class="session-label"></span>
       <span id="agent-count" class="pill pill-dim">Сотрудников: 0</span>
       <button id="zoom-reset" class="top-btn" type="button">Весь офис</button>
+      <button id="map-toggle" class="top-btn" type="button" aria-controls="map-controls" aria-pressed="true" title="Скрыть мини-карту">Мини-карта</button>
       <button id="fullscreen-toggle" class="top-btn" type="button" title="Открыть в полноэкранном режиме">⛶ На весь экран</button>
       <button id="projects-open" class="top-btn hidden" type="button">Проекты</button>
       <button id="team-open" class="top-btn hidden" type="button">Команда</button>
@@ -32,6 +33,7 @@
   <main id="stage-wrap">
     <canvas id="stage" width="1920" height="1080" aria-label="Интерактивная карта офиса"></canvas>
     <aside id="map-controls" aria-label="Навигация по карте">
+      <div class="map-heading"><span>Мини-карта</span><button id="map-hide" type="button" title="Скрыть панель" aria-label="Скрыть мини-карту">×</button></div>
       <canvas id="minimap" width="184" height="114" title="Нажмите, чтобы переместить камеру" aria-label="Мини-карта"></canvas>
       <div class="map-buttons"><button id="map-minus" type="button" title="Отдалить" aria-label="Отдалить">−</button><button id="map-plus" type="button" title="Приблизить" aria-label="Приблизить">+</button><button id="map-edge" type="button" aria-pressed="true" title="Прокрутка у края экрана">Край ✓</button></div>
       <small>WASD / стрелки · колесо · перетаскивание</small>
