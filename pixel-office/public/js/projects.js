@@ -5,7 +5,7 @@ const ProjectRooms = (() => {
   const $ = id => document.getElementById(id);
   const view = $("project-view"), room = $("project-room"), select = $("project-select");
   const dialog = $("project-dialog"), form = $("project-form");
-  let projects = [], current = "", editing = "", enabled = false, shape = "", saving = false, previousZoomHidden = true, mapFocus = () => {};
+  let projects = [], current = "", editing = "", deleting = null, removing = false, enabled = false, shape = "", saving = false, previousZoomHidden = true, mapFocus = () => {};
   const members = id => [...People.all.values()].filter(p => p.staff && p.projectId === id);
   const cleanColor = c => /^#[0-9a-f]{6}$/i.test(c) ? c : "#407bc0";
   const html = (tag, cls, text) => { const el = document.createElement(tag); if (cls) el.className = cls; if (text) el.textContent = text; return el; };
@@ -57,6 +57,7 @@ const ProjectRooms = (() => {
     shape = key;
     $("project-edit").classList.toggle("hidden", !project);
     $("project-task").classList.toggle("hidden", !project);
+    $("project-remove").classList.toggle("hidden", !project);
     if (!project) {
       room.replaceChildren(html("h2", "project-room-name", "Проекты"), html("p", "project-empty", "Создайте отдельную комнату, выберите руководителя, количество сотрудников и цвет их футболок."));
       return;
@@ -142,6 +143,40 @@ const ProjectRooms = (() => {
     } catch (e) { error(errorText(e)); }
     finally { saving = false; $("project-save").disabled = false; }
   });
+  const removeDialog=$("project-remove-dialog"),removeForm=$("project-remove-form"),removeName=$("project-remove-name"),removeConfirm=$("project-remove-confirm");
+  function removeError(text=""){
+    $("project-remove-error").textContent=text;
+    $("project-remove-error").classList.toggle("hidden",!text);
+  }
+  function validateRemoval(){
+    removeConfirm.disabled=removing||!deleting||removeName.value!==deleting.name;
+  }
+  function openRemoval(){
+    const p=projects.find(p=>p.id===current);
+    if(!p||removing)return;
+    deleting={id:p.id,name:p.name};
+    removeForm.reset();removeError();
+    $("project-remove-summary").textContent="Проект «"+p.name+"» · "+members(p.id).length+" сотрудников (включая руководителя).";
+    validateRemoval();removeDialog.showModal();
+  }
+  setupDialog(removeDialog,$("project-remove-close"));
+  $("project-remove-cancel").onclick=()=>removeDialog.close();
+  removeDialog.addEventListener("cancel",e=>{if(removing)e.preventDefault();});
+  removeName.addEventListener("input",validateRemoval);
+  removeForm.addEventListener("submit",async e=>{
+    e.preventDefault();if(removing||!deleting||removeName.value!==deleting.name)return;
+    const target={...deleting};removing=true;validateRemoval();removeError();
+    $("project-remove-close").disabled=$("project-remove-cancel").disabled=true;
+    try{
+      await BossPanel.api("/project/remove",{id:target.id,confirmed:true,confirmedName:target.name});
+      // SSE normally refreshes the map first. Also update on the confirmed HTTP response.
+      projects=projects.filter(p=>p.id!==target.id);
+      for(const [id,p] of People.all)if(p.projectId===target.id)People.all.delete(id);
+      ProjectMap.sync(projects);current=projects[0]?.id||"";menu();shape="";
+      removeDialog.close();home();refresh();
+    }catch(e){removeError(errorText(e));}
+    finally{removing=false;$("project-remove-close").disabled=$("project-remove-cancel").disabled=false;validateRemoval();}
+  });
   function snapshot(s) {
     projects = s.projects || []; enabled = !!s.tasks;
     ProjectMap.sync(projects);
@@ -158,5 +193,6 @@ const ProjectRooms = (() => {
   $("project-create").onclick = () => openEditor();
   $("project-edit").onclick = () => openEditor(current);
   $("project-task").onclick = () => BossPanel.open(current);
+  $("project-remove").onclick = openRemoval;
   return { snapshot, refresh, show, spriteUrl, create(){if(enabled&&projects.length<8)openEditor();}, onMapFocus(fn) { mapFocus = fn; } };
 })();

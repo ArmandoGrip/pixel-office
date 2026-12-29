@@ -38,9 +38,9 @@ test("project room management via the real server, auth, persistence and scoped 
 const fs=require('node:fs');
 if(process.env.SYNTHETIC_PROTECTED_TOKEN)process.exit(91);
 fs.appendFileSync(${JSON.stringify(logs)},JSON.stringify(process.argv.slice(2))+'\\n');
-process.stdin.resume(); process.stdin.on('end',()=>{
- console.log(JSON.stringify({type:"assistant",message:{content:[{type:"text",text:"Synthetic QA response"}]}}));
- console.log(JSON.stringify({type:"result",result:"Synthetic QA response",is_error:false}));
+let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
+ const finish=()=>{console.log(JSON.stringify({type:"assistant",message:{content:[{type:"text",text:"Synthetic QA response"}]}}));console.log(JSON.stringify({type:"result",result:"Synthetic QA response",is_error:false}));};
+ if(input.includes("Synthetic deletion hold"))setTimeout(finish,850);else finish();
 });
 `, {mode:0o700});
   let child;
@@ -188,4 +188,42 @@ process.stdin.resume(); process.stdin.on('end',()=>{
     assert.equal(j.ranking.find(p=>p.name==="Renamed lead").roi,140);
     assert.equal(picture.taskList.length,0); // live task board resets, journal doesn't
   }
+  const deletion={id:alpha.id,confirmed:true,confirmedName:"Alpha 2"};
+  assert.equal((await api("/project/remove",deletion,{Cookie:""})).status,401);
+  assert.equal((await api("/project/remove",deletion,{Origin:"https://example.com"})).status,403);
+  assert.equal((await api("/project/remove",{...deletion,confirmed:false})).status,400);
+  assert.equal((await api("/project/remove",{...deletion,confirmedName:"Old name"})).status,400);
+  assert.equal((await api("/project/remove",{...deletion,id:"unknown"})).status,404);
+  const formerLead=picture.agents.find(a=>a.projectId===alpha.id&&a.projectLead);
+  const otherLead=picture.agents.find(a=>a.projectId===beta.id&&a.projectLead);
+  let holdOther=null;
+  if(fake){
+    const first=await (await api("/staff",{agent:formerLead.id,message:"Synthetic deletion hold",folder:work,mode:"read"})).json();
+    const queued=await (await api("/staff",{agent:formerLead.id,message:"Synthetic queued task",folder:work,mode:"read"})).json();
+    assert.equal(queued.waiting,true);
+    assert.equal((await api("/project/remove",deletion)).status,409);
+    assert.equal((await state()).projects.length,2);
+    await waitTask(first.n);await waitTask(queued.n);
+    holdOther=await (await api("/staff",{agent:otherLead.id,message:"Synthetic deletion hold other project",folder:work,mode:"read"})).json();
+  }
+  const removed=await api("/project/remove",deletion);assert.equal(removed.status,200);
+  assert.equal((await removed.json()).project.removed,6);
+  picture=await state();
+  assert.equal(picture.projects.length,1);assert.equal(picture.projects[0].id,beta.id);
+  assert.ok(picture.agents.every(a=>a.projectId!==alpha.id));
+  assert.equal(picture.agents.filter(a=>a.projectId===beta.id).length,3);assert.equal(picture.agents.filter(a=>!a.projectId).length,11);
+  assert.equal((await api("/staff",{agent:formerLead.id,message:"Synthetic removed employee",folder:work,mode:"read"})).status,404);
+  assert.equal((await api("/task",{projectId:alpha.id,prompt:"Synthetic removed project",folder:work,mode:"read"})).status,400);
+  if(fake){
+    assert.ok(picture.taskList.filter(t=>t.projectId===alpha.id).every(t=>t.projectRemoved===true));
+    await waitTask(holdOther.n);
+    const j=await (await api("/journal",{days:0})).json();
+    assert.equal(j.entries.find(e=>e.title==="Synthetic direct task").reviews[0].decision,"accepted");
+    assert.equal(j.ranking.find(p=>p.id===formerLead.id).roi,140);
+  }
+  await stop();await start();picture=await state();
+  assert.equal(picture.projects.length,1);assert.ok(picture.agents.every(a=>a.projectId!==alpha.id));
+  const created=await api("/project",{name:"Alpha 2",leadName:"New Lead",count:1,color:"#abcdef"});
+  assert.equal(created.status,200);assert.notEqual((await created.json()).project.id,alpha.id);
+
 });

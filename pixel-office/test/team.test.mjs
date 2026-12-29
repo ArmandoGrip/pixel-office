@@ -147,3 +147,20 @@ test("project edits keep agent IDs, session, roles and individual shirt colours"
   assert.equal(reopened.members(p.id)[1].sessionId,sessionId);
   assert.equal(reopened.members(p.id)[1].folder,"/project");
 });
+
+test("remove a room atomically with its employees; other projects and persisted team survive",()=>{
+  const file=fileWith(),team=createTeam(file),a=team.createProject({name:"Alpha",leadName:"Lead A",count:3,color:"#123456"}),
+    b=team.createProject({name:"Beta",leadName:"Lead B",count:1,color:"#234567"});
+  const former=team.members(a.id).map(m=>m.id),other=team.members(b.id).map(m=>m.id),common=team.members("").map(m=>m.id);
+  assert.throws(()=>team.removeProject(a.id,"wrong"));
+  assert.equal(team.projects().length,2);
+  assert.equal(team.removeProject(a.id,"Alpha").removed,4);
+  const reopened=createTeam(file);
+  assert.deepEqual(reopened.projects().map(p=>p.id),[b.id]);
+  assert.ok(former.every(id=>!reopened.get(id)));
+  assert.deepEqual(reopened.members(b.id).map(m=>m.id),other);
+  assert.deepEqual(reopened.members("").map(m=>m.id),common);
+  assert.throws(()=>reopened.removeProject(a.id,"Alpha"));
+  const newRoom=reopened.createProject({name:"Alpha",leadName:"New lead",count:1,color:"#123456"});
+  assert.notEqual(newRoom.id,a.id);assert.ok(reopened.members(newRoom.id).every(m=>!former.includes(m.id)));
+});
