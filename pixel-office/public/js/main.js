@@ -223,6 +223,7 @@
           BossPanel.setBusy(msg.busy);
           WorkerWindow.refresh();
           TaskBoard.render();
+          ArchiveWindow.refresh();
           refreshChrome();
           break;
         case "session":
@@ -310,14 +311,16 @@
       if (w.hitTest(point.x, point.y)) { WorkerWindow.open(People.all.get(w.id)); return; }
     }
     if (scene.hitBoard(point.x, point.y)) TaskBoard.open();
+    else if (BossPanel.isEnabled() && scene.hitArchive(point.x, point.y)) ArchiveWindow.open();
     else if (Boss.hitTest(point.x, point.y)) BossPanel.open();
     else if (BossPanel.isEnabled() && office.freeOffice(point)) TeamWindow.open();
   });
-  let overBoard = false;
+  let overBoard = false, overArchive = false;
   canvas.addEventListener("mousemove", (ev) => {
     const point = canvasPoint(ev);
     overBoard = !!point && scene.hitBoard(point.x, point.y);
-    canvas.style.cursor = point && (overBoard || Boss.hitTest(point.x, point.y) || (BossPanel.isEnabled() && office.freeOffice(point)) || [...office.workers.values()]
+    overArchive = !!point && BossPanel.isEnabled() && scene.hitArchive(point.x, point.y);
+    canvas.style.cursor = point && (overBoard || overArchive || Boss.hitTest(point.x, point.y) || (BossPanel.isEnabled() && office.freeOffice(point)) || [...office.workers.values()]
       .some(w => w.hitTest(point.x, point.y))) ? "pointer" : "default";
   });
 
@@ -351,7 +354,7 @@
     office.update(now, dt);
     ctx.clearRect(0, 0, LAYOUT.W, LAYOUT.H);
     scene.draw(ctx, { hover: overBoard, unread: People.unread() });
-    office.draw(ctx, now);
+    office.draw(ctx, now, { overArchive });
     requestAnimationFrame(frame);
   }
 

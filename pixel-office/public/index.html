@@ -18,6 +18,7 @@
       <span id="agent-count" class="pill pill-dim">Сотрудников: 0</span>
       <button id="zoom-reset" class="top-btn hidden" type="button">Весь офис</button>
       <button id="team-open" class="top-btn hidden" type="button">Команда</button>
+      <button id="archive-open" class="top-btn hidden" type="button">Архив</button>
       <button id="tasks-open" class="top-btn" type="button">Доска задач</button>
       <button id="boss-open" class="top-btn" type="button">Дать задачу</button>
     </div>
@@ -114,7 +115,7 @@
           <label><input type="radio" name="mode" value="edit"> Читать и менять файлы в папке</label>
           <label><input type="radio" name="mode" value="pr"> Менять файлы в отдельной копии, чтобы открыть PR</label>
           <p id="boss-branch" class="boss-note"></p>
-          <p class="boss-note">Команды, git и доступ в интернет агентам закрыты всегда. PR создаёт сам офис, когда вы нажмёте кнопку.</p>
+          <p class="boss-note">Архив знаний агенты читают и пополняют в любом режиме. Команды, git и доступ в интернет агентам закрыты всегда. PR создаёт сам офис, когда вы нажмёте кнопку.</p>
         </fieldset>
         <button id="boss-send" type="submit">Отдать боссу</button>
       </form>
@@ -173,7 +174,32 @@
     </form>
   </dialog>
 
-  <footer id="hint">Нажмите на сотрудника, чтобы прочитать результат, на картину за боссом, чтобы открыть доску задач, или на босса, чтобы дать задачу</footer>
+  <dialog id="archive-dialog" class="win" aria-labelledby="archive-title">
+    <div class="win-head">
+      <h2 id="archive-title">Архив знаний</h2>
+      <button id="archive-close" class="win-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <div class="archive-body">
+      <nav aria-label="Документы">
+        <input id="archive-query" type="search" placeholder="Найти в архиве" aria-label="Найти в архиве">
+        <div id="archive-list"></div>
+      </nav>
+      <section id="archive-view" aria-live="polite"></section>
+    </div>
+    <div class="win-foot">
+      <div class="win-row archive-add">
+        <label>Раздел <input id="archive-section" list="archive-sections" maxlength="120" placeholder="Например: Core"></label>
+        <datalist id="archive-sections"></datalist>
+        <input id="archive-file" class="hidden" type="file" multiple>
+        <button id="archive-add" class="win-primary" type="button">Добавить файлы</button>
+      </div>
+      <p class="win-note">Архив читают и пополняют все сотрудники, в любом режиме. Пароли и ключи сюда не кладите. Папка: <span id="archive-root"></span></p>
+      <p id="archive-note" class="win-note hidden" role="status"></p>
+      <p id="archive-error" class="win-error hidden" role="alert"></p>
+    </div>
+  </dialog>
+
+  <footer id="hint">Нажмите на сотрудника, чтобы прочитать результат, на картину за боссом, чтобы открыть доску задач, на шкаф, чтобы открыть архив, или на босса, чтобы дать задачу</footer>
 
   <script src="/js/floor.js"></script>
   <script src="/js/sprites.js"></script>
@@ -184,6 +210,7 @@
   <script src="/js/boss.js"></script>
   <script src="/js/changes.js"></script>
   <script src="/js/windows.js"></script>
+  <script src="/js/archive.js"></script>
   <script src="/js/main.js"></script>
 </body>
 </html>

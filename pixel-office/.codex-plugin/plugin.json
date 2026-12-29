@@ -1,6 +1,6 @@
 {
   "name": "pixel-office",
-  "version": "0.8.0",
+  "version": "0.9.0",
   "description": "Watch Codex subagents work in a live Stardew-style pixel office: desks for subtasks, cloud speech bubbles with their streaming output, deliveries to the boss, and a lounge corner.",
   "author": {
     "name": "frankshane"

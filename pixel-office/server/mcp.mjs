@@ -120,7 +120,7 @@ async function handle(msg) {
         result: {
           protocolVersion: (params && params.protocolVersion) || "2024-11-05",
           capabilities: { tools: {} },
-          serverInfo: { name: "pixel-office", version: "0.8.0" },
+          serverInfo: { name: "pixel-office", version: "0.9.0" },
         },
       });
       return;
