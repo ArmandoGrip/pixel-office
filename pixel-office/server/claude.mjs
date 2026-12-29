@@ -20,6 +20,22 @@ function mtime(file) {
   try { return fs.statSync(file).mtimeMs; } catch { return 0; }
 }
 
+/* The office looks at its subagents more than once a second, and opening a file is
+   slow when an antivirus checks it (Windows). These notes are written once, so they
+   are read again only after a while. */
+const META_MS = 30e3;
+const metas = new Map();                      // file -> {at, meta}
+
+function metaOf(file) {
+  const known = metas.get(file);
+  if (known && Date.now() - known.at < META_MS) return known.meta;
+  let meta = null;
+  try { meta = JSON.parse(fs.readFileSync(file, "utf8")); } catch { metas.delete(file); return null; }   // older versions have no meta file
+  if (metas.size > 5000) metas.clear();
+  metas.set(file, { at: Date.now(), meta });
+  return meta;
+}
+
 /** every other transcript of a root session, internal helpers too (meta: null): [{id, file, meta}] */
 export function listTranscripts(rootFile) {
   const out = [];
@@ -29,9 +45,7 @@ export function listTranscripts(rootFile) {
       if (e.isDirectory()) { if (depth < 2) walk(file, depth + 1); continue; }
       const m = /^agent-(.+)\.jsonl$/.exec(e.name);
       if (!m) continue;
-      let meta = null;
-      try { meta = JSON.parse(fs.readFileSync(file.replace(/\.jsonl$/, ".meta.json"), "utf8")); }
-      catch { /* older versions have no meta file */ }
+      const meta = metaOf(file.replace(/\.jsonl$/, ".meta.json"));
       // Internal helpers (compaction etc.) have a non-hex id and no meta file.
       out.push({ id: m[1], file, meta: meta || (/^[0-9a-f]+$/.test(m[1]) ? {} : null) });
     }

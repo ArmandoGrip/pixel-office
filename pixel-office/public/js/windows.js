@@ -260,6 +260,7 @@ const TaskBoard = (() => {
   const dialog = $("tasks-dialog"), listNode = $("tasks-list");
   const tasks = new Map();                    // number -> task
   const opened = new Set();                   // tasks with the answer unfolded
+  const cards = new Map();                    // task number -> {key, node}: long answers are slow to lay out again
   let label = "";
   setupDialog(dialog, $("tasks-close"));
 
@@ -294,7 +295,7 @@ const TaskBoard = (() => {
       b.append(el("span", "person-name", p.name));
       // a permanent employee may be busy with a later task already
       if (!p.staff || p.no === task.n) b.append(el("span", "pill " + cls, text));
-      b.onclick = () => WorkerWindow.open(p);
+      b.onclick = () => WorkerWindow.open(People.all.get(p.id) || p);
       people.append(b);
     }
     if (!workers.length) people.append(el("p", "win-note", task.status === "running" ? "Босс ещё не раздал задачу" : task.status === "waiting" ? "Сотрудники придут, когда подойдёт очередь" : "Сотрудников не было"));
@@ -313,6 +314,16 @@ const TaskBoard = (() => {
     return node;
   }
 
+  /** the same card as the last time when nothing in it has changed */
+  function cardFor(task, workers) {
+    const key = JSON.stringify([task, workers.map(p => [p.id, p.name, p.staff, p.no, ...People.status(p)]), BossPanel.isEnabled(), BossPanel.jobsOf(task)]);
+    const old = cards.get(task.n);
+    if (old && old.key === key) return old.node;
+    const node = card(task, workers);
+    cards.set(task.n, { key, node });
+    return node;
+  }
+
   // a card replaced in the middle of a click would lose that click
   let pressed = false;
   listNode.addEventListener("pointerdown", () => { pressed = true; });
@@ -321,24 +332,27 @@ const TaskBoard = (() => {
   function render() {
     if (!dialog.open || pressed) return;
     const people = [...People.all.values()];
-    const cards = [...tasks.values()].sort((a, b) => b.n - a.n)
-      .map(t => card(t, people.filter(p => (p.staff ? (t.team || []).includes(p.id) : p.no === t.n))));
+    const shown = [...tasks.values()].sort((a, b) => b.n - a.n)
+      .map(t => cardFor(t, people.filter(p => (p.staff ? (t.team || []).includes(p.id) : p.no === t.n))));
     const rest = people.filter(p => !p.staff && !tasks.has(p.no));
-    if (rest.length) cards.push(card({ task: label || "Текущая сессия" }, rest));
+    if (rest.length) shown.push(cardFor({ task: label || "Текущая сессия" }, rest));
     const active = people.filter(p => p.state === "working").length;
     const queued = [...tasks.values()].filter(t => t.status === "waiting").length;
-    $("tasks-summary").textContent = cards.length
+    $("tasks-summary").textContent = shown.length
       ? `Задач: ${tasks.size || 1}. Сотрудников за работой: ${active}. ${queued ? `В очереди: ${queued}. ` : ""}Ждут вас: ${People.unread()}.`
       : "Задач пока нет. Нажмите на босса, чтобы дать первую.";
     const focus = dialog.contains(document.activeElement) && [...listNode.querySelectorAll("button, summary")].indexOf(document.activeElement);
-    listNode.replaceChildren(...cards);
+    // cards that stay are not touched: taking one out and back means a new layout
+    const stay = new Set(shown);
+    for (const n of [...listNode.children]) if (!stay.has(n)) n.remove();
+    shown.forEach((n, i) => { if (listNode.children[i] !== n) listNode.insertBefore(n, listNode.children[i] || null); });
     if (typeof focus === "number" && focus >= 0) listNode.querySelectorAll("button, summary")[focus]?.focus();
   }
 
   return {
     open() { if (!dialog.open) dialog.showModal(); render(); },
     render,
-    snapshot(s) { tasks.clear(); for (const t of s.taskList || []) tasks.set(t.n, t); render(); },
+    snapshot(s) { tasks.clear(); cards.clear(); for (const t of s.taskList || []) tasks.set(t.n, t); render(); },
     update(task) { tasks.set(task.n, task); render(); },
     setLabel(text) { label = text; },
     latest: () => Math.max(0, ...tasks.keys()),

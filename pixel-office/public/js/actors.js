@@ -32,6 +32,9 @@ function releaseRestSpot(id) {
 
 /** small light sign with a status dot, used on desks */
 function plate(ctx, x, y, label, color) {
+  SPRITES.stamp(ctx, `plate ${color} ${label}`, x - 20, y - 20, 340, 64, c => paintPlate(c, x, y, label, color));
+}
+function paintPlate(ctx, x, y, label, color) {
   ctx.save();
   ctx.font = "16px 'Segoe UI','Helvetica Neue',sans-serif";
   const w = ctx.measureText(label).width + 28;
@@ -279,6 +282,21 @@ class Worker {
       ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back", "leaving", "returning"].includes(this.state);
   }
 
+  // no bubble in the queue or on the way anywhere: it would cover the boss.
+  // Those who rest have been read already.
+  bubbleHidden() {
+    return ["delivering", "resting", "idle"].includes(this.state) || this.isWalking();
+  }
+
+  /** how often the picture changes by itself: 0 never, 1 slow swaying, 2 a real movement */
+  motion() {
+    if (this.isWalking() || this.throwAnim || this.state === "failed") return 2;
+    if (!this.bubbleHidden() && this.bubble.text && this.bubble.scrollAnim > 0) return 2;
+    if (this.state === "working") return this.desk ? 1 : 0;
+    if (this.state === "resting") return ["chaise", "pouf", "game", "visit"].includes(this.restSpot?.kind) ? 1 : 0;
+    return this.state === "delivering" ? 1 : 0;
+  }
+
   /** task number on the shirt; y is the middle of the back */
   drawNo(ctx, x, y) {
     if (!this.no) return;
@@ -434,6 +452,9 @@ class Worker {
 
   /** name over the head of a worker waiting in the queue */
   drawTag(ctx, x, y) {
+    SPRITES.stamp(ctx, "tag " + this.name, x - 80, y - 30, 160, 60, c => this.paintTag(c, x, y));
+  }
+  paintTag(ctx, x, y) {
     ctx.save();
     ctx.font = "bold 15px 'Segoe UI','Helvetica Neue',sans-serif";
     let label = this.name;
@@ -481,10 +502,7 @@ class Worker {
 
   drawBubble(ctx, now) {
     if (this.state === "resting" && this.restSpot?.kind === "visit") this.drawChat(ctx, now);
-    // no bubble in the queue or on the way anywhere: it would cover the boss.
-    // Those who rest have been read already.
-    const hidden = ["delivering", "resting", "idle"].includes(this.state) || this.isWalking();
-    this.bubble.visible = !hidden;
+    this.bubble.visible = !this.bubbleHidden();
     const h = this.headPos();
     if (this.state === "delivering" && !this.waypoints.length) this.drawTag(ctx, h.x, this.y - 88);
     const cx = Math.max(BUBBLE.width / 2 + 6,
@@ -549,6 +567,13 @@ const Boss = {
 
   nod(now) {
     this.nodUntil = now + 620;
+  },
+
+  /** see Worker.motion */
+  motion(now) {
+    const { text, until, since } = this.bubble;
+    if (now < this.nodUntil || (text && now <= until && now - since < 200)) return 2;
+    return text && now <= until && until !== Infinity ? 1 : 0;
   },
 
   update(now, anyWorking) {
@@ -657,6 +682,13 @@ class Office {
       if (w.gone) this.remove(w.id);
     }
     Boss.update(now, this.anyWorking());
+  }
+
+  /** see Worker.motion */
+  motion(now) {
+    let most = Boss.motion(now);
+    for (const w of this.workers.values()) most = Math.max(most, w.motion());
+    return most;
   }
 
   draw(ctx, now, { overArchive = null, reports = false, overReports = false } = {}) {

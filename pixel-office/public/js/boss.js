@@ -217,6 +217,7 @@ const BossPanel = (() => {
     },
     update(task) { tasks.set(task.n, task); renderTask(); },
     setBusy(value) { busy = value || []; renderTask(); },
+    jobsOf: task => busy.filter(j => j.no === task.n),
     isEnabled: () => enabled,
     /** rooms for permanent employees: the common office and the departments with a closed section of the archive */
     rooms: () => [{ id: "", title: "Общий офис", seats }, ...sections],

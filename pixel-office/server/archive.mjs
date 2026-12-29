@@ -20,6 +20,7 @@ import { sectionByFolder, sectionById } from "./sections.mjs";
 export const MAX_FILE = 25 * 1024 * 1024;
 export const MAX_TEXT = 1024 * 1024;
 const MAX_DEPTH = 6, MAX_PATH = 160, KEEP_VERSIONS = 50, MAX_LISTED = 5000;
+const MAX_KEPT = 20e6;                        // characters kept in memory for the search
 const HISTORY = ".history";
 
 const TEXT = new Set(("md txt csv tsv json yaml yml xml html svg mmd puml drawio excalidraw sql log ini conf toml "
@@ -256,23 +257,41 @@ export function createArchive(root, { scope = null } = {}) {
       .map(e => ({ path: e.path, t: e.t, by: e.by }));
   }
 
+  const plain = s => s.toLowerCase().replace(/ё/g, "е");
+  const texts = new Map();                    // file -> {mark, text, low}: read again only when it changes
+  let kept = 0;
+
+  function textFor(file) {
+    const none = { text: "", low: "" };
+    try {
+      if (!TEXT.has(extension(file))) return none;
+      const st = lstat(file), mark = `${st.size} ${st.mtimeMs} ${st.ctimeMs}`, old = texts.get(file);
+      if (old && old.mark === mark) return old;
+      if (old) { texts.delete(file); kept -= old.text.length; }
+      if (st.size > MAX_TEXT) return none;
+      const text = fs.readFileSync(file, "utf8"), now = { mark, text, low: plain(text) };
+      if (kept + text.length <= MAX_KEPT) { texts.set(file, now); kept += text.length; }
+      return now;
+    } catch { return none; }                  // gone
+  }
+
   /** documents with all the words in the name or in the text */
   function search(query, limit = 30) {
-    const plain = s => s.toLowerCase().replace(/ё/g, "е");
     // endings differ in Russian, so long words are compared without them
     const words = (plain(String(query)).match(/[\p{L}\p{N}_-]+/gu) || []).slice(0, 12).map(w => (w.length > 5 ? w.slice(0, -2) : w));
     if (!words.length) throw new ArchiveError("Напишите, что искать");
-    const found = [];
+    const found = [], present = new Set();
     walk((parts, file) => {
+      present.add(file);
       const name = plain(parts.join("/"));
-      let text = "";
-      try { if (TEXT.has(extension(file)) && lstat(file).size <= MAX_TEXT) text = fs.readFileSync(file, "utf8"); } catch { /* gone */ }
-      const low = plain(text);
+      const { text, low } = textFor(file);
       if (!words.every(w => name.includes(w) || low.includes(w))) return;
-      const lines = text.split("\n").map((line, i) => ({ line: line.trim(), n: i + 1, hits: words.filter(w => plain(line).includes(w)).length }))
+      const original = text.split("\n");
+      const lines = low.split("\n").map((line, i) => ({ n: i + 1, hits: words.filter(w => line.includes(w)).length }))
         .filter(l => l.hits).sort((a, b) => b.hits - a.hits || a.n - b.n).slice(0, 3).sort((a, b) => a.n - b.n);
-      found.push({ path: parts.join("/"), score: words.filter(w => name.includes(w)).length * 3 + (lines[0]?.hits || 0), lines: lines.map(l => ({ n: l.n, text: l.line.slice(0, 240) })) });
+      found.push({ path: parts.join("/"), score: words.filter(w => name.includes(w)).length * 3 + (lines[0]?.hits || 0), lines: lines.map(l => ({ n: l.n, text: original[l.n - 1].trim().slice(0, 240) })) });
     });
+    for (const [file, { text }] of texts) if (!present.has(file)) { texts.delete(file); kept -= text.length; }
     return found.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path, "ru")).slice(0, limit).map(({ score, ...f }) => f);
   }
 

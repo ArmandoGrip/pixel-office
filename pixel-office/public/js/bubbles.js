@@ -121,16 +121,18 @@ class CloudBubble {
     const fillCol = this.mood === "error" ? "#ffe0d9"
       : this.mood === "dim" ? "#f3eef5" : "#ffffff";
 
+    const mood = this.mood;
+    SPRITES.stamp(ctx, `bubble ${mood} ${headX}`, cx - bodyW / 2 - 30, top - 30, bodyW + 60, bodyH + 80, c => {
+      c.save();
+      c.globalAlpha = mood === "dim" ? 0.9 : 1;
+      c.shadowColor = "rgba(58,32,60,.30)";
+      c.shadowBlur = 12;
+      c.shadowOffsetY = 4;
+      c.fillStyle = fillCol;
+      c.fill(bubblePath(cx, top, bodyW, bodyH, headX));
+      c.restore();
+    });
     ctx.save();
-    const path = bubblePath(cx, top, bodyW, bodyH, headX);
-    ctx.save();
-    ctx.globalAlpha = this.mood === "dim" ? 0.9 : 1;
-    ctx.shadowColor = "rgba(58,32,60,.30)";
-    ctx.shadowBlur = 12;
-    ctx.shadowOffsetY = 4;
-    ctx.fillStyle = fillCol;
-    ctx.fill(path);
-    ctx.restore();
 
     // clip text to the cloud interior (never overflows)
     const inner = new Path2D();
