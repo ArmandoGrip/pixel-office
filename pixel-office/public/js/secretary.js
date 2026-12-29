@@ -11,10 +11,12 @@ const SecretaryWindow=(()=>{
   let active=false,summary=null,data=null,tab="notes",limit=100,rev=0,timer=null,inFlight=null,loading=false,delivered=new Set();
   try{delivered=new Set(JSON.parse(localStorage.getItem("pixel-office-secretary-delivered")||"[]"));}catch{}
   const isSecretary=p=>p&&p.staff&&!p.projectId&&(p.id==="st-secretary"||/^секретар/i.test(p.role||""));
+  const countUnread=()=>Math.max(0,Math.trunc(Number(summary?.unread)||0));
   function updateSummary(s){
     const was=JSON.stringify([summary?.unread,summary?.noteIds]);summary=s;
     if(was!==JSON.stringify([s.unread,s.noteIds]))rev++;
     $("secretary-open").classList.toggle("secretary-new",!!s.unread);
+    $("secretary-open").setAttribute("aria-label",countUnread()?"Секретарь, непрочитанных записок: "+countUnread():"Секретарь, нет непрочитанных записок");
     $("secretary-health").textContent=(healthLabels[s.health]||"Нет данных")+(s.busy?" · проверка…":"")+(s.checkedAt?" · последняя полная проверка "+date(s.checkedAt):"")+(s.sourceError&&s.checkedAt?" · предыдущий снимок, не актуализирован":"");
   }
   async function poll(){
@@ -134,9 +136,9 @@ const SecretaryWindow=(()=>{
     }catch(e){showError(errorText(e));}
   };
   function rect(){return LAYOUT.bossDeskProps.notes;}
-  function hit(x,y){const r=rect();return active&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
+  function hit(x,y){const r=rect();return active&&x>=r.x&&x<=r.x+r.w&&y>=r.y-(countUnread()?2:0)&&y<=r.y+r.h;}
   function drawDesk(ctx,hover){
-    if(!active)return;const r=rect(),unread=!!summary?.unread;
+    if(!active)return;const r=rect(),unread=countUnread();
     ctx.save();ctx.translate(r.x,r.y);
     // Flat paper stack standing on the desktop, not a sign on its front panel.
     ctx.fillStyle="rgba(48,31,35,.18)";ctx.beginPath();ctx.roundRect(2,7,r.w-2,r.h-5,3);ctx.fill();
@@ -148,7 +150,14 @@ const SecretaryWindow=(()=>{
     }
     ctx.fillStyle="#735d47";ctx.font="bold 9px 'Segoe UI',sans-serif";ctx.textAlign="center";ctx.textBaseline="middle";
     ctx.fillText("ЗАПИСКИ",r.w/2,15);ctx.font="8px 'Segoe UI',sans-serif";ctx.fillText("ШЕФУ",r.w/2,23);
-    if(unread){ctx.fillStyle="#da624c";ctx.beginPath();ctx.arc(r.w-4,9,4,0,Math.PI*2);ctx.fill();}
+    if(unread){
+      const label=String(unread);ctx.font="bold 10px 'Segoe UI',sans-serif";
+      const w=Math.max(15,Math.ceil(ctx.measureText(label).width)+8),x=r.w-w;
+      ctx.fillStyle="#b14337";ctx.strokeStyle="#fff6e3";ctx.lineWidth=1;
+      ctx.beginPath();ctx.roundRect(x,-1,w,12,5);ctx.fill();ctx.stroke();
+      ctx.fillStyle="#fffdf7";ctx.textAlign="center";ctx.textBaseline="middle";
+      ctx.fillText(label,x+w/2,5.5);
+    }
     if(hover){ctx.strokeStyle="#d39b37";ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(-1,-1,r.w+2,r.h+2,3);ctx.stroke();}
     ctx.restore();
   }
