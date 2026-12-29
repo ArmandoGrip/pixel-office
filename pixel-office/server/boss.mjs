@@ -10,6 +10,9 @@
  *
  * A reply to a subagent resumes the session of its task with the same limits; the
  * main agent passes the message on through SendMessage, guarded by guard.mjs.
+ *
+ * Permanent employees (team.mjs) are offered to the boss as named subagent types.
+ * A task given to one directly runs in that employee's own session, without Agent.
  */
 import { execFile, spawn } from "node:child_process";
 import crypto from "node:crypto";
@@ -17,6 +20,8 @@ import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { sessionFile } from "./claude.mjs";
+import { MAX_TEAM } from "./team.mjs";
 
 const WIN = process.platform === "win32";
 const MAX_FILES = 10;
@@ -37,6 +42,9 @@ const INSTRUCTIONS = `Ты босс пиксельного офиса: поль�
 Не давай двум субагентам менять одни и те же файлы. Дождись всех, проверь результат и дай пользователю короткий итог на его языке.
 Команды запускать нельзя. Если без них или без права менять файлы задачу не закончить, скажи, что осталось сделать. Уточняющих вопросов не задавай: ответить на них здесь нельзя, поэтому назови сделанные допущения.`;
 
+const STAFF_HINT = `
+В офисе есть постоянные сотрудники, их типы начинаются со staff-. Если роль подходит к части задачи или пользователь назвал человека по имени, поручи её ему через Agent с этим типом. Каждому сотруднику давай не больше одной части сразу. Для остального запускай обычных субагентов.`;
+
 const REPLY_INSTRUCTIONS = `Ты босс пиксельного офиса. Пользователь пишет одному из твоих субагентов, а ты только передаёшь сообщение.
 Один раз вызови SendMessage с указанным agentId и передай текст дословно, ничего не добавляя. Сам задачу не выполняй и новых субагентов не запускай.
 Дождись ответа субагента и закончи одной короткой фразой: ответ пользователь увидит сам.`;
@@ -45,6 +53,15 @@ function isFile(f) { try { return fs.statSync(f).isFile(); } catch { return fals
 function isDir(f) { try { return fs.statSync(f).isDirectory(); } catch { return false; } }
 
 /** [command, ...first args] of the Claude Code CLI, or null */
+const STAFF_PROMPT = m => `Ты постоянный сотрудник пиксельного офиса. Тебя зовут ${m.name}, твоя роль: ${m.role}.
+${m.about}
+Отвечай на языке пользователя, результат оформляй коротко и понятно. Команды запускать нельзя. Уточняющих вопросов не задавай, назови сделанные допущения.`;
+
+/** permanent employees as subagent types the boss can choose from */
+const staffAgents = (team, tools) => JSON.stringify(Object.fromEntries(team.map(m => ["staff-" + m.id, {
+  description: `${m.name}, ${m.role}. ${m.about.slice(0, 300)}`, prompt: STAFF_PROMPT(m), tools: tools.split(",").filter(t => t !== "Agent"),
+}])));
+
 export function findClaude(custom) {
   if (custom) return isFile(custom) ? [custom] : null;
   const dirs = (process.env.PATH || process.env.Path || "").split(path.delimiter).filter(path.isAbsolute);
@@ -136,15 +153,16 @@ function readJson(req) {
 
 /**
  * findAgent(id) -> {threadId, no, busy} of a subagent shown in the office, or null
+ * team: see team.mjs
  * hooks: task(task), busy(busy), runEnd(task, reason), replyQueued/replyStart(id, text),
- *        replyEnd(id, reason)
+ *        replyEnd(id, reason), staffStart(id, task, text), staffRecord(id, record), teamChanged()
  */
-export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent, hooks }) {
+export function createBoss({ folder, claudeBin, projectsDir, origins, team, findAgent, hooks }) {
   const key = crypto.randomBytes(24).toString("base64url");
   const firstFolder = folder ? path.resolve(folder) : null;
   const tasks = [];                         // kept until the server stops
   const fileDirs = new Map();               // task number -> folder with its attachments
-  const waiting = [];                       // replies for when the current run ends
+  const waiting = [];                       // {agentId, run, drop}: for when the current run ends
   let child = null, stopping = false;
   let busy = null;                          // {no, agent}: what the running process does
 
@@ -183,12 +201,13 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent,
   }
 
   /** runs Claude Code once; onEnd(null) on success, onEnd(reason) otherwise */
-  function launch({ cli, task, args, input, onText, onRecord, onEnd }) {
+  function launch({ cli, task, args, input, onText, onRecord, onEnd, direct = false }) {
     const mode = MODES[task.mode], dir = fileDirs.get(task.n);
-    const tools = mode.tools + (busy.agent ? ",SendMessage" : "");
+    const tools = direct ? mode.tools.replace("Agent,", "") : mode.tools + (busy.agent ? ",SendMessage" : "");
     const argv = [...cli.slice(1), "-p", "--output-format", "stream-json", "--verbose",
       "--restricted", "--strict-mcp-config", "--permission-mode", mode.permission,
-      "--tools", tools, "--allowedTools", READ_TOOLS, ...args, ...(dir ? ["--add-dir", dir] : [])];
+      "--tools", tools, "--allowedTools", direct ? READ_TOOLS.replace("Agent,", "") : READ_TOOLS,
+      ...(!direct && team.list().length ? ["--agents", staffAgents(team.list(), mode.tools)] : []), ...args, ...(dir ? ["--add-dir", dir] : [])];
     const env = { ...process.env };
     delete env.CLAUDECODE;                    // the server may run inside a session
     const proc = spawn(cli[0], argv, { cwd: task.folder, env, windowsHide: true, stdio: "pipe" });
@@ -235,11 +254,15 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent,
         else if (/log ?in|authenticat|api key/i.test(why)) hint = `Нужно войти в аккаунт. Выполните в терминале: ${command}, затем /login`;
         onEnd(hint ? `${hint}\n\n${why}` : why);
       }
-      const next = waiting.shift();
-      if (next) runReply(next); else setBusy(null);
+      runNext();
     };
     proc.on("error", e => end(null, e));
     proc.on("close", code => end(code));
+  }
+
+  function runNext() {
+    const next = waiting.shift();
+    if (next) next.run(); else setBusy(null);
   }
 
   function claude() {
@@ -268,7 +291,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent,
     const task = {
       n: tasks.length + 1, status: "running", sessionId: crypto.randomUUID(), task: prompt,
       folder: place.path, branch: place.branch, mode, files: names.map(n => path.basename(n)),
-      text: "", startedAt: Date.now(), endedAt: null,
+      text: "", startedAt: Date.now(), endedAt: null, team: [],
     };
     if (dir) fileDirs.set(task.n, dir);
     tasks.push(task);
@@ -276,7 +299,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent,
     update(task, {});
     launch({
       cli, task,
-      args: ["--session-id", task.sessionId, "--append-system-prompt", INSTRUCTIONS],
+      args: ["--session-id", task.sessionId, "--append-system-prompt", INSTRUCTIONS + (team.list().length ? STAFF_HINT : "")],
       input: "Задача от пользователя:\n\n" + prompt
         + (names.length ? "\n\nПриложенные файлы (прочитай их через Read, передай пути субагентам):\n" + names.join("\n") : ""),
       onText: text => update(task, { text }),
@@ -298,8 +321,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent,
       if (!isDir(task.folder)) throw new Error("Папка задачи больше недоступна");
     } catch (e) {
       hooks.replyEnd(agentId, e.message);
-      const next = waiting.shift();
-      if (next) runReply(next); else setBusy(null);
+      runNext();
       return;
     }
     let misdirected = false;
@@ -330,14 +352,87 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent,
     if (agent.busy || waiting.some(w => w.agentId === agent.id)) throw new HttpError(409, "Сотрудник ещё занят");
     claude();
     const job = { task, agentId: agent.id, threadId: agent.threadId, message };
-    if (!child) { runReply(job); return { ok: true, waiting: false }; }
-    waiting.push(job);
-    hooks.replyQueued(agent.id, message);
+    return enqueue(agent.id, message, () => (agent.direct ? runStaff(job) : runReply(job)),
+      () => hooks.replyEnd(agent.id, "остановлено, сообщение не передано"));
+  }
+
+  function enqueue(agentId, message, run, drop) {
+    if (!child) { run(); return { ok: true, waiting: false }; }
+    waiting.push({ agentId, run, drop });
+    hooks.replyQueued(agentId, message);
     return { ok: true, waiting: true };
   }
 
+  /** a task for one permanent employee, in that employee's own conversation */
+  function runStaff({ task, agentId, message }) {
+    const member = team.get(agentId.replace(/^st-/, ""));
+    setBusy({ no: task.n, agent: agentId });
+    hooks.staffStart(agentId, task, message);
+    let cli;
+    try {
+      cli = claude();
+      if (!member) throw new Error("Этого сотрудника больше нет в команде");
+      if (!isDir(task.folder)) throw new Error("Папка задачи больше недоступна");
+    } catch (e) {
+      update(task, { status: "failed", endedAt: Date.now(), text: e.message });
+      hooks.replyEnd(agentId, e.message);
+      runNext();
+      return;
+    }
+    // a conversation belongs to a folder; elsewhere the employee starts a new one
+    const known = member.sessionId && member.folder === task.folder && sessionFile(projectsDir, member.sessionId);
+    const sessionId = known ? member.sessionId : crypto.randomUUID();
+    update(task, { status: "running", sessionId });
+    launch({
+      cli, task, direct: true,
+      args: [known ? "--resume" : "--session-id", sessionId, "--append-system-prompt", STAFF_PROMPT(member)],
+      input: message,
+      onText: text => update(task, { text }),
+      onRecord: r => hooks.staffRecord(agentId, r),
+      onEnd: reason => {
+        if (!reason) team.remember(member.id, sessionId, task.folder);
+        const status = !reason ? "done" : stopping ? "stopped" : "failed";
+        update(task, { status, endedAt: Date.now(), ...(status === "failed" ? { text: reason } : {}) });
+        hooks.replyEnd(agentId, reason);
+      },
+    });
+  }
+
+  function staffTask(body) {
+    const message = body && typeof body.message === "string" ? body.message.trim() : "";
+    if (!message) throw new HttpError(400, "Напишите задачу");
+    if (message.length > MAX_PROMPT) throw new HttpError(400, "Задача слишком длинная");
+    const agent = findAgent(String(body.agent || ""));
+    if (!agent || !agent.staff) throw new HttpError(404, "Такого сотрудника нет");
+    if (agent.busy || waiting.some(w => w.agentId === agent.id)) throw new HttpError(409, "Сотрудник ещё занят");
+    if (!Object.hasOwn(MODES, body.mode)) throw new HttpError(400, "Неизвестный режим");
+    const place = folders().find(f => f.path === body.folder);
+    if (!place) throw new HttpError(400, "Эта папка недоступна");
+    claude();
+    const task = {
+      n: tasks.length + 1, status: "waiting", sessionId: null, task: message, folder: place.path, branch: place.branch,
+      mode: body.mode, files: [], text: "", startedAt: Date.now(), endedAt: null, staff: agent.id, team: [agent.id],
+    };
+    tasks.push(task);
+    update(task, {});
+    return { n: task.n, ...enqueue(agent.id, message, () => runStaff({ task, agentId: agent.id, message }), () => {
+      update(task, { status: "stopped", endedAt: Date.now() });
+      hooks.replyEnd(agent.id, "остановлено, задача не начата");
+    }) };
+  }
+
+  function saveTeam(body) {
+    const items = body && body.team;
+    if (!Array.isArray(items)) throw new HttpError(400, "Неверный запрос");
+    if (items.length > MAX_TEAM) throw new HttpError(400, `Не больше ${MAX_TEAM} постоянных сотрудников`);
+    if (child) throw new HttpError(409, "Команду можно менять, когда никто не работает");
+    if (!team.replace(items)) throw new HttpError(400, "У каждого сотрудника должны быть имя и роль");
+    hooks.teamChanged();
+    return { ok: true };
+  }
+
   function stop() {
-    for (const w of waiting.splice(0)) hooks.replyEnd(w.agentId, "остановлено, сообщение не передано");
+    for (const w of waiting.splice(0)) w.drop();
     stopping = !!child;
     killChild();
     return { ok: true };
@@ -359,6 +454,8 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent,
       if (!origins.has(String(req.headers.origin || "").toLowerCase())) throw new HttpError(403, "Чужой сайт");
       if (pathname === "/api/boss/task") send(200, start(await readJson(req)));
       else if (pathname === "/api/boss/reply") send(200, reply(await readJson(req)));
+      else if (pathname === "/api/boss/staff") send(200, staffTask(await readJson(req)));
+      else if (pathname === "/api/boss/team") send(200, saveTeam(await readJson(req)));
       else if (pathname === "/api/boss/stop") send(200, stop());
       else throw new HttpError(404, "Не найдено");
     } catch (e) {
@@ -380,6 +477,6 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, findAgent,
     tasks: () => tasks,
     busy: () => busy,
     /** task the running or last process belongs to, so the office can follow it */
-    current: () => tasks.find(t => t.n === (busy ? busy.no : tasks.length)) || null,
+    current: () => (busy && tasks.find(t => t.n === busy.no)) || null,
   };
 }

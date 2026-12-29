@@ -75,27 +75,46 @@ const legSide = (x, y, c) => line(`M54 121L${x + 4} ${y - 8}`, dark(c, 0.12), 17
 const sheet = (x, y, a) => turn(x, y, a, flat(-13, -17, 28, 38, 3, "#2a1a3a", 0.12) + flat(-14, -19, 28, 38, 3, C.paper)
   + line("M-8-11h16M-8-4h16M-8 3h16M-8 10h9", "#9aa6bd", 2.4));
 
-save("worker_stand_front", W, H, ground + legs() + neck + torso + tie + armsDown + headFront());
-save("worker_stand_back", W, H, ground + legs() + neck + torso + armsDown + headBack);
-save("worker_walk_front", W, H, ground + legs(0, 9) + neck + torso + tie + armsDown + headFront());
-save("worker_walk_back", W, H, ground + legs(0, 9) + neck + torso + armsDown + headBack);
-save("worker_upper_back", W, 128, neck + shape("M25 128q-3-45 15-49h24q18 4 15 49z", C.shirt)
-  + arm("M27 92Q17 104 20 116", 23, 121) + arm("M77 92Q87 104 84 116", 81, 121) + headBack);
-save("worker_walk_side_a", W, H, ground + legSide(72, 160, dark(C.pants, 0.18)) + legSide(34, 163, C.pants) + neck + torsoSide
-  + headSide + arm("M56 90Q64 102 68 112", 70, 117));
-save("worker_walk_side_b", W, H, ground + legSide(60, 157, dark(C.pants, 0.18)) + legSide(48, 163, C.pants) + neck + torsoSide
-  + headSide + arm("M55 90Q50 103 42 112", 39, 116));
-save("worker_documents", W, H, ground + legs() + neck + torso + tie + headFront()
+// long hair: the back part goes behind the body, or over it when seen from behind
+const HAIR2 = "#8a4b2f";
+const lash = line("M34 43l-3-2M70 43l3-2", C.ink, 2);
+const woman = {
+  tie: plain("M40 79l12 12 12-12-4-3H44z", "#ffffff") + shape("M52 90l-9-6v11zM52 90l9-6v11z", C.tie) + oval(52, 90, 3, 3, C.tie),
+  front: look => shape("M14 40q0-38 38-38t38 38q2 26-3 42q-8 6-16 2V50H33v34q-8 4-16-2q-5-16-3-42z", HAIR2)
+    + shape("M22 36q0-28 30-28t30 28v10q-3 27-30 27t-30-27z", C.skin) + look + (look === eyes ? lash : "")
+    + line("M45 59q7 5 14 0", "#c8453f", 3) + cheeks
+    + shape("M18 46q-5-42 34-42t34 42q-6-7-9-20q-14 2-26-9q-10 15-24 14q-6 6-9 15z", HAIR2) + shine,
+  back: shape("M15 42q-3-40 37-40t37 40q3 32-3 46q-12 9-34 9t-34-9q-6-14-3-46z", HAIR2)
+    + line("M38 14q-9 30-6 66M64 12q12 32 8 68M51 16q-2 36 0 70", light(HAIR2, 0.25), 3, 0.5) + shine,
+  side: shape("M25 34q3-26 29-26q27 0 27 32t-28 33q-19 0-24-14l-5-6q-1-3 2-6z", C.skin)
+    + dot(35, 45, 3, 4.200, C.ink) + dot(34, 43.6, 1, 1.2, "#fff") + line("M33 42l-4-2", C.ink, 2) + line("M33 60q4 2.500 8 0", "#c8453f", 2.8) + dot(43, 55, 5, 3.2, "#e8705a", 0.28)
+    + shape("M21 34q0-32 33-32q38 0 36 42q0 28-6 44q-12 7-26 1q4-14 0-30q-4-14-9-20q-3-7 0-13q-15 10-28 8z", HAIR2) + shine,
+};
+const man = { tie, front: headFront, back: headBack, side: headSide };
+
+for (const [prefix, look] of [["worker_", man], ["woman_", woman]]) {
+save(prefix + "stand_front", W, H, ground + legs() + neck + torso + look.tie + armsDown + look.front(eyes));
+save(prefix + "stand_back", W, H, ground + legs() + neck + torso + armsDown + look.back);
+save(prefix + "walk_front", W, H, ground + legs(0, 9) + neck + torso + look.tie + armsDown + look.front(eyes));
+save(prefix + "walk_back", W, H, ground + legs(0, 9) + neck + torso + armsDown + look.back);
+save(prefix + "upper_back", W, 128, neck + shape("M25 128q-3-45 15-49h24q18 4 15 49z", C.shirt)
+  + arm("M27 92Q17 104 20 116", 23, 121) + arm("M77 92Q87 104 84 116", 81, 121) + look.back);
+save(prefix + "walk_side_a", W, H, ground + legSide(72, 160, dark(C.pants, 0.18)) + legSide(34, 163, C.pants) + neck + torsoSide
+  + look.side + arm("M56 90Q64 102 68 112", 70, 117));
+save(prefix + "walk_side_b", W, H, ground + legSide(60, 157, dark(C.pants, 0.18)) + legSide(48, 163, C.pants) + neck + torsoSide
+  + look.side + arm("M55 90Q50 103 42 112", 39, 116));
+save(prefix + "documents", W, H, ground + legs() + neck + torso + look.tie + look.front(eyes)
   + sheet(52, 106, 0) + arm("M28 90Q20 104 32 112", 37, 113) + arm("M76 90Q84 104 72 112", 67, 113));
-save("worker_coffee", W, H, ground + legs() + neck + torso + tie + headFront() + arm("M29 90Q22 104 23 117", 23, 123)
+save(prefix + "coffee", W, H, ground + legs() + neck + torso + look.tie + look.front(eyes) + arm("M29 90Q22 104 23 117", 23, 123)
   + line("M90 98q9 0 8 7t-8 6", C.white, 3.5) + rect(72, 94, 19, 21, 5, C.white) + dot(81.500, 96.5, 7.5, 2.4, "#6b4530")
   + line("M78 88q-3-4 0-8M85 88q-3-4 0-8", "#ffffff", 2.4, 0.7) + arm("M75 90Q84 100 78 108", 74, 108));
-save("worker_briefcase", W, H, ground + legs() + neck + torso + tie + armsDown + headFront()
+save(prefix + "briefcase", W, H, ground + legs() + neck + torso + look.tie + armsDown + look.front(eyes)
   + line("M74 130v-6h14v6", dark(C.wood, 0.3), 4) + rect(62, 129, 38, 27, 6, C.wood) + flat(62, 139, 38, 3, 0, "#2a1a3a", 0.25) + rect(77, 136, 8, 9, 2, C.gold));
-// cross-legged on a cushion, eyes closed
-save("worker_sit", W, H, shadow(52, 161, 46, 7) + `<g transform="translate(0 32)">${neck + torso + tie}</g>`
+// cross-legged on a pouf, eyes closed
+save(prefix + "sit", W, H, shadow(52, 161, 46, 7) + `<g transform="translate(0 32)">${neck + torso + look.tie}</g>`
   + shape("M10 156q0-16 26-19h32q26 3 26 19q-8 8-42 8t-42-8z", C.pants) + rect(26, 151, 22, 11, 5.5, C.shoe) + rect(56, 151, 22, 11, 5.5, C.shoe)
-  + arm("M29 122Q17 132 24 143", 28, 146) + arm("M75 122Q87 132 80 143", 76, 146) + `<g transform="translate(0 32)">${headFront(closed)}</g>`);
+  + arm("M29 122Q17 132 24 143", 28, 146) + arm("M75 122Q87 132 80 143", 76, 146) + `<g transform="translate(0 32)">${look.front(closed)}</g>`);
+}
 
 /* ------------------------------------------------------------------- boss */
 save("boss", 120, 168, shape("M0 168q2-60 38-64h44q36 4 38 64z", C.suit) + plain("M43 103l17 40 17-40z", "#ffffff")
@@ -167,5 +186,32 @@ save("trash", 72, 88, shadow(36, 82, 32, 5) + turn(26, 16, -15, flat(-13, -10, 2
   + shape("M8 22h56l-7 60H15z", C.metal) + line("M22 34l3 40M36 34v40M50 34l-3 40", dark(C.metal, 0.3), 3, 0.5) + rect(4, 17, 64, 11, 5, light(C.metal, 0.15)));
 save("prop_chaise", 174, 78, shadow(87, 73, 86, 5) + rect(28, 56, 10, 18, 4, C.wood) + rect(138, 56, 10, 18, 4, C.wood) + turn(26, 34, -14, rect(-16, -32, 34, 60, 13, C.teal))
   + rect(18, 36, 142, 26, 13, C.teal) + rect(144, 22, 26, 40, 11, dark(C.teal, 0.12)) + line("M34 42h100", "#ffffff", 3.500, 0.25));
-save("cushion", 120, 44, shadow(60, 34, 60, 9) + oval(60, 22, 56, 19, C.teal) + dot(52, 16, 32, 8, "#ffffff", 0.16));
+save("pouf", 148, 96, shadow(74, 84, 74, 11) + rect(8, 22, 132, 66, 32, "#e2a24c") + oval(74, 32, 62, 22, light("#e2a24c", 0.18))
+  + line("M38 50q-6 18 0 34M74 54v33M110 50q6 18 0 34", dark("#e2a24c", 0.3), 2.5, 0.45) + dot(74, 32, 5, 3.4, dark("#e2a24c", 0.3)));
+const ball = (x, y, c) => dot(x + 2, y + 5, 9, 5, "#0d3b2e", 0.35) + oval(x, y, 8.5, 8.5, c) + dot(x - 2.5, y - 3, 2.4, 2, "#fff", 0.8);
+save("billiard", 620, 330, shadow(310, 312, 306, 16) + rect(50, 230, 44, 84, 12, dark(C.wood, 0.25)) + rect(526, 230, 44, 84, 12, dark(C.wood, 0.25))
+  + rect(10, 60, 600, 206, 30, dark(C.wood, 0.12)) + rect(0, 0, 620, 228, 34, C.wood) + rect(34, 28, 552, 172, 14, "#3f9b72")
+  + line("M176 36v156", "#ffffff", 2.5, 0.35) + [[36, 30], [310, 24], [584, 30], [36, 198], [310, 204], [584, 198]].map(([x, y]) => dot(x, y, 16, 13, "#2a1a2e")).join("")
+  + [[420, 112, C.gold], [444, 98, C.blue], [444, 126, C.tie], [468, 84, "#8a6fc0"], [468, 112, C.ink], [468, 140, C.pot], [300, 70, C.leaf]].map(b => ball(...b)).join("")
+  + ball(196, 114, "#ffffff") + line("M52 172L182 118", "#e8c48e", 6) + line("M52 172L92 155", dark(C.wood, 0.3), 7));
+save("tv", 440, 300, shadow(220, 286, 214, 12) + rect(192, 176, 56, 34, 6, C.metal) + rect(28, 0, 384, 190, 16, "#3b3552")
+  + `<rect x="40" y="12" width="360" height="164" rx="8" fill="${C.sky}"/>` + shape("M40 176v-50q80-50 160-6q90-44 200 4v44q0 8-8 8z", C.leaf)
+  + dot(330, 52, 20, 20, "#ffe7a0") + [[90, 96], [128, 96], [166, 96]].map(([x, y]) => rect(x, y, 32, 20, 4, C.gold)).join("")
+  + shape("M232 142l12-22 14 0 12 22z", C.tie) + oval(251, 110, 13, 13, C.skin) + plain("M40 12h120L70 120H40z", "#ffffff", 0.12)
+  + rect(0, 202, 440, 84, 14, C.desk) + rect(0, 196, 440, 18, 8, C.wood) + rect(24, 226, 120, 46, 8, dark(C.desk, 0.2)) + rect(296, 226, 120, 46, 8, dark(C.desk, 0.2))
+  + rect(172, 224, 96, 50, 9, "#f4f1f6") + flat(180, 246, 80, 7, 3, C.ink, 0.8) + label(220, 242, 15, "PS")
+  + line("M314 252q16-14 30 0M330 246v8", "#f4f1f6", 7));
+save("fridge", 168, 324, shadow(84, 314, 82, 10) + rect(6, 0, 156, 312, 20, "#dfe4ee") + flat(6, 110, 156, 4, 0, "#8d93aa", 0.7) + rect(20, 46, 10, 50, 5, C.metal) + rect(20, 130, 10, 76, 5, C.metal)
+  + turn(108, 52, 5, flat(-18, -20, 36, 40, 3, "#ffe9a8")) + turn(100, 160, -4, flat(-20, -16, 40, 32, 3, C.paper) + line("M-12-6h24M-12 2h16", "#9aa6bd", 3)) + dot(62, 40, 7, 7, C.tie) + dot(128, 150, 6, 6, C.blue));
+save("kitchen", 760, 310, shadow(380, 298, 374, 12)
+  + rect(8, 0, 300, 92, 12, light(C.wood, 0.12)) + rect(452, 0, 300, 92, 12, light(C.wood, 0.12)) + [18, 118, 214, 462, 562, 658].map(x => rect(x, 10, 84, 72, 8, light(C.desk, 0.14)) + rect(x + 36, 66, 14, 7, 3, C.gold)).join("")
+  + shape("M330 0h100v46l22 34H308l22-34z", C.metal) + flat(8, 92, 744, 60, 0, "#f7efe6") + line("M8 122h744M100 92v30M200 92v30M300 92v30M400 92v30M500 92v30M600 92v30M700 92v30M50 122v30M150 122v30M250 122v30M350 122v30M450 122v30M550 122v30M650 122v30", "#d9c9ba", 2)
+  + rect(96, 92, 66, 66, 10, "#4b4a66") + rect(108, 122, 42, 34, 5, "#2f2c44") + rect(121, 136, 16, 18, 3, C.white) + dot(116, 108, 4, 4, C.leaf) + dot(130, 108, 4, 4, C.tie)
+  + line("M598 152v-34q0-12 12-12t12 12", C.metal, 8) + rect(210, 116, 34, 38, 8, C.tie) + line("M244 124q14 2 10 14t-10 6", C.tie, 5)
+  + rect(0, 150, 760, 24, 9, "#efe9f2") + rect(10, 170, 740, 128, 12, C.desk) + [22, 122, 222, 452, 552, 652].map(x => rect(x, 184, 88, 100, 9, light(C.desk, 0.1)) + rect(x + 34, 194, 20, 7, 3, C.gold)).join("")
+  + rect(322, 176, 118, 118, 9, "#e6e3ee") + rect(336, 210, 90, 64, 8, "#3b3552") + [344, 368, 392, 416].map(x => dot(x, 194, 6, 6, C.ink)).join("")
+  + line("M330 148h100", C.ink, 6) + rect(350, 112, 60, 34, 8, C.blue) + line("M344 122h72", dark(C.blue, 0.3), 6) + rect(560, 146, 100, 10, 5, C.metal));
+save("table", 312, 190, shadow(156, 176, 130, 13) + rect(142, 70, 28, 96, 8, dark(C.wood, 0.1)) + oval(156, 170, 56, 13, dark(C.wood, 0.1)) + dot(156, 72, 150, 52, dark(C.wood, 0.3)) + oval(156, 60, 150, 52, C.desk)
+  + oval(156, 58, 40, 15, C.white) + dot(140, 48, 13, 12, C.tie) + dot(164, 46, 13, 12, C.leaf) + dot(153, 38, 12, 11, C.gold)
+  + rect(66, 38, 26, 26, 6, C.blue) + dot(79, 41, 10, 3.4, "#6b4530") + rect(222, 42, 26, 26, 6, C.white) + dot(235, 45, 10, 3.4, "#6b4530"));
 console.log("drawn:", fs.readdirSync(OUT).filter(f => f.endsWith(".svg")).length);

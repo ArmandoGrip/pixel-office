@@ -16,13 +16,15 @@
       <span id="conn-pill" class="pill pill-warn">Подключение…</span>
       <span id="session-label" class="session-label"></span>
       <span id="agent-count" class="pill pill-dim">Сотрудников: 0</span>
+      <button id="zoom-reset" class="top-btn hidden" type="button">Весь офис</button>
+      <button id="team-open" class="top-btn hidden" type="button">Команда</button>
       <button id="tasks-open" class="top-btn" type="button">Доска задач</button>
       <button id="boss-open" class="top-btn" type="button">Дать задачу</button>
     </div>
   </header>
 
   <main id="stage-wrap">
-    <canvas id="stage" width="1280" height="720"></canvas>
+    <canvas id="stage" width="1920" height="1080"></canvas>
 
     <div id="offline-hint" class="overlay hidden">
       <div class="card">
@@ -40,15 +42,24 @@
       <button id="worker-close" class="win-close" type="button" aria-label="Закрыть">×</button>
     </div>
     <div class="win-body">
-      <details><summary>Что было поручено</summary><p id="worker-task" class="turn-plain"></p></details>
+      <details id="worker-task-box"><summary>Что было поручено</summary><p id="worker-task" class="turn-plain"></p></details>
       <details id="worker-progress"><summary id="worker-progress-title">Ход работы</summary><ol id="worker-history"></ol></details>
       <div id="worker-turns" aria-live="polite"></div>
     </div>
     <div class="win-foot">
       <form id="worker-form">
-        <label for="worker-message">Написать этому сотруднику</label>
+        <div id="worker-kind" class="win-choice hidden">
+          <label><input type="radio" name="kind" value="reply" checked> <span id="worker-kind-reply">Ответить</span></label>
+          <label><input type="radio" name="kind" value="new"> Новая задача</label>
+        </div>
+        <label id="worker-message-label" for="worker-message">Написать этому сотруднику</label>
         <textarea id="worker-message" rows="3" maxlength="50000" required
           placeholder="Спросите о результате или дайте доработку"></textarea>
+        <div id="worker-place" class="win-place hidden">
+          <label>Папка <select id="worker-folder"></select></label>
+          <label>Права <select id="worker-mode"><option value="read">Только читать</option>
+            <option value="edit">Читать и менять файлы в папке</option></select></label>
+        </div>
         <div class="win-row"><span class="win-note">Ctrl+Enter отправляет</span>
           <button id="worker-send" class="win-primary" type="submit">Отправить</button></div>
         <p id="worker-error" class="win-error hidden" role="alert"></p>
@@ -112,8 +123,27 @@
     </div>
   </dialog>
 
+  <dialog id="team-dialog" class="win" aria-labelledby="team-title">
+    <div class="win-head">
+      <h2 id="team-title">Постоянные сотрудники</h2>
+      <button id="team-close" class="win-close" type="button" aria-label="Закрыть">×</button>
+    </div>
+    <form id="team-form">
+      <div class="win-body">
+        <p class="win-note">Они всегда в офисе и не тратят лимиты, пока не получат задачу. Босс выбирает их по роли и описанию.</p>
+        <div id="team-list"></div>
+        <button id="team-add" class="win-close" type="button">Добавить сотрудника</button>
+      </div>
+      <div class="win-foot">
+        <p id="team-error" class="win-error hidden" role="alert"></p>
+        <div class="win-row"><span class="win-note">До 7 человек</span><button class="win-primary" type="submit">Сохранить</button></div>
+      </div>
+    </form>
+  </dialog>
+
   <footer id="hint">Нажмите на сотрудника, чтобы прочитать результат, на картину за боссом, чтобы открыть доску задач, или на босса, чтобы дать задачу</footer>
 
+  <script src="/js/floor.js"></script>
   <script src="/js/sprites.js"></script>
   <script src="/js/bubbles.js"></script>
   <script src="/js/scene.js"></script>

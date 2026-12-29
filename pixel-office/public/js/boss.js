@@ -75,7 +75,7 @@ const BossPanel = (() => {
     $("boss-status").className = "pill " + known[1];
     $("boss-task-text").textContent = boss.task || "";
     $("boss-task-folder").textContent = [boss.folder, boss.branch].filter(Boolean).join(" · ");
-    const text = boss.text || (boss.status === "running" ? "Босс читает задачу…" : "");
+    const text = boss.staff ? boss.text : boss.text || (boss.status === "running" ? "Босс читает задачу…" : "");
     if (text !== answer) { answer = text; renderMarkdown($("boss-answer"), text); }
     show("boss-stop", running);
   }
@@ -147,7 +147,7 @@ const BossPanel = (() => {
   return {
     open, api,
     snapshot(s) {
-      enabled = !!s.tasks; busy = s.busy; boss = (s.taskList || []).at(-1) || null;
+      enabled = !!s.tasks; show("team-open", enabled); busy = s.busy; boss = (s.taskList || []).at(-1) || null;
       renderTask(); if (dialog.open) load();
     },
     update(task) { if (!boss || task.n >= boss.n) boss = task; renderTask(); },

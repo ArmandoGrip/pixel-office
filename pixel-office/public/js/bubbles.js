@@ -3,14 +3,14 @@
    drawing is clipped to the bubble path and the text box is inset. */
 "use strict";
 
-const BUBBLE_FONT = "13px 'Segoe UI','Helvetica Neue',sans-serif";
-const BOSS_FONT = "bold 15px 'Segoe UI','Helvetica Neue',sans-serif";
+const BUBBLE_FONT = "18px 'Segoe UI','Helvetica Neue',sans-serif";
+const BOSS_FONT = "bold 20px 'Segoe UI','Helvetica Neue',sans-serif";
 
 const BUBBLE = {
-  width: 212,
+  width: 264,
   padX: 16,
   padY: 12,
-  lineH: 17,
+  lineH: 23,
   maxLines: 3,
   scrollMs: 1500,      // dwell per line when scrolling
   scrollAnimMs: 320,
@@ -207,10 +207,10 @@ class BossBubble {
     ctx.save();
     ctx.font = BOSS_FONT;
     const tw = ctx.measureText(this.text).width;
-    const w = Math.min(tw + 30, 360), h = 40;
+    const w = Math.min(tw + 34, 460), h = 46;
     // Align the shout-tail tip with the boss's head instead of placing the
     // bubble in a detached fixed corner.
-    const bx = Math.max(8, Math.min(1280 - w - 8, headX - w * 0.24));
+    const bx = Math.max(8, Math.min(LAYOUT.W - w - 8, headX - w * 0.24));
     const by = Math.max(8, headY - h - 22);
     ctx.translate(bx + w / 2, by + h / 2);
     ctx.scale(pop, pop);
