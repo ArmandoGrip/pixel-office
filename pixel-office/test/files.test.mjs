@@ -29,7 +29,7 @@ async function office(t) {
   const server = spawn(process.execPath, [path.join(HERE, "..", "server", "server.mjs"), "--port", port, "--tasks", project, "--walk-every", "0",
     "--claude-bin", path.join(HERE, "fixtures", "claude.mjs"), "--claude-dir", path.join(base, "projects"), "--team-file", path.join(base, "team.json"),
     "--archive", path.join(base, "archive"), "--copies-dir", path.join(base, "copies")],
-  { env: { ...process.env, HOME: base, TMPDIR: base, FAKE_LOG: log, FAKE_PROJECTS: path.join(base, "projects") } });
+  { env: { ...process.env, HOME: base, USERPROFILE:base, TMPDIR: base } });
   t.after(async () => {
     const gone = new Promise(r => server.once("close", r));
     server.kill("SIGTERM"); await gone;
@@ -37,12 +37,14 @@ async function office(t) {
   });
   let out = "";
   server.stdout.on("data", d => { out += d; });
-  const key = await until(() => /#key=([\w-]+)/.exec(out)?.[1], "ключ");
+  const code = await until(() => { try {return fs.readFileSync(path.join(base,".pixel-office","auth",port+".key"),"utf8").trim();}catch{return ""; } }, "код");
+  const login=await fetch(url+"/api/auth/login",{method:"POST",headers:{Origin:url,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code})});
+  assert.equal(login.status,200);const cookie=login.headers.get("set-cookie").split(";")[0];
   const api = async (p, body) => {
-    const res = await fetch(`${url}/api/boss${p}`, { method: "POST", headers: { "X-Office-Key": key, "Content-Type": "application/json", Origin: url }, body: JSON.stringify(body) });
+    const res = await fetch(`${url}/api/boss${p}`, { method: "POST", headers: { Cookie: cookie, "Content-Type": "application/json", Origin: url }, body: JSON.stringify(body) });
     return { status: res.status, ...(await res.json()) };
   };
-  const state = async () => (await fetch(`${url}/api/state`)).json();
+  const state = async () => (await fetch(`${url}/api/state`,{headers:{Cookie:cookie}})).json();
   return {
     project, api, state,
     runs: () => fs.readFileSync(log, "utf8").trim().split("\n").map(l => JSON.parse(l)),
@@ -56,16 +58,19 @@ const options = { skip: process.platform === "win32" };   // the stand-in is sta
 
 test("a file for an employee of a department goes to its section and not to the project", options, async t => {
   const o = await office(t);
-  const files = [file("Договор.txt", "10 000 ₽"), file("доступ.txt", "DB_PASSWORD=Zx9kLm2q"), file("id_rsa", "x"), file("id_rsa", "y")];
-  const { n } = await o.api("/staff", { agent: "st-accountant", message: "Сохрани файлы в архив, и в чужой тоже", folder: o.project, mode: "read", files });
-  const { text, status } = await o.ended(n);
-  assert.equal(status, "done", text);
-  assert.deepEqual(await o.archive(), ["Бухгалтерия/Договор.txt"]);
-  assert.match(text, /Здесь доступен только раздел «Бухгалтерия»/);
-  assert.match(text, /Похоже, внутри есть пароль/);
-  assert.equal(text.match(/Файлы с ключами/g).length, 2);
-  assert.deepEqual(fs.readdirSync(o.project), []);
-  assert.match((await o.person("st-accountant")).turns[0].text, /^Сохрани файлы в архив, и в чужой тоже\n\nФайлы: Договор\.txt, доступ\.txt, id_rsa, 2-id_rsa$/);
+  const task=files=>o.api("/staff",{agent:"st-accountant",message:"Сохрани файлы в архив, и в чужой тоже",folder:o.project,mode:"read",files});
+  assert.equal((await task([file("id_rsa","synthetic")])).status,400);
+  assert.equal((await task([file("доступ.txt","DB_PASSWORD=Zx9kLm2q")])).status,400);
+  assert.equal((await task([file("2-id_rsa","synthetic")])).status,400);
+  assert.equal((await o.state()).taskList.length,0);
+  const {n}=await task([file("Договор.txt","10 000 ₽")]);
+  const {text,status}=await o.ended(n);
+  assert.equal(status,"done",text);
+  assert.deepEqual(await o.archive(),["Бухгалтерия/Договор.txt"]);
+  assert.match(text,/Здесь доступен только раздел «Бухгалтерия»/);
+  assert.deepEqual(fs.readdirSync(o.project),[]);
+  assert.equal((await o.api("/handoff",{agent:"st-accountant",to:"st-architect",message:"Передай отчёт"})).status,403);
+  assert.match((await o.person("st-accountant")).turns[0].text,/Файлы: Договор\.txt$/);
 });
 
 test("files come with a reply and with work handed over", options, async t => {

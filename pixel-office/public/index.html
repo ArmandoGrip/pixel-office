@@ -27,6 +27,7 @@
       <button id="reports-open" class="top-btn hidden" type="button">Отчёты</button>
       <button id="tasks-open" class="top-btn" type="button">Доска задач</button>
       <button id="boss-open" class="top-btn" type="button">Дать задачу</button>
+      <button id="office-logout" class="top-btn" type="button" title="Закрыть текущий сеанс">Выйти</button>
     </div>
   </header>
 
@@ -145,8 +146,8 @@
       <p id="boss-off" class="hidden">Сейчас офис только показывает агентов. Чтобы давать задачи, остановите сервер
         (Ctrl+C) и запустите его так, точка означает «эта папка»:<br>
         <code>node server\server.mjs --tasks .</code></p>
-      <p id="boss-key" class="hidden">Нужен ключ. Откройте ссылку с <code>#key=</code>, которую сервер напечатал
-        в окне PowerShell. После каждого запуска сервера она новая.</p>
+      <p id="boss-key" class="hidden">Сеанс завершён. Обновите страницу и введите код из файла, путь к которому сервер напечатал
+        в окне PowerShell. После каждого запуска сервера код новый.</p>
       <p id="boss-noclaude" class="hidden">Не найдена команда <code>claude</code>. Установите её в PowerShell:<br>
         <code>irm https://claude.ai/install.ps1 | iex</code><br>
         Затем запустите <code>claude</code>, войдите в аккаунт и перезапустите сервер офиса.</p>
@@ -318,5 +319,6 @@
   <script src="/js/camera.js"></script>
   <script src="/js/main.js"></script>
   <script src="/js/dudu.js"></script>
+  <script src="/js/session.js"></script>
 </body>
 </html>

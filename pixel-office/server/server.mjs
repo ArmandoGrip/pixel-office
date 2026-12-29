@@ -34,6 +34,8 @@ import { createArchive } from "./archive.mjs";
 import { GENERAL_SEATS, SECTIONS } from "./sections.mjs";
 import { createUsage } from "./usage.mjs";
 import { createDudu } from "./dudu.mjs";
+import { createOfficeAuth } from "./office-auth.mjs";
+import { sensitivePath, within } from "./secret-policy.mjs";
 import { agentEvents, listSubagents, newestSession, parentOutcome, sessionFile } from "./claude.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -45,8 +47,10 @@ function opt(name, dflt) {
   return i >= 0 ? args[i + 1] : dflt;
 }
 const PORT = Number(opt("port", 8791));
-// Loopback only: the bridge serves prompts and agent output without auth.
+// Loopback only; all office content additionally requires a local session.
 const HOST = "127.0.0.1";
+const auth = createOfficeAuth(PORT);
+process.on("exit",auth.cleanup);
 const DEMO = args.includes("--demo");
 const REPLAY = opt("replay", null);
 const dudu = createDudu({ enabled: args.includes("--dudu") && !DEMO && !REPLAY, demo: args.includes("--dudu-demo") });
@@ -75,7 +79,7 @@ const sseClients = new Set();
 function broadcast(type, data) {
   const msg = `data: ${JSON.stringify({ type, ...data, seq: ++seq })}\n\n`;
   for (const res of sseClients) {
-    try { res.write(msg); } catch { sseClients.delete(res); }
+    try { if(auth.authorized(res.req))res.write(msg);else{res.end();sseClients.delete(res);} } catch { sseClients.delete(res); }
   }
 }
 
@@ -156,6 +160,7 @@ const archive = TASKS ? createArchive(opt("archive", path.join(os.homedir(), ".p
 const usage = TASKS ? createUsage({ archiveRoot: archive.root, projectsDir: CLAUDE_DIR, team }) : null;
 
 const boss = TASKS ? createBoss({
+  authorized: auth.authorized,
   archive, usage,
   team, parallel: Math.max(1, Math.min(6, Number(opt("parallel", 3)) || 3)),
   copiesDir: path.resolve(opt("copies-dir", path.join(os.homedir(), ".pixel-office", "copies"))),
@@ -1034,11 +1039,9 @@ const server = http.createServer((req, res) => {
     reject(res, 403);
     return;
   }
-  if (TASKS) {
-    res.setHeader("Content-Security-Policy",
-      "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
-    res.setHeader("Referrer-Policy", "no-referrer");
-  }
+  res.setHeader("Content-Security-Policy", "default-src 'self'; img-src 'self' blob:; frame-ancestors 'none'; base-uri 'none'; form-action 'self'");
+  res.setHeader("Referrer-Policy", "no-referrer");
+  res.setHeader("Cache-Control", "no-store");
 
   let url, pathname;
   try {
@@ -1050,10 +1053,19 @@ const server = http.createServer((req, res) => {
   // Only our own page (same-origin) or non-browser clients may read the data.
   const site = req.headers["sec-fetch-site"];
   const bossPath = /^\/api\/boss(\/|$)/.test(url.pathname);
-  if ((bossPath || API_PATHS.has(url.pathname)) && site && site !== "same-origin" && site !== "none") {
+  if ((url.pathname.startsWith("/api/") || API_PATHS.has(url.pathname)) && site && site !== "same-origin" && site !== "none") {
     reject(res, 403);
     return;
   }
+  if (url.pathname === "/api/health" && req.method === "GET") {
+    res.writeHead(200,{"Content-Type":"application/json"});res.end('{"running":true}');return;
+  }
+  if (url.pathname === "/api/auth/login") { void auth.login(req,res); return; }
+  if (url.pathname === "/api/auth/logout") {
+    if(auth.logout(req,res)) for(const client of sseClients)if(!auth.authorized(client.req)){client.end();sseClients.delete(client);}
+    return;
+  }
+  if ((url.pathname.startsWith("/api/") || API_PATHS.has(url.pathname)) && !auth.authorized(req)) { reject(res,401);return; }
   if (bossPath && boss) { boss.handle(req, res, url.pathname); return; }
   if (url.pathname === "/api/dudu/state") { dudu.handle(req, res); return; }
   if (req.method !== "GET" && req.method !== "HEAD") { reject(res, 405); return; }
@@ -1065,7 +1077,8 @@ const server = http.createServer((req, res) => {
     });
     res.write(`data: ${JSON.stringify({ type: "snapshot", ...snapshot() })}\n\n`);
     sseClients.add(res);
-    req.on("close", () => sseClients.delete(res));
+    const expiry = setTimeout(()=>res.end(),Math.max(1,auth.expires(req)-Date.now()));
+    req.on("close", () => {clearTimeout(expiry);sseClients.delete(res);});
     return;
   }
   if (url.pathname === "/api/state") {
@@ -1074,10 +1087,19 @@ const server = http.createServer((req, res) => {
     return;
   }
   if (url.pathname === "/favicon.ico") { res.writeHead(204); res.end(); return; }
-  const p = pathname === "/" ? "/index.html" : pathname;
+  const entry = pathname === "/" || pathname === "/index.html";
+  const loggedIn=auth.authorized(req);
+  const p = entry ? (loggedIn ? "/index.html" : "/login.html") : pathname;
+  if(!loggedIn && !["/login.html","/js/login.js","/css/login.css"].includes(p)){reject(res,401);return;}
   const file = path.join(PUBLIC, p);
   if (!file.startsWith(PUBLIC + path.sep)) { reject(res, 403); return; }
-  fs.readFile(file, (err, data) => {
+  // Only serve expected static asset types, never a sensitive path or a link
+  // outside public. A local file accidentally placed in public is not an API.
+  if (!Object.hasOwn(MIME,path.extname(file)) || sensitivePath(file)) { reject(res,403);return; }
+  let real;
+  try { real=fs.realpathSync(file); if(!within(fs.realpathSync(PUBLIC),real)||sensitivePath(real)||fs.lstatSync(file).isSymbolicLink()||!fs.statSync(real).isFile()||fs.statSync(real).nlink>1) { reject(res,403);return; } }
+  catch {reject(res,404);return;}
+  fs.readFile(real, (err, data) => {
     if (err) { res.writeHead(404); res.end("not found"); return; }
     res.writeHead(200, { "Content-Type": MIME[path.extname(file)] || "application/octet-stream" });
     res.end(data);
@@ -1085,7 +1107,9 @@ const server = http.createServer((req, res) => {
 });
 
 server.listen(PORT, HOST, () => {
+  try { auth.install(); } catch { console.error("[pixel-office] Не удалось безопасно сохранить код доступа. Офис остановлен.");server.close();process.exitCode=1;return; }
   console.log(`[pixel-office] Офис открыт: http://localhost:${PORT}`);
+  console.log(`[pixel-office] Код доступа находится в файле: ${auth.file}`);
   registerSidebar();
   dudu.start();
   if (DEMO) runDemo();
@@ -1095,8 +1119,7 @@ server.listen(PORT, HOST, () => {
       console.log(`[pixel-office] ${tool}: ${dir}${fs.existsSync(dir) ? "" : " (папки пока нет)"}`);
     }
     if (boss) {
-      console.log("[pixel-office] Задачи боссу включены. Откройте эту ссылку и никому её не давайте:");
-      console.log(`[pixel-office]   http://localhost:${PORT}/#key=${boss.key}`);
+      console.log("[pixel-office] Задачи боссу включены. Войдите в офис с кодом из указанного файла.");
       console.log(`[pixel-office] Архив знаний: ${archive.root}`);
       if (!findClaude(opt("claude-bin", null))) {
         console.log("[pixel-office] Команда claude не найдена. Установка: https://code.claude.com/docs/en/setup");

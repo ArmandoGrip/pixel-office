@@ -18,6 +18,8 @@ import crypto from "node:crypto";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { secretName, sensitivePath } from "./secret-policy.mjs";
+import { hasSecret } from "./archive.mjs";
 
 const WIN = process.platform === "win32";
 const MAX_OUTPUT = 64 * 1024 * 1024;
@@ -56,15 +58,21 @@ export function githubRepo(url) {
   return m && { owner: m[1], name: m[2] };
 }
 
-const SECRET_FILE = /^(\.env(\..+)?|\.npmrc|\.pypirc|\.netrc|\.pgpass|id_(rsa|dsa|ecdsa|ed25519)|credentials(\.json)?|service[-_]?account.*\.json|.*\.(pem|key|pfx|p12|jks|keystore|kdbx|ppk))$/i;
-const SECRET_TEXT = /-----BEGIN [A-Z ]*PRIVATE KEY|\bgh[pousr]_[A-Za-z0-9]{30,}|\bgithub_pat_\w{30,}|\bAKIA[0-9A-Z]{16}\b|\bxox[abprs]-[\w-]{10,}|\bsk-[\w-]{30,}|\bglpat-[\w-]{20,}/;
+const MAX_SCAN_FILE = 25 * 1024 * 1024;
+export const secretContent = text => typeof text === "string" && hasSecret(text);
 
-/** why the user has to confirm this file separately, or "" */
+/** Mandatory refusal for keys and detected secrets; review flags remain
+ * separately confirmable for changes such as workflows. */
+export function publicationBlock(file,blob) {
+  if(file.status==="D")return "";
+  if(secretName(file.path.split("/").pop())||sensitivePath(file.path))return "Файл похож на секрет или настройки доступа";
+  if(typeof blob!=="string")return "Не удалось полностью проверить файл";
+  if(secretContent(blob))return "В файле обнаружен возможный пароль или токен";
+  return "";
+}
+
 export function risk({ path: file, status }, patch) {
   if (status === "D") return "";
-  const base = file.split("/").pop();
-  if (SECRET_FILE.test(base) && !/\.(example|sample|template|dist)$/i.test(base)) return "похоже на файл с ключами или паролями";
-  if (patch.split("\n").some(l => l.startsWith("+") && SECRET_TEXT.test(l))) return "внутри похоже на ключ или токен";
   if (/^\.github\/(workflows|actions)\//i.test(file)) return "GitHub может запустить это сразу после отправки";
   return "";
 }
@@ -216,18 +224,28 @@ export function createCopies(dir) {
     const parts = patch.split(/^(?=diff --git )/m).filter(Boolean);
     const matched = parts.length === files.length;
     let room = MAX_PATCH;
-    files.forEach((f, i) => {
-      const [add, del] = stats[i] || [];
-      const text = matched ? parts[i] : patch;
-      f.binary = add === "-";
-      f.add = Number(add) || 0; f.del = Number(del) || 0;
-      f.risk = risk(f, text);
-      const lines = matched ? text.slice(Math.max(0, text.search(/^@@ /m))) : text;
-      const size = Math.min(lines.length, MAX_FILE_PATCH, room);
-      room -= size;
-      f.patch = lines.slice(0, size);
-      f.cut = size < lines.length;
-    });
+    for(let i=0;i<files.length;i++){
+      const f=files[i], [add,del]=stats[i]||[], text=matched?parts[i]:patch;
+      f.binary=add==="-";f.add=Number(add)||0;f.del=Number(del)||0;
+      // Inspect the exact staged object, not just the visible/truncated diff.
+      // Never send detected secrets back in a preview, including deleted values.
+      let blob=null;
+      if(f.status!=="D"&&!publicationBlock(f,"")){
+        try{
+          const object=tree+":"+f.path;
+          const size=Number(await line(c,["cat-file","-s",object]));
+          if(Number.isSafeInteger(size)&&size>=0&&size<=MAX_SCAN_FILE)
+            blob=await git(c,["cat-file","blob",object]);
+        }catch{/* fail closed */}
+      }
+      f.blocked=publicationBlock(f,blob);
+      f.risk=f.blocked||risk(f,text);
+      const hide=!!f.blocked||secretName(f.path.split("/").pop())||
+        text.split("\n").some(l=>/^[+-]/.test(l)&&secretContent(l.slice(1)));
+      const lines=hide?"":matched?text.slice(Math.max(0,text.search(/^@@ /m))):text;
+      const size=Math.max(0,Math.min(lines.length,MAX_FILE_PATCH,room));room-=size;
+      f.patch=lines.slice(0,size);f.cut=!hide&&size<lines.length;f.redacted=hide;
+    }
     return { tree, files };
   }
 
@@ -239,6 +257,8 @@ export function createCopies(dir) {
     const c = need(n), now = await read(c);
     if (!SHA.test(String(tree)) || now.tree !== tree) throw new PrError("Правки изменились после просмотра. Откройте их заново.");
     if (!now.files.length) throw new PrError("Новых правок нет.");
+    if (now.files.some(f=>f.blocked)) throw new PrError("Публикация заблокирована: в правках есть секреты или непроверяемый файл. Исправьте его и снова просмотрите правки.");
+    if (secretContent(title)||secretContent(body)) throw new PrError("В заголовке или описании обнаружен возможный секрет.");
     if (now.files.some(f => f.risk) && !confirmed) throw new PrError("Подтвердите файлы, отмеченные предупреждением.");
     if (c.url) {
       const pr = await api([`repos/${c.repo}/pulls/${c.number}`]).catch(e => { throw new PrError("GitHub не ответил.\n\n" + e.message); });
@@ -254,6 +274,8 @@ export function createCopies(dir) {
     }
     if (c.sent !== commit) {
       try {
+        // Worktree code and local hooks are untrusted; keep hooks off for this
+        // controlled path. Exact-tree and mandatory staged-secret checks above cannot be skipped.
         await git(c, ["push", "--no-verify", "origin", `${commit}:refs/heads/${c.branch}`], { timeout: 600e3 });
       } catch (e) {
         throw new PrError((/\[rejected\]|non-fast-forward/.test(e.message) ? "Ветку на GitHub уже изменил кто-то другой, поэтому правки не отправлены."

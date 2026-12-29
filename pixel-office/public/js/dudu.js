@@ -51,6 +51,7 @@
     try {
       const r=await fetch('/api/dudu/state',{cache:'no-store'});
       // 404: the page is already new, but the server was started before the update
+      if (r.status === 401) { location.reload(); return; }
       if (!r.ok && r.status !== 404) throw new Error();
       current=r.ok ? await r.json() : { enabled:false };render();
     } catch { bubble.textContent='Нет связи с сервером'; }

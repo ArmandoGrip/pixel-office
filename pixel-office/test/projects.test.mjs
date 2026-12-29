@@ -36,7 +36,8 @@ test("project room management via the real server, auth, persistence and scoped 
   const fake = process.platform !== "win32";
   if (fake) await fs.writeFile(cli, `#!/usr/bin/env node
 const fs=require('node:fs');
-fs.appendFileSync(process.env.TEST_PROJECT_LOG,JSON.stringify(process.argv.slice(2))+'\\n');
+if(process.env.SYNTHETIC_PROTECTED_TOKEN)process.exit(91);
+fs.appendFileSync(${JSON.stringify(logs)},JSON.stringify(process.argv.slice(2))+'\\n');
 process.stdin.resume(); process.stdin.on('end',()=>{
  console.log(JSON.stringify({type:"assistant",message:{content:[{type:"text",text:"Synthetic QA response"}]}}));
  console.log(JSON.stringify({type:"result",result:"Synthetic QA response",is_error:false}));
@@ -50,22 +51,27 @@ process.stdin.resume(); process.stdin.on('end',()=>{
   }
   t.after(async () => { await stop(); await fs.rm(home,{recursive:true,force:true}); });
   const port = await availablePort(), base = "http://127.0.0.1:" + port;
-  let key = "", output = "";
+  let cookie = "", output = "";
   async function start() {
-    output = ""; key = "";
+    output = ""; cookie = "";
     child = spawn(process.execPath,[serverFile,"--tasks",work,"--port",String(port),"--claude-bin",cli,
       "--team-file",path.join(home,"team.json"),"--claude-dir",path.join(home,"claude-logs"),
       "--sessions-dir",path.join(home,"codex-logs"),"--archive",path.join(home,"archive"),
       "--copies-dir",path.join(home,"copies"),"--walk-every","0"],
-    {env:{...process.env,HOME:home,USERPROFILE:home,TEST_PROJECT_LOG:logs},stdio:["ignore","pipe","pipe"]});
-    child.stdout.on("data",d=>{ output+=d; key=output.match(/#key=([\w-]+)/)?.[1]||""; });
-    for (let i=0;i<60&&!key;i++) await sleep(100);
-    assert.ok(key,"server started and issued a local key");
+    {env:{...process.env,HOME:home,USERPROFILE:home,SYNTHETIC_PROTECTED_TOKEN:"not-a-real-secret"},stdio:["ignore","pipe","pipe"]});
+    child.stdout.on("data",d=>{ output+=d; });
+    const keyFile=path.join(home,".pixel-office","auth",port+".key");
+    let code="";
+    for(let i=0;i<60&&!code;i++){try{code=(await fs.readFile(keyFile,"utf8")).trim();}catch{}if(!code)await sleep(100);}
+    assert.ok(code,"server started and issued a local code");
+    assert.ok(!output.includes(code),"code never appears in server startup output");
+    const r=await fetch(base+"/api/auth/login",{method:"POST",headers:{Origin:base,"Content-Type":"application/x-www-form-urlencoded"},body:new URLSearchParams({code})});
+    assert.equal(r.status,200);cookie=r.headers.get("set-cookie").split(";")[0];
   }
   async function api(endpoint,body,headers={}) {
-    return fetch(base+"/api/boss"+endpoint,{ method:"POST", headers:{"Content-Type":"application/json","X-Office-Key":key,Origin:base,...headers},body:JSON.stringify(body)});
+    return fetch(base+"/api/boss"+endpoint,{ method:"POST", headers:{"Content-Type":"application/json",Cookie:cookie,Origin:base,...headers},body:JSON.stringify(body)});
   }
-  const state = async () => (await fetch(base+"/api/state")).json();
+  const state = async () => (await fetch(base+"/api/state",{headers:{Cookie:cookie}})).json();
   const waitTask = async n => {
     for(let i=0;i<75;i++){
       const task=(await state()).taskList.find(t=>t.n===n);
@@ -76,8 +82,16 @@ process.stdin.resume(); process.stdin.on('end',()=>{
   };
   await start();
   assert.equal((await state()).agents.length,11);
+  assert.equal((await fetch(base+"/api/state")).status,401);
+  assert.equal((await fetch(base+"/events")).status,401);
+  assert.equal((await fetch(base+"/api/dudu/state")).status,401);
+  assert.equal((await fetch(base+"/api/health")).status,200);
+  assert.match(await (await fetch(base+"/")).text(),/Вход в локальный офис/);
+  assert.match(await (await fetch(base+"/",{headers:{Cookie:cookie}})).text(),/projects-open/);
+  assert.equal((await fetch(base+"/api/state",{headers:{Cookie:cookie,"Sec-Fetch-Site":"cross-site"}})).status,403);
+  const oldCookie=cookie;
   const input={name:"Project Alpha",leadName:"Lead Alpha",count:5,color:"#26a269"};
-  assert.equal((await api("/project",input,{"X-Office-Key":""})).status,401);
+  assert.equal((await api("/project",input,{Cookie:""})).status,401);
   assert.equal((await api("/project",input,{Origin:"https://example.com"})).status,403);
   assert.equal((await api("/project",{...input,count:99})).status,400);
   const r=await api("/project",input);assert.equal(r.status,200);
@@ -126,7 +140,9 @@ process.stdin.resume(); process.stdin.on('end',()=>{
       assert.ok(g);assert.equal(g.env.PIXEL_GOOGLE_READONLY,mode==="read"?"1":"0");
       assert.ok(toolsOf(argv).includes("googleworkspace__sheets_read"));
       assert.equal(toolsOf(argv).includes("googleworkspace__sheets_update"),mode==="edit");
-      const deny=JSON.parse(argv[argv.indexOf("--settings")+1]).permissions.deny;
+      const settings=JSON.parse(argv[argv.indexOf("--settings")+1]);
+      const deny=settings.permissions.deny;
+      assert.ok(settings.hooks.PreToolUse.some(h=>h.matcher.includes("Grep")&&h.hooks[0].args[0].endsWith("file-guard.mjs")));
       assert.ok(deny.some(rule=>rule.startsWith("Read(")&&rule.includes("google-workspace/**")));
       const raw=JSON.stringify(argv);
       assert.ok(!raw.includes("PRIVATE KEY")&&!raw.includes("fixture_sheet")&&!raw.includes("iam.gserviceaccount.com"));
@@ -135,6 +151,7 @@ process.stdin.resume(); process.stdin.on('end',()=>{
     assert.equal((await api("/task",{projectId:"unknown",prompt:"Synthetic task",folder:work,mode:"read"})).status,400);
   }
   await stop();await start();
+  assert.equal((await fetch(base+"/api/state",{headers:{Cookie:oldCookie}})).status,401);
   picture=await state();
   assert.equal(picture.projects.length,2);
   assert.equal(picture.agents.filter(a=>a.projectId===alpha.id).length,6);

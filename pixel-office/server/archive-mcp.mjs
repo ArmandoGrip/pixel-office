@@ -20,6 +20,7 @@ import path from "node:path";
 import { ArchiveError, cleanPath, createArchive, MAX_FILE } from "./archive.mjs";
 import { sectionById } from "./sections.mjs";
 import { isWorkspacePrivate } from "./google-workspace.mjs";
+import { sensitivePath, privateRoots, fileCallAllowed } from "./secret-policy.mjs";
 
 const { PIXEL_ARCHIVE, PIXEL_ARCHIVE_BY = "", PIXEL_ARCHIVE_INBOX, PIXEL_ARCHIVE_SOURCES = "[]", PIXEL_ARCHIVE_SECTION = "", PIXEL_ARCHIVE_READONLY } = process.env;
 const archive = createArchive(PIXEL_ARCHIVE, { scope: PIXEL_ARCHIVE_SECTION });
@@ -78,8 +79,10 @@ const ALL_TOOLS = [
       let file;
       try { file = fs.realpathSync(path.resolve(sources[0], String(source))); } catch { throw new ArchiveError("Такого файла нет"); }
       if (isWorkspacePrivate(file)) throw new ArchiveError("Локальная папка Google Workspace закрыта.");
+      if(sensitivePath(file,privateRoots()) || sensitivePath(path.resolve(sources[0],String(source)),privateRoots()))throw new ArchiveError("Файлы с ключами и настройками доступа запрещены.");
       const inside = sources.some(dir => { const r = path.relative(dir, file); return r && !path.isAbsolute(r) && r.split(path.sep)[0] !== ".."; });
       if (!inside) throw new ArchiveError("Файл вне папки проекта");
+      if(!fileCallAllowed({read:sources,write:[],private:privateRoots()},{tool_name:"Read",tool_input:{file_path:path.resolve(sources[0],String(source))}}))throw new ArchiveError("Файлы с ключами, ссылки и закрытые пути запрещены.");
       // a project folder may contain the archive itself
       const own = path.relative(archive.root, file);
       if (!path.isAbsolute(own) && own.split(path.sep)[0] !== "..") archive.check(own);
