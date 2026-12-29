@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Pixel Office · Офис субагентов</title>
 <link rel="stylesheet" href="/css/office.css">
+<link rel="stylesheet" href="/css/dudu.css">
 </head>
 <body>
   <header id="topbar">
@@ -27,6 +28,12 @@
 
   <main id="stage-wrap">
     <canvas id="stage" width="1920" height="1080"></canvas>
+    <div id="dudu-panel" hidden>
+      <button id="dudu-toggle" type="button" aria-haspopup="dialog">
+        <span class="dudu-avatar" aria-hidden="true"></span>
+        <span><strong>Dudu</strong><span id="dudu-count" aria-label="Непрочитанные">0</span><span id="dudu-bubble" role="status">Подключение…</span></span>
+      </button>
+    </div>
 
     <div id="offline-hint" class="overlay hidden">
       <div class="card">
@@ -238,6 +245,12 @@
     </div>
   </dialog>
 
+  <dialog id="dudu-dialog" aria-labelledby="dudu-title">
+    <div class="dudu-head"><h2 id="dudu-title">Dudu · Уведомления</h2><button id="dudu-close" type="button" aria-label="Закрыть">×</button></div>
+    <div id="dudu-health" role="status"></div>
+    <div id="dudu-list"></div>
+    <div class="dudu-foot"><span>Локальные данные, только чтение</span><button id="dudu-read" type="button">Прочитать все</button></div>
+  </dialog>
   <footer id="hint">Нажмите на сотрудника, чтобы прочитать результат, на картину за боссом, чтобы открыть доску задач, на шкаф, чтобы открыть архив, на папку у секретаря, чтобы увидеть расход токенов, или на босса, чтобы дать задачу</footer>
 
   <script src="/js/floor.js"></script>
@@ -252,5 +265,6 @@
   <script src="/js/archive.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/main.js"></script>
+  <script src="/js/dudu.js"></script>
 </body>
 </html>
