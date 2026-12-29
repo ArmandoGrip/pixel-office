@@ -18,7 +18,8 @@
       <span id="conn-pill" class="pill pill-warn">Подключение…</span>
       <span id="session-label" class="session-label"></span>
       <span id="agent-count" class="pill pill-dim">Сотрудников: 0</span>
-      <button id="zoom-reset" class="top-btn hidden" type="button">Весь офис</button>
+      <button id="zoom-reset" class="top-btn" type="button">Весь офис</button>
+      <button id="fullscreen-toggle" class="top-btn" type="button" title="Открыть в полноэкранном режиме">⛶ На весь экран</button>
       <button id="projects-open" class="top-btn hidden" type="button">Проекты</button>
       <button id="team-open" class="top-btn hidden" type="button">Команда</button>
       <button id="archive-open" class="top-btn hidden" type="button">Архив</button>
@@ -29,7 +30,12 @@
   </header>
 
   <main id="stage-wrap">
-    <canvas id="stage" width="1920" height="1080"></canvas>
+    <canvas id="stage" width="1920" height="1080" aria-label="Интерактивная карта офиса"></canvas>
+    <aside id="map-controls" aria-label="Навигация по карте">
+      <canvas id="minimap" width="184" height="114" title="Нажмите, чтобы переместить камеру" aria-label="Мини-карта"></canvas>
+      <div class="map-buttons"><button id="map-minus" type="button" title="Отдалить" aria-label="Отдалить">−</button><button id="map-plus" type="button" title="Приблизить" aria-label="Приблизить">+</button><button id="map-edge" type="button" aria-pressed="true" title="Прокрутка у края экрана">Край ✓</button></div>
+      <small>WASD / стрелки · колесо · перетаскивание</small>
+    </aside>
     <section id="project-view" class="hidden" aria-label="Проектная комната">
       <div class="project-toolbar">
         <button id="project-home" class="top-btn" type="button">← Общий офис</button>
@@ -307,6 +313,7 @@
   <script src="/js/reports.js"></script>
   <script src="/js/project-map.js"></script>
   <script src="/js/projects.js"></script>
+  <script src="/js/camera.js"></script>
   <script src="/js/main.js"></script>
   <script src="/js/dudu.js"></script>
 </body>

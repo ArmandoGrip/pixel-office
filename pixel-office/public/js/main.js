@@ -43,7 +43,7 @@
     hint.classList.toggle("idle", idle);
     hint.textContent = !idle ? HINT
       : BossPanel.isRunning() ? "Босс разбирает задачу, сотрудники скоро придут"
-      : BossPanel.isEnabled() ? "Нажмите на босса или на постоянного сотрудника, чтобы дать задачу. Колесо мыши приближает офис"
+      : BossPanel.isEnabled() ? "Нажмите на босса или на постоянного сотрудника, чтобы дать задачу. Колесо, WASD, стрелки и края экрана управляют картой"
       : "Сейчас никто не работает. Сотрудники придут, когда Codex или Claude Code запустит субагентов";
     Boss.invite(idle && BossPanel.isEnabled() && !BossPanel.isRunning());
     ProjectRooms.refresh();
@@ -258,74 +258,138 @@
     ProjectRooms.refresh();
   });
 
-  /* zoom with the wheel, move by dragging; x, y is the top left corner shown */
-  const view = { z: 1, x: 0, y: 0 };
-  function clampView(world = ProjectMap.world()) {
-    view.x = Math.max(0, Math.min(world.W * (1 - 1 / view.z), view.x));
-    view.y = Math.max(0, Math.min(world.H * (1 - 1 / view.z), view.y));
-    document.getElementById("zoom-reset").classList.toggle("hidden", view.z === 1);
+  /* Full-viewport strategy-game camera: wheel at cursor, screen-edge scroll,
+     keyboard and drag all use the same CSS-pixel transform. */
+  const view = new OfficeCamera(LAYOUT);
+  const minimap=document.getElementById("minimap"), miniCtx=minimap.getContext("2d");
+  let drag=null,dragged=false,mouse=null,edgeEnabled=true,miniSignature="";
+  const keys=new Set();
+  const blocked=()=>canvas.classList.contains("hidden")||!!document.querySelector("dialog[open]");
+  function resizeView(world=ProjectMap.world()){
+    const r=canvas.getBoundingClientRect();
+    if(r.width<=0||r.height<=0)return false;
+    view.resize(r.width,r.height,world);return true;
   }
-  function zoomAt(point, z) {
-    const world = ProjectMap.world();
-    view.z = Math.max(1, Math.min(Math.max(3, 3 * Math.max(world.W / LAYOUT.W, world.H / LAYOUT.H)), z));
-    if (view.z < 1.02) view.z = 1;
-    view.x = point.x - point.sx / view.z;
-    view.y = point.y - point.sy / view.z;
-    clampView();
+  function screenPoint(ev){
+    const r=canvas.getBoundingClientRect();
+    return {sx:ev.clientX-r.left,sy:ev.clientY-r.top};
   }
-  canvas.addEventListener("wheel", ev => {
-    const point = canvasPoint(ev);
-    if (!point) return;
-    ev.preventDefault();
-    zoomAt(point, view.z * Math.exp(-Math.max(-100, Math.min(100, ev.deltaY)) * 0.002));
-  }, { passive: false });
-  let drag = null, dragged = false;
-  canvas.addEventListener("pointerdown", ev => {
-    dragged = false;
-    const point = canvasPoint(ev);
-    drag = point && ev.button === 0 ? { sx: point.sx, sy: point.sy, x: view.x, y: view.y } : null;
-  });
-  window.addEventListener("pointerup", () => { drag = null; });
-  window.addEventListener("pointermove", ev => {
-    const point = drag && canvasPoint(ev);
-    if (!point) return;
-    const dx = point.sx - drag.sx, dy = point.sy - drag.sy;
-    if (!dragged && Math.hypot(dx, dy) < 8) return;
-    dragged = view.z > 1;
-    view.x = drag.x - dx / view.z;
-    view.y = drag.y - dy / view.z;
-    clampView();
-  });
-  document.getElementById("zoom-reset").onclick = () => { view.z = 1; clampView(); };
-  ProjectRooms.onMapFocus(id => {
-    const world = ProjectMap.world(), room = ProjectMap.focus(id);
-    // Keep the full building visible initially; in larger buildings focus the new room.
-    view.z = world.rooms.length <= 2 || !room ? 1 : Math.max(1, world.H / (LAYOUT.H + 1080));
-    if (room && view.z > 1) {
-      view.x = room.x + room.w / 2 - world.W / (2 * view.z);
-      view.y = room.y + room.h / 2 - world.H / (2 * view.z);
-    } else { view.x=0; view.y=0; }
-    clampView(world);
-    stale = true;
-  });
-
-  function canvasPoint(ev) {
-    const r = canvas.getBoundingClientRect(), world = ProjectMap.world();
-    if (!r.width || !r.height) return null;
-    const scale = Math.min(r.width / world.W, r.height / world.H);
-    const left = r.left + (r.width - world.W * scale) / 2;
-    const top = r.top + (r.height - world.H * scale) / 2;
-    const x = (ev.clientX - left) / scale;
-    const y = (ev.clientY - top) / scale;
-    if (x < 0 || x > world.W || y < 0 || y > world.H) return null;
-    return { x: view.x + x / view.z, y: view.y + y / view.z, sx: x, sy: y };
+  function canvasPoint(ev){
+    if(!view.w||blocked())return null;
+    const {sx,sy}=screenPoint(ev);
+    if(sx<0||sy<0||sx>view.w||sy>view.h)return null;
+    const p=view.point(sx,sy);
+    return p.x>=0&&p.x<=view.world.W&&p.y>=0&&p.y<=view.world.H?p:null;
   }
-
+  canvas.addEventListener("wheel",ev=>{
+    if(blocked()||!resizeView())return;
+    ev.preventDefault();const p=screenPoint(ev);
+    const delta=ev.deltaY*(ev.deltaMode===1?16:ev.deltaMode===2?view.h:1);
+    view.zoom(p.sx,p.sy,Math.exp(-Math.max(-180,Math.min(180,delta))*.0027));updateHover();
+  },{passive:false});
+  canvas.addEventListener("pointerdown",ev=>{
+    if(blocked()||![0,1].includes(ev.button)||!resizeView())return;
+    dragged=false;
+    const p=screenPoint(ev);
+    drag={id:ev.pointerId,sx:p.sx,sy:p.sy,x:view.x,y:view.y};
+    canvas.setPointerCapture(ev.pointerId);
+    if(ev.button===1)ev.preventDefault();
+  });
+  canvas.addEventListener("pointermove",ev=>{
+    const p=screenPoint(ev);
+    mouse=ev.pointerType==="mouse"?p:null;
+    if(drag&&drag.id===ev.pointerId){
+      const dx=p.sx-drag.sx,dy=p.sy-drag.sy;
+      if(!dragged&&Math.hypot(dx,dy)<6)return;
+      dragged=true;view.x=drag.x-dx/view.scale;view.y=drag.y-dy/view.scale;view.clamp();
+      canvas.style.cursor="grabbing";clearHover();return;
+    }
+    updateHover();
+  });
+  function stopDrag(ev){
+    if(drag&&(!ev||ev.pointerId===drag.id)){
+      const id=drag.id;drag=null;
+      if(canvas.hasPointerCapture(id))canvas.releasePointerCapture(id);
+    }
+    if(ev?.type==="pointercancel"){dragged=true;mouse=null;}
+    updateHover();
+  }
+  canvas.addEventListener("pointerup",stopDrag);
+  canvas.addEventListener("pointercancel",stopDrag);
+  canvas.addEventListener("lostpointercapture",stopDrag);
+  canvas.addEventListener("auxclick",ev=>{if(ev.button===1)ev.preventDefault();});
+  const direction={ArrowLeft:[-1,0],KeyA:[-1,0],ArrowRight:[1,0],KeyD:[1,0],ArrowUp:[0,-1],KeyW:[0,-1],ArrowDown:[0,1],KeyS:[0,1]};
+  window.addEventListener("keydown",ev=>{
+    if(!direction[ev.code]||blocked()||ev.altKey||ev.ctrlKey||ev.metaKey||
+       ev.target?.closest?.("input,textarea,select,[contenteditable=true]"))return;
+    ev.preventDefault();keys.add(ev.code);
+  });
+  window.addEventListener("keyup",ev=>keys.delete(ev.code));
+  function resetInput(){keys.clear();mouse=null;stopDrag();clearHover();}
+  window.addEventListener("blur",resetInput);
+  document.addEventListener("visibilitychange",()=>{if(document.hidden)resetInput();});
+  document.getElementById("map-edge").onclick=e=>{
+    edgeEnabled=!edgeEnabled;e.currentTarget.setAttribute("aria-pressed",String(edgeEnabled));
+    e.currentTarget.textContent=edgeEnabled?"Край ✓":"Край ✕";mouse=null;
+  };
+  document.getElementById("map-minus").onclick=()=>{if(resizeView())view.zoom(view.w/2,view.h/2,.8);};
+  document.getElementById("map-plus").onclick=()=>{if(resizeView())view.zoom(view.w/2,view.h/2,1.25);};
+  document.getElementById("zoom-reset").onclick=()=>{if(resizeView())view.fitAll();};
+  const fullscreen=document.getElementById("fullscreen-toggle");
+  fullscreen.onclick=async()=>{
+    try{
+      if(document.fullscreenElement)await document.exitFullscreen();
+      else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();
+    }catch{fullscreen.title="Используйте F11 для полноэкранного режима";}
+  };
+  document.addEventListener("fullscreenchange",()=>{
+    fullscreen.textContent=document.fullscreenElement?"⛶ Выйти из экрана":"⛶ На весь экран";
+  });
+  if(!document.fullscreenEnabled)fullscreen.classList.add("hidden");
+  ProjectRooms.onMapFocus(id=>{
+    const room=ProjectMap.focus(id);
+    if(room&&resizeView()){view.focus(room);mouse=null;clearHover();}
+  });
+  function miniTransform(world){
+    const k=Math.min((minimap.width-8)/world.W,(minimap.height-8)/world.H);
+    return {k,x:(minimap.width-world.W*k)/2,y:(minimap.height-world.H*k)/2};
+  }
+  function drawMini(world){
+    const sig=[world.W,world.H,ProjectMap.revision(),view.x,view.y,view.scale,view.w,view.h].join(":");
+    if(sig===miniSignature)return;miniSignature=sig;
+    const {k,x,y}=miniTransform(world),c=miniCtx;
+    c.setTransform(1,0,0,1,0,0);c.clearRect(0,0,minimap.width,minimap.height);
+    c.setTransform(k,0,0,k,x,y);
+    c.fillStyle="#c6a083";c.fillRect(0,0,world.W,world.H);
+    c.fillStyle="#9383b8";c.fillRect(0,0,LAYOUT.W,500);
+    for(const r of LAYOUT.rooms){c.fillStyle=r.from;c.fillRect(r.x,r.y,r.w,r.h);}
+    for(const r of world.slots){c.fillStyle=r.empty?"#d8cfc0":r.project.color||"#9383b8";c.fillRect(r.x+5,r.y+5,r.w-10,r.h-10);}
+    const v=view.visible;
+    c.strokeStyle="#fff";c.lineWidth=2/k;c.strokeRect(v.x,v.y,v.w,v.h);
+  }
+  function miniGo(ev){
+    if(blocked()||!view.w)return;
+    const r=minimap.getBoundingClientRect(),t=miniTransform(view.world);
+    view.center(((ev.clientX-r.left)*minimap.width/r.width-t.x)/t.k,
+      ((ev.clientY-r.top)*minimap.height/r.height-t.y)/t.k);
+  }
+  minimap.addEventListener("pointerdown",ev=>{minimap.setPointerCapture(ev.pointerId);miniGo(ev);});
+  minimap.addEventListener("pointermove",ev=>{if(minimap.hasPointerCapture(ev.pointerId))miniGo(ev);});
+  function moveCamera(dt){
+    if(blocked()){keys.clear();mouse=null;clearHover();return;}
+    if(drag)return;
+    const edge=edgeEnabled&&mouse?view.edge(mouse.sx,mouse.sy):{x:0,y:0};
+    let dx=edge.x,dy=edge.y;
+    for(const key of keys){const d=direction[key];dx+=d[0];dy+=d[1];}
+    const m=Math.max(1,Math.hypot(dx,dy));
+    if(dx||dy){view.pan(dx/m*dt*.65,dy/m*dt*.65);updateHover();}
+  }
   canvas.addEventListener("click", (ev) => {
     const point = canvasPoint(ev);
     if (!point || dragged) return;
     const projectHit = ProjectMap.find(point.x,point.y);
     if (projectHit) {
+      if(projectHit.empty){ProjectRooms.create();return;}
       if (projectHit.person) { const p = People.all.get(projectHit.person); if (p) WorkerWindow.open(p); }
       else ProjectRooms.show(projectHit.project);
       return;
@@ -348,40 +412,36 @@
   // small, so it goes before the secretary sitting next to it
   function overReports(point) { return !!point && BossPanel.isEnabled() && scene.hitReports(point.x, point.y); }
   let overBoard = false, overArchive = null, overFolder = false, overProject = null;
-  canvas.addEventListener("mousemove", (ev) => {
-    const point = canvasPoint(ev);
-    overProject = point ? ProjectMap.find(point.x,point.y) : null;
-    overBoard = !!point && scene.hitBoard(point.x, point.y);
-    overArchive = (point && BossPanel.isEnabled() && scene.hitArchive(point.x, point.y)) || null;
-    overFolder = overReports(point);
-    canvas.style.cursor = point && (overProject || overBoard || overFolder || overArchive || Boss.hitTest(point.x, point.y) || (BossPanel.isEnabled() && office.freeOffice(point)) || [...office.workers.values()]
-      .some(w => w.hitTest(point.x, point.y))) ? "pointer" : "default";
-  });
-
-  canvas.addEventListener("mouseleave", () => { overProject = null; });
+  function clearHover(){overBoard=false;overArchive=null;overFolder=false;overProject=null;}
+  function updateHover(){
+    if(!mouse||drag||blocked()){clearHover();return;}
+    const p=view.point(mouse.sx,mouse.sy);
+    const point=p.x>=0&&p.x<=view.world.W&&p.y>=0&&p.y<=view.world.H?p:null;
+    overProject=point?ProjectMap.find(point.x,point.y):null;
+    overBoard=!!point&&scene.hitBoard(point.x,point.y);
+    overArchive=(point&&BossPanel.isEnabled()&&scene.hitArchive(point.x,point.y))||null;
+    overFolder=overReports(point);
+    canvas.style.cursor=point&&(overProject||overBoard||overFolder||overArchive||Boss.hitTest(point.x,point.y)||
+      (BossPanel.isEnabled()&&office.freeOffice(point))||[...office.workers.values()].some(w=>w.hitTest(point.x,point.y)))?"pointer":"grab";
+  }
+  canvas.addEventListener("pointerleave",()=>{mouse=null;clearHover();});
 
   /* ------------------------------------------------------------ loop */
   let last = performance.now();
   let scale = 0, wanted = 0, wantedAt = 0;
-  /** draw at the real number of screen pixels, so that the picture stays sharp */
-  let previousWorld = "";
+  /** Backing buffer is always viewport-sized, not proportional to the whole map. */
+  let pixelRatio=1;
   function fit(world) {
-    const r = canvas.getBoundingClientRect();
-    const base = Math.max(0.25, Math.min(3, Math.min(r.width / world.W, r.height / world.H) * (devicePixelRatio || 1)));
-    if (!r.width) return;
-    const signature = world.W + ":" + world.H;
-    if (previousWorld !== signature) { previousWorld = signature; clampView(world); }
-    if (canvas.width !== Math.round(world.W * base) || canvas.height !== Math.round(world.H * base)) {
-      canvas.width = Math.round(world.W * base);
-      canvas.height = Math.round(world.H * base);
+    if(!resizeView(world))return false;
+    pixelRatio=Math.min(2,window.devicePixelRatio||1);
+    const width=Math.max(1,Math.round(view.w*pixelRatio)),height=Math.max(1,Math.round(view.h*pixelRatio));
+    if(canvas.width!==width||canvas.height!==height){canvas.width=width;canvas.height=height;}
+    const want=Math.max(.2,Math.min(2,view.scale*pixelRatio)),now=performance.now();
+    if(want!==wanted){wanted=want;wantedAt=now;}
+    if(Math.abs(want-scale)>=.005&&(!scale||now-wantedAt>=160)){
+      scale=want;SPRITES.setScale(scale);scene.setScale(scale);
     }
-    // pictures are redrawn for the new size once zooming stops
-    const want = Math.min(3, base * view.z), now = performance.now();
-    if (want !== wanted) { wanted = want; wantedAt = now; }
-    if (Math.abs(want - scale) < 0.005 || (scale && now - wantedAt < 160)) return;
-    scale = want;
-    SPRITES.setScale(scale);
-    scene.setScale(scale);
+    return true;
   }
 
   /* The picture is drawn again only when it has changed. Swaying at a desk needs no
@@ -390,24 +450,29 @@
   function frame(now) {
     requestAnimationFrame(frame);
     const world = ProjectMap.world();
-    fit(world);
+    const visible=fit(world);
     const dt = Math.min(100, now - last);
     last = now;
     office.update(now, dt);
+    if(!visible){resetInput();return;}
+    moveCamera(dt);
+    drawMini(world);
     const movingProjects = world.rooms.some(r=>[...r.seats,...r.lobby].some(s=>s.person.state==="working"&&!s.person.waiting));
     const motion = Math.max(office.motion(now), movingProjects ? 1 : 0), unread = People.unread(), reports = BossPanel.isEnabled();
-    const as = [canvas.width, canvas.height, scale, view.z, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || ""].join(" ");
+    const as = [canvas.width, canvas.height, scale, view.scale, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || (overProject?.empty?"empty"+overProject.slot:"")].join(" ");
     if (motion < moved || as !== drawnAs) stale = true;        // what has just stopped is drawn at rest
     moved = motion;
     const wait = !motion ? 1000 : motion === 1 || document.querySelector("dialog[open]") ? 31 : 12;
     if (!stale && now - drawnAt < wait) return;
     stale = false; drawnAt = now; drawnAs = as;
-    const kx = canvas.width / world.W * view.z, ky = canvas.height / world.H * view.z;
-    ctx.setTransform(kx, 0, 0, ky, -view.x * kx, -view.y * ky);
-    ctx.clearRect(0, 0, world.W, world.H);
-    scene.draw(ctx, { hover: overBoard, unread, extended: world.rooms.length>0 });
-    office.draw(ctx, now, { overArchive, reports, overReports: overFolder });
-    ProjectMap.draw(ctx, now, world, overProject, {x:view.x,y:view.y,w:world.W/view.z,h:world.H/view.z});
+    const k=view.scale*pixelRatio,v=view.visible;
+    ctx.setTransform(1,0,0,1,0,0);ctx.clearRect(0,0,canvas.width,canvas.height);
+    ctx.setTransform(k,0,0,k,-view.x*k,-view.y*k);
+    if(v.y<LAYOUT.H&&v.y+v.h>0&&v.x<LAYOUT.W&&v.x+v.w>0){
+      scene.draw(ctx,{hover:overBoard,unread,extended:world.slots.length>0});
+      office.draw(ctx,now,{overArchive,reports,overReports:overFolder});
+    }
+    ProjectMap.draw(ctx,now,world,overProject,v);
   }
 
   ctx.fillStyle = "#4a3d5c";
