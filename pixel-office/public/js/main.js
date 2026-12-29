@@ -4,7 +4,6 @@
 (function main() {
   const canvas = document.getElementById("stage");
   const ctx = canvas.getContext("2d");
-  ctx.imageSmoothingEnabled = false;
 
   const office = new Office();
   const scene = new Scene();
@@ -229,7 +228,22 @@
 
   /* ------------------------------------------------------------ loop */
   let last = performance.now();
+  let scale = 0;
+  /** draw at the real number of screen pixels, so that the picture stays sharp */
+  function fit() {
+    const r = canvas.getBoundingClientRect();
+    const want = Math.max(0.5, Math.min(3, Math.min(r.width / LAYOUT.W, r.height / LAYOUT.H) * (devicePixelRatio || 1)));
+    if (!r.width || Math.abs(want - scale) < 0.005) return;
+    scale = want;
+    canvas.width = Math.round(LAYOUT.W * scale);
+    canvas.height = Math.round(LAYOUT.H * scale);
+    SPRITES.setScale(scale);
+    scene.setScale(scale);
+  }
+
   function frame(now) {
+    fit();
+    ctx.setTransform(canvas.width / LAYOUT.W, 0, 0, canvas.height / LAYOUT.H, 0, 0);
     const dt = Math.min(100, now - last);
     last = now;
     office.update(now, dt);
@@ -246,7 +260,6 @@
   ctx.fillText("Офис открывается…", 40, 60);
 
   SPRITES.load().then(() => {
-    scene.build();
     connect();
     requestAnimationFrame(frame);
   });
