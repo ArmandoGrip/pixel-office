@@ -191,3 +191,4 @@ body {
 #boss-send:disabled { opacity: .6; cursor: default; }
 #boss-error { margin-top: 12px; color: #8c2f27; font-weight: 600; }
 #boss-dialog :focus-visible, #boss-open:focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; }
+#hint.idle { font-size: 14px; color: #ffe9c9; padding: 8px 12px 10px; }

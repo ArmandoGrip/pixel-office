@@ -20,7 +20,8 @@
   const connPill = document.getElementById("conn-pill");
   const sessionLabel = document.getElementById("session-label");
   const agentCount = document.getElementById("agent-count");
-  const idleHint = document.getElementById("idle-hint");
+  const hint = document.getElementById("hint");
+  const HINT = hint.textContent;
   const offlineHint = document.getElementById("offline-hint");
   const drawer = document.getElementById("drawer");
   const drawerBody = document.getElementById("drawer-body");
@@ -51,7 +52,14 @@
       else setConn("pill-ok", "Прямой эфир");
       BossPanel.snapshot(snapshot);
     }
-    idleHint.classList.toggle("hidden", n > 0);
+    // below the canvas, so it can never cover the boss
+    const idle = gotSnapshot && n === 0;
+    hint.classList.toggle("idle", idle);
+    hint.textContent = !idle ? HINT
+      : BossPanel.isRunning() ? "Босс разбирает задачу, сотрудники скоро придут"
+      : BossPanel.isEnabled() ? "Нажмите на босса, чтобы дать задачу. Сотрудники придут, когда он её раздаст"
+      : "Сейчас никто не работает. Сотрудники придут, когда Codex или Claude Code запустит субагентов";
+    Boss.invite(idle && BossPanel.isEnabled() && !BossPanel.isRunning());
   }
 
   /* ------------------------------------------------------------ SSE */
@@ -150,6 +158,7 @@
         }
         case "boss":
           BossPanel.update(msg.boss);
+          refreshChrome();
           break;
         case "session":
           if (msg.label) sessionLabel.textContent = msg.label;
@@ -268,11 +277,6 @@
     }
     requestAnimationFrame(frame);
   }
-
-  // show the idle hint only when truly idle for a while
-  setTimeout(() => {
-    if (office.workers.size === 0 && gotSnapshot) idleHint.classList.remove("hidden");
-  }, 6000);
 
   ctx.fillStyle = "#3a2c1e";
   ctx.fillRect(0, 0, LAYOUT.W, LAYOUT.H);

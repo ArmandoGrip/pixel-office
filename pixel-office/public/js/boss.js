@@ -147,6 +147,7 @@ const BossPanel = (() => {
     open,
     snapshot(s) { enabled = !!s.tasks; boss = s.boss; renderTask(); if (dialog.open) load(); },
     update(state) { boss = state; renderTask(); },
+    isEnabled: () => enabled,
     isRunning: () => !!boss && boss.status === "running",
   };
 })();

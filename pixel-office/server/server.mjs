@@ -15,8 +15,8 @@
  *                   [--sessions-dir DIR] [--claude-dir DIR]
  *                   [--tasks [FOLDER] [--claude-bin FILE]]
  *
- * --tasks lets the page give tasks to the boss (see boss.mjs); without it the
- * server only reads logs.
+ * --tasks lets the page give tasks to the boss (see boss.mjs) and shows only the
+ * subagents of those tasks; without it the server only reads logs.
  */
 "use strict";
 
@@ -70,10 +70,17 @@ function broadcast(type, data) {
   }
 }
 
+let shownTask = null;
 const boss = TASKS ? createBoss({
   folder: TASKS_FOLDER, claudeBin: opt("claude-bin", null), projectsDir: CLAUDE_DIR,
   origins: new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]),
   onChange: state => {
+    if (state.sessionId !== shownTask) {      // a new task starts in an empty office
+      shownTask = state.sessionId;
+      agents.clear();
+      rootFile = rootId = null;
+      broadcast("reset", {});
+    }
     broadcast("boss", { boss: state });
     // its subagents died with it and will not report that themselves
     if ((state.status === "stopped" || state.status === "failed") && rootId === state.sessionId) {
@@ -552,7 +559,22 @@ function pollClaude() {
   for (const line of parentLines) processClaudeParentLine(line);
 }
 
+/** --tasks: the office is empty until the boss gets a task */
+function pollTask() {
+  const id = boss.sessionId();
+  if (!id) return;
+  if (!rootFile) {
+    rootFile = sessionFile(CLAUDE_DIR, id);
+    if (!rootFile) return;                    // Claude Code is still starting
+    rootId = id; rootSource = "claude";
+    fileOffsets.clear();
+    sessionActive = true;
+  }
+  pollClaude();
+}
+
 function poll() {
+  if (boss) { pollTask(); return; }
   if (Date.now() - lastIndexBuild > 5000) {
     rebuildIndex();
     claudeNewest = newestSession(CLAUDE_DIR);
@@ -567,13 +589,9 @@ function poll() {
   if (claudeNewest && claudeNewest.mtime > newestM) {
     source = "claude"; newest = claudeNewest.file; newestId = claudeNewest.id;
   }
-  // A task given to the boss is always shown while it runs.
-  const taskId = boss && boss.sessionId();
-  const taskFile = taskId && (rootId === taskId ? rootFile : sessionFile(CLAUDE_DIR, taskId));
-  if (taskFile) { source = "claude"; newest = taskFile; newestId = taskId; }
   // With Claude Code involved two sessions can easily run side by side: do not
   // flip between them while the current one has busy subagents.
-  const busy = !taskFile && (source === "claude" || rootSource === "claude")
+  const busy = (source === "claude" || rootSource === "claude")
     && Date.now() - lastReadAt < 60000
     && [...agents.values()].some(a => a.state === "working");
   if (newest && newest !== rootFile && !(rootFile && busy)) {
@@ -899,7 +917,7 @@ server.listen(PORT, HOST, () => {
   if (DEMO) runDemo();
   else if (REPLAY) replay(REPLAY, SPEED);
   else {
-    for (const [tool, dir] of [["Codex", SESSIONS_DIR], ["Claude Code", CLAUDE_DIR]]) {
+    if (!boss) for (const [tool, dir] of [["Codex", SESSIONS_DIR], ["Claude Code", CLAUDE_DIR]]) {
       console.log(`[pixel-office] ${tool}: ${dir}${fs.existsSync(dir) ? "" : " (папки пока нет)"}`);
     }
     if (boss) {
