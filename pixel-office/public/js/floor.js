@@ -2,7 +2,7 @@
    and the way around them. A y of furniture or of a wall is the line where it
    stands on the floor.
      top:    three offices | the boss | three offices | the accountant
-     bottom: development   | entrance | kitchen and, below it, the lounge | hall */
+     bottom: development   | entrance | kitchen and, below it, the lounge | marketing */
 "use strict";
 
 const LAYOUT = {
@@ -22,6 +22,7 @@ const LAYOUT = {
   archives: [
     { section: "", x: 1452, bottom: 262, w: 116, h: 223 },
     { section: "accounting", x: 2698, bottom: 262, w: 116, h: 223 },
+    { section: "marketing", x: 2694, bottom: 1332, w: 116, h: 223 },
   ],
   // the folder on the secretary's desk opens the reports about spent tokens
   reports: { x: 1057, bottom: 1172, w: 46, h: 40 },
@@ -30,6 +31,7 @@ const LAYOUT = {
     { name: "Разработка", sign: 440, x: 0, y: 620, w: 880, h: 730, floor: "carpet", from: "#9db4d6", to: "#7a92ba" },
     { name: "Кухня", sign: 2120, x: 1520, y: 620, w: 880, h: 280, floor: "tiles", from: "#f4ece2", to: "#dfcfc0" },
     { name: "Зона отдыха", sign: 1700, x: 1520, y: 900, w: 880, h: 450, floor: "carpet", from: "#9fcfc4", to: "#74aca2" },
+    { name: "Маркетинг", sign: 2512, x: 2400, y: 620, w: 360, h: 730, floor: "carpet", from: "#f0c4ae", to: "#d3958a" },
   ],
   // own offices; the last seat is the secretary's, at the entrance
   offices: [...[0, 290, 580, 1520, 1810, 2100].map(x => ({ x: x + (x ? 5 : 0), w: x === 580 || x === 2100 ? 295 : 285 })),
@@ -39,6 +41,8 @@ const LAYOUT = {
     ...[145, 435, 730, 1665, 1955, 2250].map(x => ({ x, y: 345 })),
     { x: 1000, y: 1215 },
     { x: 2530, y: 345, section: "accounting", free: "Кабинет бухгалтера" },
+    // sign: how high above the desk the role is written, for desks in a shared room
+    ...[815, 1030, 1245].map(y => ({ x: 2512, y, section: "marketing", free: "Свободное место", sign: 122 })),
   ],
   desks: [785, 940, 1095, 1250].flatMap(y => [675, 415, 150].map(x => ({ x, y }))),
   wallHeight: 58,
@@ -46,7 +50,7 @@ const LAYOUT = {
   walls: [
     ...[[0, 90], [200, 380], [490, 675], [785, 880], [880, 1075], [1325, 1520],
       [1520, 1610], [1720, 1900], [2010, 2195], [2305, 2475], [2585, 2760]].map(([x0, x1]) => ({ x0, x1, y: 500 })),
-    { x0: 0, x1: 880, y: 620 }, { x0: 1520, x1: 2400, y: 620 },
+    { x0: 0, x1: 880, y: 620 }, { x0: 1520, x1: 2400, y: 620 }, { x0: 2400, x1: 2625, y: 620 }, { x0: 2735, x1: 2760, y: 620 },
     { x0: 1520, x1: 1880, y: 900 }, { x0: 2040, x1: 2400, y: 900 },
     ...[290, 580, 880, 1520, 1810, 2100, 2400].map(x => ({ x, y0: 190, y1: 500 })),
     { x: 880, y0: 620, y1: 880 }, { x: 880, y0: 1080, y1: 1350 },
@@ -56,7 +60,7 @@ const LAYOUT = {
   /* [sprite, x, y, half of the width taken on the floor (0: walk over it), its depth] */
   furniture: [
     ["bookshelf", 1452, 262, 58, 60], ["bookshelf", 2698, 262, 58, 60], ["plant1", 2436, 230, 26, 24],
-    ["plant2", 2444, 700, 26, 24], ["plant1", 2724, 700, 26, 24], ["plant1", 2444, 1318, 26, 24], ["plant2", 2724, 1318, 26, 24], ["plant2", 960, 262, 26, 24], ["plant1", 926, 440, 26, 24], ["plant2", 1476, 440, 26, 24],
+    ["bookshelf", 2694, 1332, 58, 60], ["plant2", 2436, 1332, 26, 24], ["plant2", 960, 262, 26, 24], ["plant1", 926, 440, 26, 24], ["plant2", 1476, 440, 26, 24],
     ...[36, 326, 616].flatMap(x => [["plant1", x, 230, 26, 24]]), ...[1562, 1852, 2142].map(x => ["plant2", x, 236, 26, 24]),
     ["copier", 1450, 1110, 52, 40], ["plant1", 1480, 700, 26, 24], ["plant1", 922, 700, 26, 24], ["plant2", 925, 1318, 26, 24],
     ["plant1", 1480, 1318, 26, 24], ["water", 1362, 1106, 22, 24],
@@ -76,7 +80,7 @@ const LAYOUT = {
     { x: 1690, y: 784, kind: "coffee" }, { x: 1910, y: 784, kind: "coffee" }, { x: 2020, y: 762, kind: "coffee" },
   ],
   trashBins: [
-    { x: 285, y: 758 }, { x: 555, y: 758 }, { x: 285, y: 1068 }, { x: 555, y: 1068 }, { x: 1124, y: 1215 },
+    { x: 285, y: 758 }, { x: 555, y: 758 }, { x: 285, y: 1068 }, { x: 555, y: 1068 }, { x: 1124, y: 1215 }, { x: 2728, y: 1030 },
     ...[32, 322, 617, 1552, 1842, 2137, 2432].map(x => ({ x, y: 345 })),
   ],
 };

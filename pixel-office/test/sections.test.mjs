@@ -37,6 +37,23 @@ test("only an open request of the user opens a section", () => {
     "Сделай отчёт без документов бухгалтерии", "Поищи в архиве. Бухгалтерия подождёт"]) assert.deepEqual(asked(no), [], no);
 });
 
+test("a request for one department does not open the other", () => {
+  for (const yes of ["Посмотри в архиве маркетинга", "возьми цифры из архива данных по маркетингу", "Сверься с маркетинговыми документами"]) assert.deepEqual(asked(yes), ["marketing"], yes);
+  for (const no of ["Напиши маркетинговый план", "Сделай раздел про маркетинг на сайте", "Не открывай архив маркетинга"]) assert.deepEqual(asked(no), [], no);
+  assert.deepEqual(asked("Сравни документы бухгалтерии и архив маркетинга"), ["accounting", "marketing"]);
+});
+
+test("departments do not see each other", t => {
+  const { root, all } = fresh(t);
+  all.write("Маркетинг/План.md", "баланс каналов");
+  const marketing = createArchive(root, { scope: "marketing" }), accounting = createArchive(root, { scope: "accounting" }), common = createArchive(root, { scope: "" });
+  assert.deepEqual(marketing.search("баланс").map(d => d.path), ["Маркетинг/План.md"]);
+  assert.deepEqual(accounting.search("баланс").map(d => d.path), ["Бухгалтерия/Акт.md"]);
+  assert.deepEqual(common.search("баланс").map(d => d.path), ["Core/a.md"]);
+  assert.throws(() => marketing.read("Бухгалтерия/Акт.md"), { status: 403 });
+  assert.throws(() => accounting.read("Маркетинг/План.md"), { status: 403 });
+});
+
 test("a closed section is out of sight for the others", t => {
   const { root } = fresh(t), common = createArchive(root, { scope: "" });
   assert.deepEqual(common.list().map(d => d.path), ["Core/a.md"]);
