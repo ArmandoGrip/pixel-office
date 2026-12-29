@@ -139,12 +139,13 @@ class Worker {
   }
 
   /** a break of a permanent employee */
-  goRest(kind) {
+  goRest(kind, host) {
     this.leaveQueue();
     releaseRestSpot(this.id);
     this.throwAnim = null;
     this.state = "rest_walk";
-    this.restSpot = claimRestSpot(this.id, kind);
+    // a visitor stands at the side of the colleague's desk
+    this.restSpot = kind === "visit" ? { kind, x: host.desk.x - 72, y: host.desk.y + 40, host } : claimRestSpot(this.id, kind);
     this.waypoints = this.pathTo(this.restSpot.x, this.restSpot.y);
   }
 
@@ -234,7 +235,7 @@ class Worker {
         }
         break;
       case "resting":
-        if (now - this.lastZzz > ZZZ_MS) {
+        if (now - this.lastZzz > ZZZ_MS && ["chaise", "pouf"].includes(this.restSpot?.kind)) {
           this.lastZzz = now;
           this.zzz.push({ x: this.x + 26, y: this.y - 58, t: 0 });
           if (this.zzz.length > 3) this.zzz.shift();
@@ -344,6 +345,8 @@ class Worker {
           SPRITES.draw(ctx, this.look + "sit_naked", this.x, this.y - 22);
         } else if (kind === "game") {
           SPRITES.draw(ctx, this.look + "upper_back", this.x, this.y - 24 + Math.sin(now / 180 + this.bobT) * 1.2);
+        } else if (kind === "visit") {
+          SPRITES.draw(ctx, this.look + "walk_side_b", this.x, this.y, { flip: true });
         } else if (kind === "billiard") {
           SPRITES.draw(ctx, this.look + "stand_back", this.x, this.y);
           ctx.save();                         // the cue
@@ -451,7 +454,33 @@ class Worker {
     ctx.restore();
   }
 
+  /** a silent chat: the visitor and the colleague take turns */
+  drawChat(ctx, now) {
+    const host = this.restSpot.host;
+    if (host.state !== "idle") return;
+    const beat = now / 2200 + this.bobT, mine = Math.floor(beat) % 2 === 0, head = (mine ? this : host).headPos();
+    const x = head.x + (mine ? -14 : 14), y = head.y - 34;
+    ctx.save();
+    ctx.globalAlpha = Math.min(1, 6 * Math.min(beat % 1, 1 - beat % 1));
+    ctx.fillStyle = "#fffdf6";
+    ctx.shadowColor = "rgba(58,32,60,.35)";
+    ctx.shadowBlur = 6;
+    ctx.beginPath();
+    ctx.roundRect(x - 24, y - 14, 48, 28, 13);
+    ctx.moveTo(x - 5, y + 13); ctx.lineTo(x + (mine ? 8 : -8), y + 22); ctx.lineTo(x + 6, y + 13);
+    ctx.fill();
+    ctx.shadowColor = "transparent";
+    ctx.fillStyle = "#6b5f86";
+    for (let i = 0; i < 3; i++) {
+      ctx.beginPath();
+      ctx.arc(x - 12 + i * 12, y + Math.sin(now / 160 - i) * 2, 3.5, 0, Math.PI * 2);
+      ctx.fill();
+    }
+    ctx.restore();
+  }
+
   drawBubble(ctx, now) {
+    if (this.state === "resting" && this.restSpot?.kind === "visit") this.drawChat(ctx, now);
     // no bubble in the queue or on the way anywhere: it would cover the boss.
     // Those who rest have been read already.
     const hidden = ["delivering", "resting", "idle"].includes(this.state) || this.isWalking();
