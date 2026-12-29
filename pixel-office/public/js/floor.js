@@ -1,12 +1,12 @@
-/* the plan of the office (logical 2400x1350): rooms, walls, furniture, seats
+/* the plan of the office (logical 2760x1350): rooms, walls, furniture, seats
    and the way around them. A y of furniture or of a wall is the line where it
    stands on the floor.
-     top:    three offices | the boss | three offices
-     bottom: development   | entrance | kitchen and, below it, the lounge     */
+     top:    three offices | the boss | three offices | the accountant
+     bottom: development   | entrance | kitchen and, below it, the lounge | hall */
 "use strict";
 
 const LAYOUT = {
-  W: 2400, H: 1350,
+  W: 2760, H: 1350,
   wallBottom: 150,
   boss: { x: 1200, deskBottom: 352, chairBottom: 305, bossBottom: 256, headX: 1200, headY: 180 },
   // the queue goes from the boss through his door to the entrance hall
@@ -17,8 +17,12 @@ const LAYOUT = {
   ],
   // the picture on the wall behind the boss opens the task board
   board: { x: 1010, bottom: 120, w: 100, h: 76 },
-  // the bookshelf next to the boss opens the knowledge archive
-  archive: { x: 1452, bottom: 262, w: 116, h: 223 },
+  // the bookshelf next to the boss opens the knowledge archive, the others the closed
+  // sections of their departments (server/sections.mjs)
+  archives: [
+    { section: "", x: 1452, bottom: 262, w: 116, h: 223 },
+    { section: "accounting", x: 2698, bottom: 262, w: 116, h: 223 },
+  ],
   // the folder on the secretary's desk opens the reports about spent tokens
   reports: { x: 1057, bottom: 1172, w: 46, h: 40 },
   door: { x: 1200, y: 1336 },
@@ -28,27 +32,31 @@ const LAYOUT = {
     { name: "Зона отдыха", sign: 1700, x: 1520, y: 900, w: 880, h: 450, floor: "carpet", from: "#9fcfc4", to: "#74aca2" },
   ],
   // own offices; the last seat is the secretary's, at the entrance
-  offices: [0, 290, 580, 1520, 1810, 2100].map(x => ({ x: x + (x ? 5 : 0), w: x === 580 || x === 2100 ? 295 : 285 })),
+  offices: [...[0, 290, 580, 1520, 1810, 2100].map(x => ({ x: x + (x ? 5 : 0), w: x === 580 || x === 2100 ? 295 : 285 })),
+    { x: 2405, w: 355, window: 2530 }],
   secretary: 6,
   staffDesks: [
     ...[145, 435, 730, 1665, 1955, 2250].map(x => ({ x, y: 345 })),
     { x: 1000, y: 1215 },
+    { x: 2530, y: 345, section: "accounting", free: "Кабинет бухгалтера" },
   ],
   desks: [785, 940, 1095, 1250].flatMap(y => [675, 415, 150].map(x => ({ x, y }))),
   wallHeight: 58,
   /* inner walls: h = along x from x0 to x1 standing at y, v = along y */
   walls: [
     ...[[0, 90], [200, 380], [490, 675], [785, 880], [880, 1075], [1325, 1520],
-      [1520, 1610], [1720, 1900], [2010, 2195], [2305, 2400]].map(([x0, x1]) => ({ x0, x1, y: 500 })),
+      [1520, 1610], [1720, 1900], [2010, 2195], [2305, 2475], [2585, 2760]].map(([x0, x1]) => ({ x0, x1, y: 500 })),
     { x0: 0, x1: 880, y: 620 }, { x0: 1520, x1: 2400, y: 620 },
     { x0: 1520, x1: 1880, y: 900 }, { x0: 2040, x1: 2400, y: 900 },
-    ...[290, 580, 880, 1520, 1810, 2100].map(x => ({ x, y0: 190, y1: 500 })),
+    ...[290, 580, 880, 1520, 1810, 2100, 2400].map(x => ({ x, y0: 190, y1: 500 })),
     { x: 880, y0: 620, y1: 880 }, { x: 880, y0: 1080, y1: 1350 },
     { x: 1520, y0: 620, y1: 720 }, { x: 1520, y0: 890, y1: 1010 }, { x: 1520, y0: 1190, y1: 1350 },
+    { x: 2400, y0: 620, y1: 1350 },
   ],
   /* [sprite, x, y, half of the width taken on the floor (0: walk over it), its depth] */
   furniture: [
-    ["bookshelf", 1452, 262, 58, 60], ["plant2", 960, 262, 26, 24], ["plant1", 926, 440, 26, 24], ["plant2", 1476, 440, 26, 24],
+    ["bookshelf", 1452, 262, 58, 60], ["bookshelf", 2698, 262, 58, 60], ["plant1", 2436, 230, 26, 24],
+    ["plant2", 2444, 700, 26, 24], ["plant1", 2724, 700, 26, 24], ["plant1", 2444, 1318, 26, 24], ["plant2", 2724, 1318, 26, 24], ["plant2", 960, 262, 26, 24], ["plant1", 926, 440, 26, 24], ["plant2", 1476, 440, 26, 24],
     ...[36, 326, 616].flatMap(x => [["plant1", x, 230, 26, 24]]), ...[1562, 1852, 2142].map(x => ["plant2", x, 236, 26, 24]),
     ["copier", 1450, 1110, 52, 40], ["plant1", 1480, 700, 26, 24], ["plant1", 922, 700, 26, 24], ["plant2", 925, 1318, 26, 24],
     ["plant1", 1480, 1318, 26, 24], ["water", 1362, 1106, 22, 24],
@@ -69,7 +77,7 @@ const LAYOUT = {
   ],
   trashBins: [
     { x: 285, y: 758 }, { x: 555, y: 758 }, { x: 285, y: 1068 }, { x: 555, y: 1068 }, { x: 1124, y: 1215 },
-    ...[32, 322, 617, 1552, 1842, 2137].map(x => ({ x, y: 345 })),
+    ...[32, 322, 617, 1552, 1842, 2137, 2432].map(x => ({ x, y: 345 })),
   ],
 };
 

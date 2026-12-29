@@ -184,7 +184,7 @@
       </div>
       <div class="win-foot">
         <p id="team-error" class="win-error hidden" role="alert"></p>
-        <div class="win-row"><span class="win-note">До 7 человек</span><button class="win-primary" type="submit">Сохранить</button></div>
+        <div class="win-row"><span id="team-places" class="win-note"></span><button class="win-primary" type="submit">Сохранить</button></div>
       </div>
     </form>
   </dialog>
@@ -208,7 +208,7 @@
         <input id="archive-file" class="hidden" type="file" multiple>
         <button id="archive-add" class="win-primary" type="button">Добавить файлы</button>
       </div>
-      <p class="win-note">Архив читают и пополняют все сотрудники, в любом режиме. Пароли и ключи сюда не кладите. Папка: <span id="archive-root"></span></p>
+      <p class="win-note"><span id="archive-who"></span> Пароли и ключи сюда не кладите. Папка: <span id="archive-root"></span></p>
       <p id="archive-note" class="win-note hidden" role="status"></p>
       <p id="archive-error" class="win-error hidden" role="alert"></p>
     </div>

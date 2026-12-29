@@ -24,7 +24,7 @@ const BossPanel = (() => {
     done: ["Готово", "st-resting"],
     failed: ["Ошибка", "st-failed"], stopped: ["Остановлено", "st-failed"],
   };
-  let enabled = false, busy = [], jobsShape = "", answer = null, files = [], folders = [], sending = false;
+  let enabled = false, busy = [], sections = [], seats = 7, jobsShape = "", answer = null, files = [], folders = [], sending = false;
 
   function takeKey() {
     const m = /^#key=([\w-]+)$/.exec(location.hash);
@@ -210,6 +210,7 @@ const BossPanel = (() => {
   return {
     open, api, toBase64, stopButton, isActive,
     snapshot(s) {
+      sections = s.sections || []; seats = s.seats || 7;
       enabled = !!s.tasks; show("team-open", enabled); show("archive-open", enabled); show("reports-open", enabled); busy = s.busy || [];
       tasks.clear(); for (const t of s.taskList || []) tasks.set(t.n, t);
       renderTask(); if (dialog.open) load();
@@ -218,6 +219,8 @@ const BossPanel = (() => {
     setBusy(value) { busy = value || []; renderTask(); },
     jobsOf: task => busy.filter(j => j.no === task.n),
     isEnabled: () => enabled,
+    /** rooms for permanent employees: the common office and the departments with a closed section of the archive */
+    rooms: () => [{ id: "", title: "Общий офис", seats }, ...sections],
     isRunning: () => busy.some(j => !j.waiting),
   };
 })();

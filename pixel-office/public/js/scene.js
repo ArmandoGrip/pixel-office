@@ -61,7 +61,7 @@ class Scene {
     }
     // light from the windows
     ctx.fillStyle = gradient(0, wallBottom, 0, 420, "rgba(255,244,220,.22)", "rgba(255,244,220,0)");
-    const windows = LAYOUT.offices.map(r => r.x + r.w / 2);
+    const windows = LAYOUT.offices.map(r => r.window || r.x + r.w / 2);
     for (const x of windows) {
       ctx.beginPath();
       ctx.moveTo(x - 70, wallBottom); ctx.lineTo(x + 72, wallBottom); ctx.lineTo(x + 140, 420); ctx.lineTo(x - 50, 420);
@@ -167,14 +167,13 @@ class Scene {
     return Math.abs(x - b.x) <= b.w / 2 + 4 && y >= b.bottom - b.h - 4 && y <= b.bottom + 20;
   }
 
+  /** the bookshelf at this point, or undefined */
   hitArchive(x, y) {
-    const a = LAYOUT.archive;
-    return Math.abs(x - a.x) <= a.w / 2 + 2 && y >= a.bottom - a.h - 2 && y <= a.bottom;
+    return LAYOUT.archives.find(a => Math.abs(x - a.x) <= a.w / 2 + 2 && y >= a.bottom - a.h - 2 && y <= a.bottom);
   }
 
   /** over the furniture: the plate on the bookshelf that is the archive */
-  static archivePlate(ctx, hover) {
-    const a = LAYOUT.archive;
+  static archivePlate(ctx, a, hover) {
     if (hover) {
       ctx.strokeStyle = "#f0bd4a";
       ctx.lineWidth = 3;

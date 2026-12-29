@@ -9,11 +9,13 @@
  *  - nothing outside the folder can be named: see cleanPath, links are not followed;
  *  - every replaced or deleted file is kept in .history, together with a journal;
  *  - an existing document is replaced only by someone who has seen its last version;
- *  - files with keys and texts that contain passwords or tokens are refused.
+ *  - files with keys and texts that contain passwords or tokens are refused;
+ *  - the closed sections (sections.mjs) are seen only through an archive opened for them.
  */
 import crypto from "node:crypto";
 import fs from "node:fs";
 import path from "node:path";
+import { sectionByFolder, sectionById } from "./sections.mjs";
 
 export const MAX_FILE = 25 * 1024 * 1024;
 export const MAX_TEXT = 1024 * 1024;
@@ -69,7 +71,11 @@ const extension = name => path.extname(name).slice(1).toLowerCase();
 const hash = data => crypto.createHash("sha256").update(data).digest("hex").slice(0, 12);
 const lstat = f => { try { return fs.lstatSync(f); } catch { return null; } };
 
-export function createArchive(root) {
+/**
+ * scope: null for everything (the page), "" for all but the closed sections, or the id
+ * of the one closed section that can be seen
+ */
+export function createArchive(root, { scope = null } = {}) {
   root = path.resolve(root);
   const history = path.join(root, HISTORY), journal = path.join(history, "journal.jsonl");
   fs.mkdirSync(history, { recursive: true, mode: 0o700 });
@@ -87,6 +93,25 @@ export function createArchive(root) {
       if (i === parts.length - 1 && !st.isFile()) throw new ArchiveError(`${part} — это раздел, а не документ`);
     }
     return file;
+  }
+
+  /** the closed section these parts lead to; the disk may know the folder by another name */
+  function sectionOf([first]) {
+    try {
+      const real = fs.realpathSync.native(path.join(root, first));
+      if (path.dirname(real) === fs.realpathSync.native(root)) first = path.basename(real);
+    } catch { /* not there yet */ }
+    return sectionByFolder(first);
+  }
+  const visible = parts => scope === null || (sectionOf(parts)?.id || "") === scope;
+
+  /** cleanPath, and the document must be in sight */
+  function check(value) {
+    const parts = cleanPath(value);
+    if (visible(parts)) return parts;
+    if (scope) throw new ArchiveError(`Здесь доступен только раздел «${sectionById(scope).folder}», путь начинается с ${sectionById(scope).folder}/`, 403);
+    const s = sectionOf(parts);
+    throw new ArchiveError(`Раздел «${s.title}» закрыт: его видят сотрудники этого отдела и босс. Остальным он открывается, когда пользователь прямо просит в задаче, например: «${s.example}»`, 403);
   }
 
   function locked(work) {
@@ -137,6 +162,7 @@ export function createArchive(root) {
       try { items = fs.readdirSync(dir, { withFileTypes: true }); } catch { return; }
       for (const item of items) {
         const next = [...parts, item.name];
+        if (!parts.length && !visible(next)) continue;
         if (item.isDirectory()) { if (!item.name.startsWith(".") && next.length < MAX_DEPTH) go(path.join(dir, item.name), next); continue; }
         if (!item.isFile()) continue;         // links included
         try { cleanPath(next.join("/")); } catch { continue; }
@@ -159,7 +185,7 @@ export function createArchive(root) {
   }
 
   function read(value) {
-    const parts = cleanPath(value), file = locate(parts), st = lstat(file);
+    const parts = check(value), file = locate(parts), st = lstat(file);
     if (!st) throw new ArchiveError("Такого документа нет", 404);
     if (st.size > MAX_FILE) throw new ArchiveError("Файл больше 25 МБ", 413);
     const data = fs.readFileSync(file), ext = extension(file);
@@ -170,7 +196,7 @@ export function createArchive(root) {
 
   /** version: the version the writer has seen, required to replace a document */
   function write(value, data, { by = "", version = null, action = "save" } = {}) {
-    const parts = cleanPath(value);
+    const parts = check(value);
     data = Buffer.isBuffer(data) ? data : Buffer.from(String(data), "utf8");
     if (data.length > MAX_FILE) throw new ArchiveError("Файл больше 25 МБ", 413);
     if (hasSecret(data.toString(data.includes(0) ? "latin1" : "utf8"))) {
@@ -197,7 +223,7 @@ export function createArchive(root) {
   }
 
   function remove(value, { by = "" } = {}) {
-    const parts = cleanPath(value);
+    const parts = check(value);
     return locked(() => {
       const file = locate(parts);
       if (!lstat(file)) throw new ArchiveError("Такого документа нет", 404);
@@ -211,13 +237,13 @@ export function createArchive(root) {
 
   /** older versions of a document, also of a deleted one, the newest first */
   function versionList(value) {
-    const parts = cleanPath(value), by = new Map();
+    const parts = check(value), by = new Map();
     for (const e of readJournal()) if (e.path === parts.join("/") && e.version) by.set(e.version, e);
     return versions(parts).map(v => ({ id: v.id, replaced: v.t, by: by.get(v.version)?.by || "", saved: by.get(v.version)?.t || null }));
   }
 
   function restore(value, id, { by = "" } = {}) {
-    const parts = cleanPath(value);
+    const parts = check(value);
     if (!versions(parts).some(v => v.id === id)) throw new ArchiveError("Такой версии нет", 404);
     const data = fs.readFileSync(path.join(versionsDir(parts), id)), file = locate(parts);
     return write(value, data, { by, action: "restore", version: lstat(file) ? hash(fs.readFileSync(file)) : null });
@@ -227,7 +253,7 @@ export function createArchive(root) {
     const last = new Map();
     for (const e of readJournal()) last.set(e.path, e);
     return [...last.values()].filter(e => e.action === "delete").sort((a, b) => b.t - a.t).slice(0, 100)
-      .filter(e => { try { return !lstat(locate(cleanPath(e.path))) && versions(cleanPath(e.path)).length; } catch { return false; } })
+      .filter(e => { try { return visible(cleanPath(e.path)) && !lstat(locate(cleanPath(e.path))) && versions(cleanPath(e.path)).length; } catch { return false; } })
       .map(e => ({ path: e.path, t: e.t, by: e.by }));
   }
 
@@ -269,5 +295,5 @@ export function createArchive(root) {
     return found.sort((a, b) => b.score - a.score || a.path.localeCompare(b.path, "ru")).slice(0, limit).map(({ score, ...f }) => f);
   }
 
-  return { root, list, read, write, remove, versions: versionList, restore, deleted, search };
+  return { root, check, list, read, write, remove, versions: versionList, restore, deleted, search };
 }

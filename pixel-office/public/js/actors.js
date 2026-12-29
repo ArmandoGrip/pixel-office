@@ -691,7 +691,7 @@ class Office {
     return most;
   }
 
-  draw(ctx, now, { overArchive = false, reports = false, overReports = false } = {}) {
+  draw(ctx, now, { overArchive = null, reports = false, overReports = false } = {}) {
     // z-order: boss (back) -> entities sorted by feet y -> bubbles on top
     Boss.draw(ctx, now);
 
@@ -731,11 +731,11 @@ class Office {
     ents.sort((a, b) => a.y - b.y);
     for (const e of ents) e.draw();
 
-    Scene.archivePlate(ctx, overArchive);
+    for (const a of LAYOUT.archives) Scene.archivePlate(ctx, a, a === overArchive);
     for (const room of LAYOUT.rooms) Scene.sign(ctx, room.sign, room.y - 34, room.name);
     LAYOUT.staffDesks.forEach((d, i) => {
       const w = owners.get(d);
-      if (i !== LAYOUT.secretary) Scene.sign(ctx, d.x, 452, w ? w.role : "Свободный кабинет");
+      if (i !== LAYOUT.secretary) Scene.sign(ctx, d.x, 452, w ? w.role : d.free || "Свободный кабинет");
       else Scene.sign(ctx, d.x, d.y - 122, w ? w.role : "Секретарь");
     });
 
