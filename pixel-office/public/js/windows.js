@@ -30,7 +30,7 @@ const People = {
   status(p) {
     if (p.waiting) return ["Ждёт своей очереди", "st-delivering"];
     if (p.state === "working") return ["Работает", "st-working"];
-    if (p.walk) return ["Отдыхает", "st-resting"];
+    if (p.walk) return [p.walk.kind === "visit" ? "В гостях у коллеги" : "Отдыхает", "st-resting"];
     if (p.state === "idle") return ["Свободен", "st-resting"];
     if (p.state === "failed" || p.state === "failed_idle") return ["Ошибка", "st-failed"];
     return this.isSeen(p) ? ["Результат прочитан", "st-resting"] : ["Ждёт вас с результатом", "st-delivering"];

@@ -60,7 +60,6 @@
       const w = office.seat(p, p === front ? LAYOUT.secretary : rest.indexOf(p));
       w.setText(p.text || "");
       if (p.state === "working") w.state = "working";
-      else if (p.walk) { w.goRest(p.walk.kind); w.x = w.restSpot.x; w.y = w.restSpot.y; w.waypoints = []; }
       else if (p.state === "failed" && !seen) { w.state = "failed_idle"; w.bubble.mood = "error"; }
       else if (p.state === "completed" && !seen) {
         w.onCompleted();
@@ -89,6 +88,18 @@
     if (w.desk && w.state === "working") { w.x = w.desk.x - 12; w.y = w.desk.y + 4; }
   }
 
+  /** a walk nobody asked for never takes away someone who brings a result */
+  function startWalk(p) {
+    const w = office.get(p.id), host = p.walk.host && office.get(p.walk.host);
+    const unread = p.state !== "idle" && !People.isSeen(p);
+    if (!w || p.state === "working" || (p.walk.auto && unread) || (p.walk.host && !(host && host.state === "idle"))) {
+      p.walk = null;
+      return false;
+    }
+    w.goRest(p.walk.kind, host);
+    return true;
+  }
+
   function applySnapshot(s) {
     office.reset();
     People.persist = !s.demo;                 // demo workers come back with the same ids
@@ -97,7 +108,11 @@
     TaskBoard.setLabel(s.sessionLabel);
     TaskBoard.snapshot(s);
     refreshChrome(s);
-    for (const p of People.all.values()) { place(p); WorkerWindow.update(p); }
+    for (const p of People.all.values()) place(p);
+    for (const p of People.all.values()) {
+      if (p.walk && startWalk(p)) { const w = office.get(p.id); w.x = w.restSpot.x; w.y = w.restSpot.y; w.waypoints = []; }
+      WorkerWindow.update(p);
+    }
     refreshChrome();
   }
 
@@ -196,8 +211,8 @@
           const w = office.get(msg.id);
           person.walk = msg.walk;
           if (!w || person.state === "working") break;
-          if (msg.walk) w.goRest(msg.walk.kind);
-          else {
+          if (msg.walk) startWalk(person);
+          else if (["resting", "rest_walk"].includes(w.state)) {
             w.goHome();
             if (person.state === "completed" && !People.isSeen(person)) w.onCompleted();
           }

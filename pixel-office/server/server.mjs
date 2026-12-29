@@ -15,6 +15,7 @@
  *                   [--sessions-dir DIR] [--claude-dir DIR]
  *                   [--tasks [FOLDER] [--claude-bin FILE] [--team-file FILE] [--parallel 3]
  *                    [--copies-dir DIR]]
+ *                   [--walk-every SECONDS]  (0: free employees stay at their desks)
  *
  * --tasks lets the page give tasks to the boss (see boss.mjs) and shows only the
  * subagents of those tasks; without it the server only reads logs.
@@ -99,8 +100,35 @@ function setWalk(a, walk) {
   clearTimeout(a.walkTimer);
   if (!a.walk && !walk) return;
   a.walk = walk;
+  if (walk) for (const v of agents.values()) if (v.walk && v.walk.host === a.id) setWalk(v, null);   // nobody to visit any more
   if (walk) a.walkTimer = setTimeout(() => setWalk(a, null), walk.until - Date.now());
   broadcast("walk", { id: a.id, walk });
+}
+
+/* Free employees get up now and then: a coffee, the lounge, a colleague. Only the
+   picture changes: no Claude process is involved, so this costs nothing. */
+const WALK_EVERY = Math.max(0, Number(opt("walk-every", 25))) * 1000;
+const STROLLS = ["coffee", "coffee", "game", "billiard", "pouf", "chaise", "visit", "visit", "visit"];
+const pick = list => list[Math.floor(Math.random() * list.length)];
+const isFree = a => a.staff && a.state !== "working" && !a.waiting && !a.walk;
+
+function stroll() {
+  const staff = [...agents.values()].filter(a => a.staff);
+  const free = staff.filter(isFree);
+  // most of the team stays at work, and nobody walks while no page is open
+  if (!sseClients.size || !free.length || staff.length - free.length >= Math.ceil(staff.length / 2)) return;
+  const visited = new Set(staff.map(a => a.walk && a.walk.host));
+  const able = free.filter(a => !visited.has(a.id));
+  if (!able.length) return;
+  const a = pick(able), kind = pick(STROLLS);
+  const hosts = able.filter(h => h !== a);
+  if (kind === "visit" && !hosts.length) return;
+  setWalk(a, { kind, auto: true, until: Date.now() + 8000 + (15e3 + Math.random() * 30e3) * Math.min(1, WALK_EVERY / 25e3),
+    ...(kind === "visit" ? { host: pick(hosts).id } : {}) });
+}
+if (WALK_EVERY) {
+  const next = () => setTimeout(() => { stroll(); next(); }, WALK_EVERY * (0.6 + Math.random() * 0.8)).unref();
+  next();
 }
 
 const WALK_TO = { billiard: "к бильярду", game: "к приставке", coffee: "на кухню", chaise: "на шезлонг", pouf: "на пуфики", "": "в зону отдыха" };
@@ -157,7 +185,9 @@ const boss = TASKS ? createBoss({
       if (rec.type !== "assistant") return;
       for (const ev of agentEvents(rec)) if (ev.kind === "text") onAgentText(agents.get(id), ev.text, { tool: ev.tool });
     },
-    teamChanged: () => { syncTeam(); broadcast("snapshot", snapshot()); },
+    teamChanged: () => {
+      for (const a of agents.values()) if (a.walk) setWalk(a, null);
+      syncTeam(); broadcast("snapshot", snapshot()); },
     replyEnd: (id, reason) => {
       const a = agents.get(id);
       poll();
@@ -296,7 +326,10 @@ function addTurn(a, who, text) {
 }
 
 function recall(a) {
-  if (a.staff) setWalk(a, null);
+  if (a.staff) {
+    setWalk(a, null);
+    for (const v of agents.values()) if (v.walk && v.walk.host === a.id) setWalk(v, null);   // do not disturb
+  }
   a.answer = "";
   setAgent(a.id, { state: "working" });
   broadcast("state", { id: a.id, state: "recalled" });
