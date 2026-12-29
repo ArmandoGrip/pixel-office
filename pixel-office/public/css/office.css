@@ -138,3 +138,56 @@ body {
   flex: 0 0 auto; text-align: center; font-size: 11.5px; color: #a08a70;
   padding: 5px 0 7px; background: #1d140d;
 }
+
+/* ---- task window ---- */
+#boss-open {
+  font: inherit; font-size: 12px; cursor: pointer; margin-left: 8px; padding: 3px 12px;
+  border-radius: 999px; border: 1px solid #4c2f1a; background: var(--accent); color: #2e1a0c; font-weight: 600;
+}
+#boss-dialog {
+  width: min(560px, 94vw); max-height: 90vh; padding: 0; overflow: auto; color: var(--ink);
+  background: var(--paper); border: 3px solid var(--wood-d); border-radius: 10px;
+}
+#boss-dialog::backdrop { background: rgba(30, 20, 12, .6); }
+.boss-head {
+  position: sticky; top: 0; display: flex; align-items: center; justify-content: space-between;
+  padding: 10px 14px; background: #efe0c2; border-bottom: 2px solid var(--wood-d);
+}
+.boss-head h2 { margin: 0; font-size: 16px; }
+.boss-body { padding: 14px; font-size: 13.5px; line-height: 1.55; }
+.boss-body p { margin: 0 0 12px; overflow-wrap: anywhere; }
+.boss-body code { background: #e7d7ba; padding: 1px 6px; border-radius: 4px; font-size: 12.5px; }
+.boss-body button, #boss-close { font: inherit; cursor: pointer; }
+#boss-close, #boss-stop, #boss-files button {
+  border: 2px solid var(--wood-d); background: #fff; border-radius: 6px; padding: 1px 9px;
+}
+.boss-row { display: flex; align-items: center; justify-content: space-between; min-height: 30px; margin-bottom: 8px; }
+#boss-task { margin-bottom: 16px; padding-bottom: 14px; border-bottom: 2px solid #d2b98e; }
+#boss-task .pill { border-width: 2px; }
+#boss-task-text { max-height: 90px; overflow: auto; white-space: pre-wrap; }
+#boss-answer {
+  margin: 0; padding: 9px 11px; max-height: 260px; overflow: auto; background: #efe0c2;
+  border-left: 3px solid var(--accent); font: inherit; white-space: pre-wrap; overflow-wrap: anywhere;
+}
+#boss-form > label, #boss-form legend { display: block; font-weight: 600; margin: 0 0 4px; }
+#boss-form textarea, #boss-form select, #boss-form input[type=file] {
+  display: block; width: 100%; font: inherit; margin-bottom: 12px;
+}
+#boss-form textarea, #boss-form select {
+  padding: 7px 9px; color: inherit; background: #fffaf0; border: 2px solid #b99a6b; border-radius: 6px; resize: vertical;
+}
+#boss-form fieldset { margin: 0 0 14px; padding: 8px 12px; border: 2px solid #d2b98e; border-radius: 6px; }
+#boss-form fieldset label { display: block; padding: 2px 0; }
+#boss-files { margin: 0; padding: 0; list-style: none; }
+#boss-files li { margin-bottom: 6px; overflow-wrap: anywhere; }
+#boss-files:not(:empty) { margin-bottom: 12px; }
+.boss-body .boss-note { margin: 4px 0 0; font-size: 12px; color: #6d573f; }
+.boss-body .boss-note.warn { color: #8c2f27; font-weight: 600; }
+#boss-task .boss-note { margin: 0 0 8px; }
+#boss-send {
+  padding: 8px 18px; border-radius: 8px; border: 2px solid var(--wood-d);
+  background: var(--accent); color: #2e1a0c; font-weight: 600;
+}
+#boss-send:disabled { opacity: .6; cursor: default; }
+#boss-error { margin-top: 12px; color: #8c2f27; font-weight: 600; }
+#boss-dialog :focus-visible, #boss-open:focus-visible { outline: 3px solid var(--blue); outline-offset: 1px; }

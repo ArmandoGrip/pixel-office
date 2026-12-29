@@ -121,6 +121,26 @@ sessions are not. When both tools are in use, the most recently active session
 is shown. Subagents that finished more than 30 minutes ago are skipped when the
 bridge starts.
 
+## Giving tasks to the boss
+
+The office is read-only by default. Start the bridge with `--tasks` to let the
+page start Claude Code for you:
+
+```bash
+node server/server.mjs --tasks /path/to/project
+```
+
+Open the printed link with `#key=`, click the boss, then write a task, attach
+files, and pick a folder. This needs a signed-in `claude` command, found through
+`PATH`, `~/.local/bin`, or `--claude-bin`.
+
+- Agents can only read files by default. The second mode lets them edit files in
+  the chosen folder, on the current git branch. Shell commands, git, web access,
+  project hooks, and MCP servers are always off (`claude --restricted`).
+- Agents can read everything in the folder, including `.env` files.
+- Every request needs the key from the terminal, which changes on each start.
+- Only the `--tasks` folder and folders Claude Code already worked in are offered.
+
 ## Architecture
 
 ```text
@@ -161,7 +181,8 @@ with a foreign `Host` header, and does not let other websites read its data.
 Other local users of the same computer can still reach the port. Do not
 port-forward it or put it behind a public proxy.
 
-The bridge does not make outbound network requests. The installer does write
+The bridge itself does not make outbound network requests; tasks given to the
+boss run in Claude Code, which contacts Anthropic. The installer does write
 the local marketplace and Codex configuration described in the Installation
 section, and the running bridge updates the Codex sidebar's local-server
 registry on a best-effort basis.
@@ -178,6 +199,7 @@ pixel-office/
 ├── .mcp.json                       MCP server registration
 ├── skills/pixel-office/            Implicit invocation and sidebar behavior
 ├── server/server.mjs               Rollout parser, state bridge, SSE, static server
+├── server/boss.mjs                 Runs tasks from the page (`--tasks`)
 ├── server/claude.mjs               Claude Code transcript reader
 ├── server/mcp.mjs                  MCP status tool and bridge bootstrap
 ├── public/                         Canvas office, drawer UI, and generated PNG assets

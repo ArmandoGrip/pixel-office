@@ -49,6 +49,7 @@
       sessionLabel.textContent = snapshot.sessionLabel || "";
       if (snapshot.demo) setConn("pill-ok", "Демо");
       else setConn("pill-ok", "Прямой эфир");
+      BossPanel.snapshot(snapshot);
     }
     idleHint.classList.toggle("hidden", n > 0);
   }
@@ -147,6 +148,9 @@
           refreshChrome();
           break;
         }
+        case "boss":
+          BossPanel.update(msg.boss);
+          break;
         case "session":
           if (msg.label) sessionLabel.textContent = msg.label;
           refreshChrome();
@@ -239,12 +243,13 @@
     for (const w of workers) {
       if (w.hitTest(point.x, point.y)) { openDrawer(w); return; }
     }
+    if (Boss.hitTest(point.x, point.y)) { closeDrawer(); BossPanel.open(); return; }
     closeDrawer();
   });
   canvas.addEventListener("mousemove", (ev) => {
     const point = canvasPoint(ev);
-    canvas.style.cursor = point && [...office.workers.values()]
-      .some(w => w.hitTest(point.x, point.y)) ? "pointer" : "default";
+    canvas.style.cursor = point && (Boss.hitTest(point.x, point.y) || [...office.workers.values()]
+      .some(w => w.hitTest(point.x, point.y))) ? "pointer" : "default";
   });
 
   /* ------------------------------------------------------------ loop */

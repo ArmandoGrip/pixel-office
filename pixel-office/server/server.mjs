@@ -13,6 +13,10 @@
  * Usage:
  *   node server.mjs [--port 8791] [--demo] [--replay FILE [--speed N]]
  *                   [--sessions-dir DIR] [--claude-dir DIR]
+ *                   [--tasks [FOLDER] [--claude-bin FILE]]
+ *
+ * --tasks lets the page give tasks to the boss (see boss.mjs); without it the
+ * server only reads logs.
  */
 "use strict";
 
@@ -21,7 +25,8 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
-import { agentEvents, listSubagents, newestSession, parentOutcome } from "./claude.mjs";
+import { createBoss, findClaude } from "./boss.mjs";
+import { agentEvents, listSubagents, newestSession, parentOutcome, sessionFile } from "./claude.mjs";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 
@@ -40,6 +45,9 @@ const SPEED = Number(opt("speed", 20));
 const SESSIONS_DIR = opt("sessions-dir", path.join(os.homedir(), ".codex", "sessions"));
 const CLAUDE_DIR = opt("claude-dir",
   path.join(process.env.CLAUDE_CONFIG_DIR || path.join(os.homedir(), ".claude"), "projects"));
+
+const TASKS = args.includes("--tasks") && !DEMO && !REPLAY;
+const TASKS_FOLDER = /^--/.test(opt("tasks", "") || "--") ? null : opt("tasks", null);
 
 const PUBLIC = path.join(__dirname, "..", "public");
 const POLL_MS = 700;
@@ -62,6 +70,22 @@ function broadcast(type, data) {
   }
 }
 
+const boss = TASKS ? createBoss({
+  folder: TASKS_FOLDER, claudeBin: opt("claude-bin", null), projectsDir: CLAUDE_DIR,
+  origins: new Set([`http://localhost:${PORT}`, `http://127.0.0.1:${PORT}`]),
+  onChange: state => {
+    broadcast("boss", { boss: state });
+    // its subagents died with it and will not report that themselves
+    if ((state.status === "stopped" || state.status === "failed") && rootId === state.sessionId) {
+      onRootFailed("задача остановлена");
+    }
+  },
+}) : null;
+if (boss) {
+  process.on("exit", () => boss.kill());
+  for (const sig of ["SIGINT", "SIGTERM"]) process.on(sig, () => process.exit(0));
+}
+
 function snapshot() {
   return {
     agents: [...agents.values()].map(a => ({
@@ -69,6 +93,7 @@ function snapshot() {
       task: a.task, history: [...(a.history || [])],
     })),
     sessionActive, sessionLabel, demo: DEMO || !!REPLAY,
+    tasks: TASKS, boss: boss ? boss.getState() : null,
   };
 }
 
@@ -542,9 +567,13 @@ function poll() {
   if (claudeNewest && claudeNewest.mtime > newestM) {
     source = "claude"; newest = claudeNewest.file; newestId = claudeNewest.id;
   }
+  // A task given to the boss is always shown while it runs.
+  const taskId = boss && boss.sessionId();
+  const taskFile = taskId && (rootId === taskId ? rootFile : sessionFile(CLAUDE_DIR, taskId));
+  if (taskFile) { source = "claude"; newest = taskFile; newestId = taskId; }
   // With Claude Code involved two sessions can easily run side by side: do not
   // flip between them while the current one has busy subagents.
-  const busy = (source === "claude" || rootSource === "claude")
+  const busy = !taskFile && (source === "claude" || rootSource === "claude")
     && Date.now() - lastReadAt < 60000
     && [...agents.values()].some(a => a.state === "working");
   if (newest && newest !== rootFile && !(rootFile && busy)) {
@@ -815,7 +844,11 @@ const server = http.createServer((req, res) => {
     reject(res, 403);
     return;
   }
-  if (req.method !== "GET" && req.method !== "HEAD") { reject(res, 405); return; }
+  if (TASKS) {
+    res.setHeader("Content-Security-Policy",
+      "default-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'none'");
+    res.setHeader("Referrer-Policy", "no-referrer");
+  }
 
   let url, pathname;
   try {
@@ -826,10 +859,13 @@ const server = http.createServer((req, res) => {
 
   // Only our own page (same-origin) or non-browser clients may read the data.
   const site = req.headers["sec-fetch-site"];
-  if (API_PATHS.has(url.pathname) && site && site !== "same-origin" && site !== "none") {
+  const bossPath = /^\/api\/boss(\/|$)/.test(url.pathname);
+  if ((bossPath || API_PATHS.has(url.pathname)) && site && site !== "same-origin" && site !== "none") {
     reject(res, 403);
     return;
   }
+  if (bossPath && boss) { boss.handle(req, res, url.pathname); return; }
+  if (req.method !== "GET" && req.method !== "HEAD") { reject(res, 405); return; }
   if (url.pathname === "/events") {
     res.writeHead(200, {
       "Content-Type": "text/event-stream",
@@ -865,6 +901,14 @@ server.listen(PORT, HOST, () => {
   else {
     for (const [tool, dir] of [["Codex", SESSIONS_DIR], ["Claude Code", CLAUDE_DIR]]) {
       console.log(`[pixel-office] ${tool}: ${dir}${fs.existsSync(dir) ? "" : " (папки пока нет)"}`);
+    }
+    if (boss) {
+      console.log("[pixel-office] Задачи боссу включены. Откройте эту ссылку и никому её не давайте:");
+      console.log(`[pixel-office]   http://localhost:${PORT}/#key=${boss.key}`);
+      if (!findClaude(opt("claude-bin", null))) {
+        console.log("[pixel-office] Команда claude не найдена. Установка: https://code.claude.com/docs/en/setup");
+      }
+      if (TASKS_FOLDER && !fs.existsSync(TASKS_FOLDER)) console.log(`[pixel-office] Нет такой папки: ${TASKS_FOLDER}`);
     }
     setInterval(poll, POLL_MS);
     poll();

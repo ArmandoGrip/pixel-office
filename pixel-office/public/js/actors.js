@@ -388,6 +388,13 @@ const Boss = {
   bubble: new BossBubble(),
   nextShout: 0,
 
+  /** the boss himself and his desk */
+  hitTest(x, y) {
+    const b = LAYOUT.boss;
+    return (Math.abs(x - b.x) <= 50 && y >= 150 && y <= b.bossBottom)
+      || (Math.abs(x - b.x) <= 170 && y >= b.deskBottom - 145 && y <= b.deskBottom);
+  },
+
   nod(now) {
     this.nodUntil = now + 620;
   },
