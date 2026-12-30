@@ -26,20 +26,35 @@ const PayrollWindow=(()=>{
       const rate=el("output","payroll-rate",p.hourlyRate==null?"—":money(p.hourlyRate));input.oninput=()=>{const n=Number(input.value);rate.textContent=input.value!==""&&Number.isFinite(n)&&n>=0?money(Math.round(n/current.hoursPerMonth*100)/100):"—";};
       table.append(label,input,rate);fields.push([p.id,input]);
     }
-    const save=el("button","win-primary","Сохранить зарплаты");save.type="submit";
+    const budget=Number.isFinite(current.aiMonthlyBudget)?el("input"):null;
+    if(budget){
+      budget.name="aiMonthlyBudget";budget.type="number";budget.min="0";budget.max="1000000";budget.step="0.01";budget.required=true;budget.value=current.aiMonthlyBudget;
+      budget.setAttribute("aria-label","Месячные расходы AI всего офиса в USD");
+    }
+    const save=el("button","win-primary",budget?"Сохранить зарплаты и расходы AI":"Сохранить зарплаты");save.type="submit";
     const feedback=el("p","win-note",note);
-    form.append(table,save,feedback);
+    form.append(table);
+    if(budget){
+      const label=el("label","payroll-person","Расходы AI всего офиса в месяц, $");label.append(budget);
+      form.append(label,el("p","win-note","Сумма за "+current.budgetMonth+" и следующие месяцы до изменения. По журналу токенов расходы распределяются между задачами и сотрудниками. Это оценка, не фактический счёт поставщика; текущий месяц пересчитывается с новой активностью."));
+    }
+    form.append(save,feedback);
     form.onsubmit=async ev=>{
       ev.preventDefault();if(busy)return;busy=true;save.disabled=true;
       const token=++seq,old=current;
       try{
-        const data=await BossPanel.api("/payroll/save",{version:old.version,salaries:fields.map(([id,input])=>({id,monthly:input.value===""?null:Number(input.value)}))});
+        const payload={version:old.version,salaries:fields.map(([id,input])=>({id,monthly:input.value===""?null:Number(input.value)}))};
+        if(budget){
+          if(String(budget.value).trim()===""||!Number.isFinite(Number(budget.value))||Number(budget.value)<0||Number(budget.value)>1e6)throw Error("Укажите корректные месячные расходы AI.");
+          payload.aiMonthlyBudget=Number(budget.value);
+        }
+        const data=await BossPanel.api("/payroll/save",payload);
         if(token!==seq||panel!==details)return;
-        current=data;render("Сохранено. Новые оценки автоматически используют ставку; старые сохранены.");
+        current=data;render("Сохранено. Новые оценки используют ставку из зарплаты. Расходы AI распределяются автоматически по месячному бюджету.");
       }catch(e){if(token===seq){feedback.textContent=errorText(e);feedback.className="win-error";const refresh=el("button","win-close","Обновить список");refresh.type="button";refresh.onclick=load;feedback.append(refresh);}}
       finally{if(token===seq){busy=false;save.disabled=false;}}
     };
-    details.replaceChildren(el("summary","","Зарплаты сотрудников · USD"),el("p","win-note","22 дня × 8 ч = 176 рабочих часов в месяц. Ставка округляется до центов; пустое поле означает неизвестную зарплату, а 0 — явно нулевую."),el("p","win-note","Ставка подставляется при оценке задачи. Ценность принятого результата, часы проверки и реальные затраты AI всё равно должны быть подтверждены. Это плановая зарплата; платежи не выполняются."),form);
+    details.replaceChildren(el("summary","","Зарплаты сотрудников · USD"),el("p","win-note","22 дня × 8 ч = 176 рабочих часов в месяц. Ставка округляется до центов; пустое поле означает неизвестную зарплату, а 0 — явно нулевую."),el("p","win-note","Ставка подставляется при оценке задачи. Босс указывает только ручной эквивалент времени; наблюдаемое время и оценка расходов AI рассчитываются автоматически. Это плановые показатели; платежи не выполняются."),form);
   }
   function showFor(p,target=document.getElementById("worker-dialog")?.querySelector(".win-body")){
     if(!BossPanel.isEnabled()||!isAccountant(p)||!target){clear();return;}

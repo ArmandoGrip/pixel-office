@@ -77,10 +77,10 @@ test("a file for an employee of a department goes to its section and not to the 
 test("files come with a reply and with work handed over", options, async t => {
   const o = await office(t);
   const one = await o.api("/staff", { agent: "st-pm", message: "Составь план", folder: o.project, mode: "read", files: [file("a.txt", "один")] });
-  await o.ended(one.n);
+  const first=await o.ended(one.n);const firstMs=first.workTiming['st-pm'].actualMs;
   await o.api("/reply", { agent: "st-pm", message: "И учти это", files: [file("a.txt", "два")] });
   await until(() => o.runs().length === 2, "ответ");
-  await o.ended(one.n);
+  const revised=await o.ended(one.n);assert.equal(revised.workTiming['st-pm'].actualMs,firstMs);assert.ok(revised.workTiming['st-pm'].reviewMs>=0);assert.equal(revised.workTiming['st-pm'].incomplete,false);
   assert.deepEqual(o.runs().map(r => r.seen), [[["a.txt", "один"]], [["2-a.txt", "два"]]]);
   const two = await o.api("/handoff", { agent: "st-pm", to: "st-architect", message: "Проверь", files: [file("b.txt", "три")] });
   await o.ended(two.n);
@@ -112,6 +112,7 @@ test("direct employee delegates actual named specialists under one journal task 
   assert.equal(started.status,200);
   const finished=await o.ended(started.n);
   assert.equal(finished.status,"done",finished.text);
+  for(const id of ["st-pm","st-qa","st-security"]){const m=finished.workTiming[id];assert.ok(m&&m.actualMs>=0,id);assert.equal(m.reviewMs,0,id);assert.equal(m.incomplete,false,id);assert.ok(m.startedAt<=m.endedAt,id);}
   assert.equal((await o.state()).taskList.length,1);
   assert.deepEqual(new Set(finished.team),new Set(["st-pm","st-qa","st-security"]));
   assert.equal((await o.person("st-qa")).no,started.n);

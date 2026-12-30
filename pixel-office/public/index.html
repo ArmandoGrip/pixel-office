@@ -328,7 +328,7 @@
   <dialog id="effort-dialog" class="win" aria-labelledby="effort-title">
     <div class="win-head"><h2 id="effort-title">Трудозатраты задачи</h2><button id="effort-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
     <div class="win-body">
-      <p class="win-note">Решение уже сохранено. Введите фактическое время выполнения и ручной эквивалент по участникам. Ставка подтянется из зарплаты. Если расходы AI ещё неизвестны, сохраните только часы — ROI будет рассчитан после заполнения остальных данных.</p>
+      <p class="win-note">Решение уже сохранено. Введите только ручной эквивалент работы каждого участника. Выполнение, повторные вопросы, ставка и доля месячных расходов ИИ рассчитываются автоматически. Ожидание согласования не входит в активное время.</p>
       <p id="effort-error" class="win-error hidden" role="alert"></p>
       <div id="effort-body"></div>
     </div>
@@ -337,7 +337,7 @@
   <dialog id="roi-dialog" class="win" aria-labelledby="roi-title">
     <div class="win-head"><h2 id="roi-title">Рейтинг эффективности · ROI</h2><button id="roi-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
     <div class="win-body">
-      <p class="win-note">ROI = (ценность принятой работы − затраты на AI и проверку) / затраты × 100%. Все суммы в USD. Введите свои оценки по фактическим результатам; токены не равны денежному счёту.</p>
+      <p class="win-note">Для новых оценок ROI = (ручной эквивалент × ставка − доля месячных расходов ИИ) / доля расходов × 100%. Распределение по наблюдаемым токенам — оценка, а не счёт провайдера; до окончания месяца она меняется. Исторические ручные оценки сохраняют исходную формулу.</p>
       <div class="journal-controls">
         <label>Период <select id="roi-days"><option value="7">7 дней</option><option value="30">30 дней</option><option value="0">Всё время</option></select></label>
         <label>Команда проекта <select id="roi-project"><option value="">Все проекты</option></select></label>
