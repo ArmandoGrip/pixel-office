@@ -47,6 +47,7 @@ async function office(t) {
   const state = async () => (await fetch(`${url}/api/state`,{headers:{Cookie:cookie}})).json();
   return {
     project, api, state,
+    delegationReady:()=>fs.existsSync(path.join(base,"delegation-ready")),
     runs: () => fs.readFileSync(log, "utf8").trim().split("\n").map(l => JSON.parse(l)),
     person: async id => (await state()).agents.find(a => a.id === id),
     ended: n => until(async () => { const s = await state(); const task = s.taskList.find(x => x.n === n); return task.endedAt && !s.busy.length && task; }, "конец задачи"),
@@ -103,4 +104,56 @@ test("the limits are the same as for the boss", options, async t => {
   assert.equal((await task(Array.from({ length: 11 }, (_, i) => file(i + ".txt", "x")))).status, 400);
   assert.equal((await task([file("big.bin", "x".repeat(25 * 1024 * 1024 + 1))])).status, 413);
   assert.deepEqual((await o.state()).taskList, []);
+});
+
+test("direct employee delegates actual named specialists under one journal task and each gets personal history", options, async t => {
+  const o=await office(t);
+  const started=await o.api("/staff",{agent:"st-pm",message:"COLLABORATION DEMO",folder:o.project,mode:"read"});
+  assert.equal(started.status,200);
+  const finished=await o.ended(started.n);
+  assert.equal(finished.status,"done",finished.text);
+  assert.equal((await o.state()).taskList.length,1);
+  assert.deepEqual(new Set(finished.team),new Set(["st-pm","st-qa","st-security"]));
+  assert.equal((await o.person("st-qa")).no,started.n);
+  const ledger=await o.api("/journal/tasks",{days:0});
+  assert.equal(ledger.entries.length,1);
+  const task=ledger.entries[0];
+  assert.equal(task.outcome,"awaiting_review");
+  assert.deepEqual(new Set(task.people.map(p=>p.id)),new Set(["st-pm","st-qa","st-security"]));
+  assert.equal(task.people.find(p=>p.id==="st-pm").primary,true);
+  assert.deepEqual(task.people.find(p=>p.id==="st-qa").parts,["Test acceptance criteria"]);
+  assert.deepEqual(task.people.find(p=>p.id==="st-security").parts,["Review access checks"]);
+  for(const id of ["st-pm","st-qa","st-security"]){
+    const history=await o.api("/journal/person",{person:id});
+    assert.equal(history.entries.length,1);assert.equal(history.entries[0].id,task.id);
+    assert.equal(history.entries[0].people,undefined);
+    assert.equal(history.entries[0].primary,id==="st-pm");
+  }
+  assert.deepEqual((await o.api("/journal/person",{person:"st-designer"})).entries,[]);
+  const call=o.runs()[0];
+  assert.ok(call.agents["staff-qa"]);assert.ok(!call.agents["staff-pm"]);
+  assert.ok(!call.agents["staff-accountant"]);assert.ok(!call.agents["staff-secretary"]);
+  assert.match(call.system,/requests for approval in Russian/);
+  assert.match(call.agents["staff-qa"].prompt,/Return your result to the coordinator in English/);
+  assert.ok(!call.agents["staff-qa"].tools.includes("Agent"));
+  assert.ok(!call.agents["staff-qa"].tools.includes("Write"));
+  const old=await o.api("/journal/decide",{id:task.id,version:task.decisionVersion,decision:"accepted"});
+  assert.equal(old.outcome,"accepted");
+  assert.equal((await o.api("/journal/person",{person:"st-qa"})).entries[0].outcome,"accepted");
+});
+
+
+test("a reserved collaborator cannot be assigned twice while the shared task is running",options,async t=>{
+  const o=await office(t);
+  const a=await o.api("/staff",{agent:"st-pm",message:"COLLABORATION DEMO DELAY",folder:o.project,mode:"read"});
+  await until(o.delegationReady,"reservation");
+  const b=await o.api("/staff",{agent:"st-qa",message:"Separate QA request",folder:o.project,mode:"read"});
+  assert.equal(b.waiting,true);
+  assert.equal((await o.person("st-qa")).waiting,false);
+  await o.ended(a.n);
+  await o.ended(b.n);
+  const ledger=await o.api("/journal/tasks",{days:0});
+  assert.equal(ledger.entries.find(e=>e.no===a.n).people.find(p=>p.id==="st-qa").parts[0],"Test acceptance criteria");
+  const qa=await o.api("/journal/person",{person:"st-qa"});
+  assert.deepEqual(new Set(qa.entries.map(e=>e.no)),new Set([a.n,b.n]));
 });

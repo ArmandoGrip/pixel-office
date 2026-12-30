@@ -201,7 +201,7 @@ const boss = TASKS ? createBoss({
       recall(a);
     },
     staffRecord: (id, rec) => {
-      if (rec.type !== "assistant") return;
+      if (rec.type !== "assistant" || rec.parent_tool_use_id) return;
       for (const ev of agentEvents(rec)) if (ev.kind === "text") onAgentText(agents.get(id), ev.text, { tool: ev.tool });
     },
     teamChanged: () => {
@@ -642,7 +642,11 @@ const staffThreads = new Map();         // subagent id -> permanent employee who
 function claudeAgent(info, bossTask) {
   let a = [...agents.values()].find(x => x.threadId === info.id);
   if (!a && staffThreads.has(info.id)) return null;   // that employee has moved on
+  if (a && bossTask && a.no !== bossTask.n) return null;
   if (a || Date.now() - info.mtime > CLAUDE_STALE_MS) return a;
+  // A direct employee may resume a conversation. Do not recruit its old helpers
+  // into a new task simply because the transcript still exists.
+  if (bossTask?.staff && info.mtime < bossTask.startedAt) return null;
   const name = String(info.meta.description || info.meta.agentType || "agent-" + ++anonCounter);
   const employee = boss && agents.get(String(info.meta.agentType || "").replace(/^staff-/, "st-"));
   if (employee && employee.staff && bossTask && (employee.projectId || "") === (bossTask.projectId || "") && employee.state !== "working" && !employee.waiting) {
@@ -650,7 +654,7 @@ function claudeAgent(info, bossTask) {
     staffThreads.set(info.id, employee.id);
     assign(employee, { no: task.n, threadId: info.id, direct: false, task: name });
     if (!task.team.includes(employee.id)) task.team.push(employee.id);
-    boss.recordTask(task);
+    boss.recordTask(task,{id:employee.id,name:employee.name,part:name});
     employee.turns.push({ who: "boss", text: name });
     broadcast("task-update", { item: task });
     broadcast("person", { person: publicAgent(employee) });
@@ -668,7 +672,7 @@ function claudeAgent(info, bossTask) {
     try { a.bornAt = fs.statSync(info.file).birthtimeMs || 0; } catch { /* gone */ }
   }
   agents.set(a.id, a);
-  if(bossTask)boss.recordTask(bossTask,{id:a.id,name});
+  if(bossTask)boss.recordTask(bossTask,{id:a.id,name,part:name});
   broadcast("spawn", { id: a.id, name, state: "working", task: a.task, no: a.no, projectId: a.projectId, shirtColor: a.shirtColor });
   return a;
 }
@@ -734,18 +738,19 @@ function pollClaude(rootFile, bossTask = null) {
   for (const line of parentLines) processClaudeParentLine(line);
 }
 
-const taskFiles = new Map();            // task number -> its session file
+const taskFiles = new Map();            // session ID -> its session file
 
 /** --tasks: the office shows only the work the boss is doing */
 function pollTasks() {
   for (const task of boss.active()) {
-    if (!taskFiles.has(task.n)) {
+    if (!task.sessionId) continue;
+    if (!taskFiles.has(task.sessionId)) {
       const file = sessionFile(CLAUDE_DIR, task.sessionId);
       if (!file) continue;                    // Claude Code is still starting
-      taskFiles.set(task.n, file);
+      taskFiles.set(task.sessionId, file);
       sessionActive = true;
     }
-    pollClaude(taskFiles.get(task.n), task);
+    pollClaude(taskFiles.get(task.sessionId), task);
   }
 }
 

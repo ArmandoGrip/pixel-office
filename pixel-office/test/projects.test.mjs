@@ -143,7 +143,11 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
     const direct=await api("/staff",{agent:lead.id,message:"Synthetic direct task",folder:work,mode:"read"});
     assert.equal(direct.status,200);assert.equal((await waitTask((await direct.json()).n)).status,"done");
     const all=(await fs.readFile(logs,"utf8")).trim().split("\n").map(JSON.parse);
-    assert.equal(all.length,2);assert.ok(!all[1].includes("--agents"));
+    assert.equal(all.length,2);
+    const directRoster=JSON.parse(all[1][all[1].indexOf("--agents")+1]);
+    assert.deepEqual(new Set(Object.keys(directRoster)),new Set(Object.keys(roster).filter(type=>type!=="staff-"+lead.id.slice(3))));
+    assert.ok(Object.values(directRoster).every(a=>a.prompt.includes("Return your result to the coordinator in English")));
+
     const mcpOf=argv=>JSON.parse(argv[argv.indexOf("--mcp-config")+1]).mcpServers;
     const toolsOf=argv=>argv[argv.indexOf("--allowedTools")+1];
     // Boss/subagents and non-accounting staff never receive this MCP.
