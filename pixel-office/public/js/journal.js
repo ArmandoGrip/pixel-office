@@ -164,6 +164,10 @@ const JournalWindow=(()=>{
       if(entry.endedAt)meta.append(el("span","","До окончания: "+duration(entry.createdAt,entry.endedAt)),el("span","","После окончания работы: "+duration(entry.endedAt,end)));
     }
     details.append(meta);
+    const contributors=el("div","journal-task-meta");
+    for(const p of entry.people){contributors.append(el("span","",p.name+(p.role?" · "+p.role:"")+(p.primary?" · Основной исполнитель":"")+(p.parts?.length?" · "+p.parts.join("; "):"")));}
+    details.append(contributors);
+
     if(allowDecision&&entry.outcome==="awaiting_review"){
       const row=el("div","task-decision-row"),info=el("p","win-note","Решение фиксирует шеф. Готовый ответ агента сам по себе не считается принятым.");
       const accept=el("button","win-primary","Принять задачу"),reject=el("button","win-close","Отклонить задачу");

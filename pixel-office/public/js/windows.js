@@ -317,6 +317,11 @@ const TaskBoard = (() => {
     }
     if (!workers.length) people.append(el("p", "win-note", task.projectRemoved ? "Сотрудники проекта удалены из офиса" : task.status === "running" ? "Босс ещё не раздал задачу" : task.status === "waiting" ? "Сотрудники придут, когда подойдёт очередь" : "Сотрудников не было"));
     node.append(people);
+    if(task.participants?.length){
+      const teamLine=task.participants.map(p=>p.name+(p.role?" ("+p.role+")":"")+(p.primary?" — основной исполнитель":"")+(p.parts?.length?" — "+p.parts.join("; "):""));
+      node.append(el("p","win-note","Участники: "+teamLine.join(" · ")));
+    }
+
     if (task.text && task.status !== "running" && task.status !== "waiting") {
       const more = el("details"), body = el("div");
       more.append(el("summary", "", task.status === "failed" ? "Что случилось" : task.staff ? "Ответ сотрудника" : "Итог босса"), body);

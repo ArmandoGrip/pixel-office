@@ -32,7 +32,7 @@ if (/сохрани/i.test(message)) {
 
 const line = r => process.stdout.write(JSON.stringify(r) + "\n");
 const FAKE_LOG=path.join(os.homedir(),"log"),FAKE_PROJECTS=path.join(os.homedir(),"projects");
-if (args.includes("--agents")) {
+if (args.includes("--agents") && (!args.includes("--append-system-prompt") || !after("--append-system-prompt").startsWith("Ты постоянный сотрудник"))) {
   const id = args.includes("--session-id") ? after("--session-id") : after("--resume"), dir = path.join(FAKE_PROJECTS, "p", id, "subagents");
   fs.mkdirSync(dir, { recursive: true });
   const say = (type, content, extra) => JSON.stringify({ type, cwd: process.cwd(), timestamp: new Date().toISOString(), message: { role: type, content, ...extra } }) + "\n";
@@ -43,7 +43,26 @@ if (args.includes("--agents")) {
   } else line({ type: "assistant", message: { content: [{ type: "tool_use", name: "SendMessage", input: { to: "abc123", message } }] } });
   fs.appendFileSync(path.join(dir, "agent-abc123.jsonl"), say("assistant", [{ type: "text", text: "Проверил" }], { stop_reason: "end_turn" }));
 }
-fs.appendFileSync(FAKE_LOG, JSON.stringify({ input, dir: after("--add-dir"), seen: files.map(f => [path.basename(f), fs.readFileSync(f, "utf8")]) }) + "\n");
+if (input.includes("COLLABORATION DEMO") && args.includes("--agents")) {
+  const session=after("--session-id"),dir=path.join(FAKE_PROJECTS,"p",session,"subagents");
+  const peers=JSON.parse(after("--agents")),guard=JSON.parse(after("--settings")).hooks.PreToolUse.find(h=>h.matcher==="Agent"&&h.hooks[0].args[0].endsWith("colleague-guard.mjs")).hooks[0];
+  fs.mkdirSync(dir,{recursive:true});
+  if(input.includes("COLLABORATION DEMO DELAY")){
+    fs.writeFileSync(path.join(os.homedir(),"delegation-ready"),"ready");
+    await new Promise(r=>setTimeout(r,600));
+  }
+  const say=(type,content,extra={})=>JSON.stringify({type,cwd:process.cwd(),timestamp:new Date().toISOString(),message:{role:type,content,...extra}})+"\n";
+  fs.writeFileSync(path.join(FAKE_PROJECTS,"p",session+".jsonl"),say("user",input));
+  for (const [index,type,part] of [[1,"staff-qa","Test acceptance criteria"],[2,"staff-security","Review access checks"]]) {
+    if(!peers[type])throw Error("Expected eligible specialist");
+    const result=spawnSync(guard.command,guard.args,{input:JSON.stringify({tool_name:"Agent",tool_input:{subagent_type:type,prompt:part,description:part}}),encoding:"utf8"});
+    if(result.status!==0)throw Error("Guard refused approved synthetic colleague: "+result.stderr);
+    const id="aabb"+index;
+    fs.writeFileSync(path.join(dir,"agent-"+id+".meta.json"),JSON.stringify({agentType:type,description:part}));
+    fs.writeFileSync(path.join(dir,"agent-"+id+".jsonl"),say("user",part)+say("assistant",[{type:"text",text:"Synthetic review in English"}],{stop_reason:"end_turn",usage:{input_tokens:2,output_tokens:3}}));
+  }
+}
+fs.appendFileSync(FAKE_LOG, JSON.stringify({ input, agents:args.includes("--agents")?JSON.parse(after("--agents")):null, system:args.includes("--append-system-prompt")?after("--append-system-prompt"):"", dir: after("--add-dir"), seen: files.map(f => [path.basename(f), fs.readFileSync(f, "utf8")]) }) + "\n");
 const text = answers.join("\n") || "Готово";
 line({ type: "assistant", message: { content: [{ type: "text", text }] } });
 line({ type: "result", is_error: false, result: text });
