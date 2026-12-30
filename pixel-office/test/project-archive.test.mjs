@@ -109,7 +109,7 @@ test("authenticated cabinet UI routes and actual runner give the linked project 
   fs.mkdirSync(work);
   const fake=process.platform!=="win32";
   if(fake)fs.writeFileSync(cli,`#!/usr/bin/env node
-const fs=require('node:fs');fs.appendFileSync(${JSON.stringify(logs)},JSON.stringify(process.argv.slice(2))+'\\n');
+const fs=require('node:fs');fs.appendFileSync(${JSON.stringify(logs)},JSON.stringify(process.argv.slice(2).map((value,i,argv)=>["--settings","--mcp-config","--agents"].includes(argv[i-1])&&!value.trimStart().startsWith("{")?fs.readFileSync(value,"utf8"):value))+'\\n');
 process.stdin.resume();process.stdin.on('end',()=>{console.log(JSON.stringify({type:"assistant",message:{content:[{type:"text",text:"Synthetic approved test"}]}}));console.log(JSON.stringify({type:"result",result:"Synthetic approved test",is_error:false}));});
 `,{mode:0o700});
   let child;

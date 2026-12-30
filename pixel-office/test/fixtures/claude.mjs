@@ -8,9 +8,11 @@ import { spawnSync } from "node:child_process";
 import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
+import {windowsCommandLength} from "../../server/launch-args.mjs";
 
 const args = process.argv.slice(2), after = name => args[args.indexOf(name) + 1];
-const input = fs.readFileSync(0, "utf8"), servers = JSON.parse(after("--mcp-config")).mcpServers;
+const readConfig=flag=>{const value=after(flag);return JSON.parse(value.trimStart().startsWith("{")?value:fs.readFileSync(value,"utf8"));};
+const input = fs.readFileSync(0, "utf8"), servers = readConfig("--mcp-config").mcpServers;
 const systemPrompt=args.includes("--append-system-prompt-file")?fs.readFileSync(after("--append-system-prompt-file"),"utf8"):args.includes("--append-system-prompt")?after("--append-system-prompt"):"";
 const subPolicy=args.includes("--append-subagent-system-prompt-file")?fs.readFileSync(after("--append-subagent-system-prompt-file"),"utf8"):"";
 
@@ -48,7 +50,7 @@ if (args.includes("--agents") && !systemPrompt.startsWith("Ты постоянн
 }
 if (input.includes("COLLABORATION DEMO") && args.includes("--agents")) {
   const session=after("--session-id"),dir=path.join(FAKE_PROJECTS,"p",session,"subagents");
-  const peers=JSON.parse(after("--agents")),guard=JSON.parse(after("--settings")).hooks.PreToolUse.find(h=>h.matcher==="Agent"&&h.hooks[0].args[0].endsWith("colleague-guard.mjs")).hooks[0];
+  const peers=readConfig("--agents"),guard=readConfig("--settings").hooks.PreToolUse.find(h=>h.matcher==="Agent"&&h.hooks[0].args[0].endsWith("colleague-guard.mjs")).hooks[0];
   fs.mkdirSync(dir,{recursive:true});
   if(input.includes("COLLABORATION DEMO DELAY")){
     fs.writeFileSync(path.join(os.homedir(),"delegation-ready"),"ready");
@@ -78,7 +80,7 @@ if (input.includes("REGULATION SECRETARY DEMO")) {
   if(!call("approve",{}).isError)throw Error("Invalid approval tool");
   answers.push("Черновик подготовлен.");
 }
-fs.appendFileSync(FAKE_LOG, JSON.stringify({ input, agents:args.includes("--agents")?JSON.parse(after("--agents")):null, system:systemPrompt,subPolicy,serverNames:Object.keys(servers), dir: after("--add-dir"), seen: files.map(f => [path.basename(f), fs.readFileSync(f, "utf8")]) }) + "\n");
+fs.appendFileSync(FAKE_LOG, JSON.stringify({ commandLength:windowsCommandLength(process.argv[1],args), packedFiles:["--settings","--mcp-config","--agents"].filter(f=>args.includes(f)&&!after(f).trimStart().startsWith("{")).map(f=>after(f)), settings:readConfig("--settings"), input, agents:args.includes("--agents")?readConfig("--agents"):null, system:systemPrompt,subPolicy,serverNames:Object.keys(servers), dir: after("--add-dir"), seen: files.map(f => [path.basename(f), fs.readFileSync(f, "utf8")]) }) + "\n");
 const text = answers.join("\n") || "Готово";
 line({ type: "assistant", message: { content: [{ type: "text", text }] } });
 line({ type: "result", is_error: false, result: text });
