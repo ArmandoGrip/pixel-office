@@ -208,7 +208,6 @@ const BossPanel = (() => {
   $("boss-model").value = "sonnet";
   $("boss-submodel").append(new Option("Босс выбирает по сложности", ""), ...Models.options());
   $("boss-close").onclick = () => dialog.close();
-  $("boss-open").onclick = open;
   $("boss-folder").onchange = renderFolder;
   form.addEventListener("change", renderFolder);
   const files = filePicker({ input: $("boss-file"), list: $("boss-files"), dialog, text: $("boss-prompt"), onError: showError });
@@ -219,7 +218,7 @@ const BossPanel = (() => {
       const projectSelect = $("boss-project"), oldProject = projectSelect.value;
       projectSelect.replaceChildren(new Option("Общий офис", ""), ...(s.projects || []).map(p => new Option(p.name, p.id)));
       if ([...projectSelect.options].some(o => o.value === oldProject)) projectSelect.value = oldProject;
-      enabled = !!s.tasks; show("team-open", enabled); show("archive-open", enabled); show("reports-open", enabled); busy = s.busy || [];
+      enabled = !!s.tasks; busy = s.busy || [];
       tasks.clear(); for (const t of s.taskList || []) tasks.set(t.n, t);
       renderTask(); if (dialog.open) load();
     },

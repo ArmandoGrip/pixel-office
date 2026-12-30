@@ -49,6 +49,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createJournal, JournalError } from "./journal.mjs";
+import { PayrollError } from "./payroll.mjs";
 import { ArchiveError, hasSecret } from "./archive.mjs";
 import { createProjectCabinets } from "./project-archive.mjs";
 import { sessionFile } from "./claude.mjs";
@@ -266,7 +267,14 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
   const sources = new Map();                // task number -> number of the task whose result was handed over
   const sending = new Set();                // tasks whose changes are being sent or removed
 
-  const recordTask = (task, extra=null, reopen=false) => journal.sync(task,{active:jobs.some(j=>j.task===task),extra,reopen});
+  function showJournalState(task){
+    const info=journal.taskState(task.journalId);
+    if(info){task.journalOutcome=info.outcome;task.journalDecisionAt=info.decisionAt;task.journalCreatedAt=info.createdAt;}
+  }
+  const recordTask = (task, extra=null, reopen=false) => {
+    const id=journal.sync(task,{active:jobs.some(j=>j.task===task),extra,reopen});
+    showJournalState(task);return id;
+  };
   const update = (task, patch) => { Object.assign(task, patch); recordTask(task); hooks.task(task); };
   const jobList = () => jobs.map(j => ({ no: j.task.n, agent: j.agentId, waiting: !j.running }));
 
@@ -329,7 +337,8 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
   function finish(job) {
     const i = jobs.indexOf(job);
     if (i >= 0) jobs.splice(i, 1);
-    recordTask(job.task);
+    const prev=job.task.journalOutcome;recordTask(job.task);
+    if(job.task.journalOutcome!==prev)hooks.task(job.task);
     hooks.busy(jobList());
     setImmediate(pump);
   }
@@ -956,9 +965,9 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       else if(pathname==="/api/boss/secretary/writes/reject"){const b=await readJson(req);send(200,secretaryWrites.reject(b?.id));}
       else if (pathname === "/api/boss/secretary/read") {const b=await readJson(req);secretary.readBriefs(b?.ids);send(200,secretary.snapshot(true));}
       else if (pathname === "/api/boss/journal/tasks") {
-        const body=await readJson(req),{days,entries}=journal.report({days:body?.days??0});
+        const body=await readJson(req);
         // Task journal is a metadata-only projection, not a financial/ROI report.
-        send(200,{days,entries:entries.map(({reviews,revision,tokens,...task})=>task)});
+        send(200,journal.taskReport({days:body?.days??0}));
       }
       else if (pathname === "/api/boss/journal") {
         const body=await readJson(req);
@@ -967,13 +976,24 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
         if(body?.summary===true){const {ranking}=journal.report({days:7,usage:rows});send(200,{ranking});}
         else send(200,journal.report({days:body?.days??7,usage:rows}));
       }
+      else if (pathname === "/api/boss/journal/person") {
+        const body=await readJson(req);await usage.refresh();
+        send(200,journal.personReport(body?.person,{usage:usage.report().rows}));
+      }
+      else if (pathname === "/api/boss/payroll") {await readJson(req);send(200,journal.payroll.report());}
+      else if (pathname === "/api/boss/payroll/save") send(200,journal.payroll.update(await readJson(req)));
+      else if (pathname === "/api/boss/journal/decide") {
+        const info=journal.decide(await readJson(req)),task=tasks.find(t=>t.journalId===info.id);
+        if(task){showJournalState(task);hooks.task(task);}send(200,info);
+      }
+      else if (pathname === "/api/boss/journal/assessment-task") {const b=await readJson(req);send(200,journal.assessmentTask(b?.id));}
       else if (pathname === "/api/boss/journal/assess") send(200,journal.assess(await readJson(req)));
       else if (pathname === "/api/boss/usage") { await readJson(req); await usage.refresh(); send(200, usage.report()); }
       else if(pathname.startsWith("/api/boss/project-archive/"))send(200,projectArchiveApi(pathname.slice(26),await readJson(req)||{}));
       else if (pathname.startsWith("/api/boss/archive/")) send(200, archiveApi(pathname.slice(18), (await readJson(req)) || {}));
       else throw new HttpError(404, "Не найдено");
     } catch (e) {
-      const known = e instanceof HttpError || e instanceof ArchiveError || e instanceof JournalError || e instanceof SecretaryWriteError;
+      const known = e instanceof HttpError || e instanceof ArchiveError || e instanceof JournalError || e instanceof PayrollError || e instanceof SecretaryWriteError;
       if (!known) console.warn("[pixel-office] boss:", e.message);
       if (!req.complete) { res.setHeader("Connection", "close"); req.resume(); }
       send(e.status || 500, { error: known ? e.message : "Не получилось, подробности в окне сервера" });

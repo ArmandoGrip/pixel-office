@@ -9,6 +9,8 @@
 <link rel="stylesheet" href="/css/projects.css">
 <link rel="stylesheet" href="/css/project-archive.css">
 <link rel="stylesheet" href="/css/journal.css">
+<link rel="stylesheet" href="/css/employee-stats.css">
+<link rel="stylesheet" href="/css/payroll.css">
 </head>
 <body>
   <header id="topbar">
@@ -20,24 +22,17 @@
       <span id="conn-pill" class="pill pill-warn">Подключение…</span>
       <span id="session-label" class="session-label"></span>
       <span id="agent-count" class="pill pill-dim">Сотрудников: 0</span>
-      <button id="zoom-reset" class="top-btn" type="button">Весь офис</button>
-      <button id="map-toggle" class="top-btn" type="button" aria-controls="map-controls" aria-pressed="true" title="Скрыть мини-карту">Мини-карта</button>
-      <button id="fullscreen-toggle" class="top-btn" type="button" title="Открыть в полноэкранном режиме">⛶ На весь экран</button>
-      <button id="projects-open" class="top-btn hidden" type="button">Проекты</button>
-      <button id="team-open" class="top-btn hidden" type="button">Команда</button>
-      <button id="archive-open" class="top-btn hidden" type="button">Архив</button>
-      <button id="secretary-open" class="top-btn hidden" type="button">Секретарь</button>
-      <button id="journal-open" class="top-btn hidden" type="button">Журнал задач</button>
-      <button id="roi-open" class="top-btn hidden" type="button">ROI</button>
-      <button id="reports-open" class="top-btn hidden" type="button">Отчёты</button>
-      <button id="tasks-open" class="top-btn" type="button">Доска задач</button>
-      <button id="boss-open" class="top-btn" type="button">Дать задачу</button>
-      <button id="office-logout" class="top-btn" type="button" title="Закрыть текущий сеанс">Выйти</button>
     </div>
   </header>
 
   <main id="stage-wrap">
     <canvas id="stage" width="1920" height="1080" aria-label="Интерактивная карта офиса"></canvas>
+    <nav id="view-controls" aria-label="Управление видом и сеансом">
+      <button id="zoom-reset" type="button" title="Весь офис" aria-label="Весь офис">⌂</button>
+      <button id="map-toggle" type="button" aria-controls="map-controls" aria-pressed="true" title="Скрыть мини-карту" aria-label="Мини-карта">▦</button>
+      <button id="fullscreen-toggle" type="button" title="На весь экран" aria-label="На весь экран">⛶</button>
+      <button id="office-logout" type="button" title="Закрыть текущий сеанс" aria-label="Выйти">⏻</button>
+    </nav>
     <aside id="map-controls" aria-label="Навигация по карте">
       <div class="map-heading"><span>Мини-карта</span><button id="map-hide" type="button" title="Скрыть панель" aria-label="Скрыть мини-карту">×</button></div>
       <canvas id="minimap" width="184" height="114" title="Нажмите, чтобы переместить камеру" aria-label="Мини-карта"></canvas>
@@ -48,9 +43,7 @@
       <div class="project-toolbar">
         <button id="project-home" class="top-btn" type="button">← Общий офис</button>
         <label>Комната <select id="project-select"></select></label>
-        <button id="project-create" class="top-btn" type="button">+ Новый проект</button>
         <button id="project-edit" class="top-btn hidden" type="button">Настроить</button>
-        <button id="project-task" class="top-btn hidden" type="button">Дать задачу проекту</button>
         <button id="project-remove" class="top-btn project-danger hidden" type="button">Удалить проект</button>
       </div>
       <div id="project-room" class="project-room"></div>
@@ -76,7 +69,7 @@
           <label>Цвет футболок<input id="project-color" type="color" value="#407bc0"></label>
         </div>
         <div id="project-members" class="project-members"></div>
-        <p class="win-note">Руководитель и агенты работают только по выданным им задачам. Создание комнаты не расходует токены. Архив знаний остаётся общим.</p>
+        <p class="win-note">Руководитель и агенты работают только по выданным им задачам. Создание комнаты не расходует токены. Доступ к отдельному шкафу проекта назначается явно в архивной комнате.</p>
         <p id="project-error" class="win-error hidden" role="alert"></p>
         <button id="project-save" class="win-primary" type="submit">Создать комнату</button>
       </form>
@@ -98,7 +91,7 @@
   <dialog id="worker-dialog" class="win" aria-labelledby="worker-title">
     <div class="win-head">
       <h2 id="worker-title">—</h2>
-      <span id="worker-state" class="pill">—</span><button id="worker-roi" class="top-btn hidden" type="button">ROI —</button><button id="worker-clickup" class="top-btn hidden" type="button">План ClickUp</button>
+      <span id="worker-state" class="pill">—</span><span id="worker-roi" class="pill hidden">ROI —</span><button id="worker-clickup" class="top-btn hidden" type="button">Секретарь · ClickUp</button>
       <button id="worker-close" class="win-close" type="button" aria-label="Закрыть">×</button>
     </div>
     <div class="win-body">
@@ -151,6 +144,7 @@
     </div>
     <div class="win-body">
       <p id="tasks-summary"></p>
+      <p class="win-note">Принять или отклонить завершённую задачу можно в журнале на столе шефа.</p>
       <div id="tasks-list"></div>
     </div>
   </dialog>
@@ -254,7 +248,7 @@
   </dialog>
 
   <dialog id="project-archive-dialog" class="win" aria-labelledby="project-archive-title">
-    <div class="win-head"><h2 id="project-archive-title">Архивариус · шкафы проектов</h2><button id="project-archive-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-head"><h2 id="project-archive-title">Шкафы проектов</h2><button id="project-archive-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
     <div class="win-body">
       <p class="win-note">Создайте шкаф заранее, загрузите документы и затем явно привяжите его к нужной проектной комнате. Доступ получают только сотрудники выбранного проекта и его босс. Шкаф сохраняется после удаления проекта; совпадение названий не выдаёт доступ автоматически.</p>
       <form id="project-archive-create" class="cabinet-create">
@@ -263,7 +257,6 @@
       </form>
       <div id="project-archive-cabinets" aria-live="polite"></div>
       <p id="project-archive-error" class="win-error hidden" role="alert"></p>
-      <div class="win-row"><button id="project-archive-common" class="win-close" type="button">Общий архив</button><button id="project-archive-employee" class="win-close" type="button">Дать задачу архивариусу</button></div>
     </div>
   </dialog>
 
@@ -304,6 +297,15 @@
       <p id="journal-error" class="win-error hidden" role="alert"></p>
       <div id="journal-entries"></div>
     </div>
+  </dialog>
+  <dialog id="effort-dialog" class="win" aria-labelledby="effort-title">
+    <div class="win-head"><h2 id="effort-title">Трудозатраты задачи</h2><button id="effort-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-body">
+      <p class="win-note">Решение уже сохранено. Введите фактическое время выполнения и ручной эквивалент по участникам. Ставка подтянется из зарплаты. Если расходы AI ещё неизвестны, сохраните только часы — ROI будет рассчитан после заполнения остальных данных.</p>
+      <p id="effort-error" class="win-error hidden" role="alert"></p>
+      <div id="effort-body"></div>
+    </div>
+    <div class="win-foot"><button id="effort-back" class="win-close" type="button">Вернуться к журналу</button></div>
   </dialog>
   <dialog id="roi-dialog" class="win" aria-labelledby="roi-title">
     <div class="win-head"><h2 id="roi-title">Рейтинг эффективности · ROI</h2><button id="roi-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
@@ -346,17 +348,18 @@
   </dialog>
 
   <dialog id="secretary-dialog" class="win" aria-labelledby="secretary-title">
-    <div class="win-head"><h2 id="secretary-title">Секретарь · ClickUp</h2><button id="secretary-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-head"><h2 id="secretary-title">Секретарь · ClickUp</h2><button id="secretary-chat" class="win-close" type="button">Чат и поручения</button><button id="secretary-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
     <div class="win-body">
       <p id="secretary-health" class="win-note" role="status"></p>
       <p id="secretary-error" class="win-error hidden" role="alert"></p>
-      <div class="usage-period" role="group" aria-label="Раздел секретаря">
+      <div id="secretary-tabs" class="usage-period" role="group" aria-label="Раздел секретаря">
         <button id="secretary-tab-notes" type="button">Записки шефу</button>
         <button id="secretary-tab-today" type="button">Сегодня</button>
         <button id="secretary-tab-register" type="button">Реестр задач</button>
         <button id="secretary-tab-drafts" type="button">Черновики</button>
         <button id="secretary-tab-settings" type="button">Настройки</button>
       </div>
+      <div id="secretary-person-stats" class="hidden"></div>
       <section id="secretary-notes-pane"><p class="win-note">Новые записи появляются после полной синхронизации, календарь и упоминания переносятся из прежнего источника. Первая синхронизация не создаёт сотни записок.</p><div id="secretary-notes"></div><button id="secretary-read" class="win-close" type="button">Отметить записки прочитанными</button></section>
       <section id="secretary-today-pane" class="hidden">
         <div id="secretary-briefs"></div><div id="secretary-agenda"></div>
@@ -392,7 +395,7 @@
     <div class="win-foot"><button id="secretary-refresh" class="win-close" type="button">Обновить из ClickUp</button></div>
   </dialog>
   <div id="bottom-bar">
-    <footer id="hint">Нажмите на сотрудника, чтобы прочитать результат, на картину за боссом, чтобы открыть доску задач, на шкаф, чтобы открыть архив, на папку у секретаря, чтобы увидеть расход токенов, или на босса, чтобы дать задачу</footer>
+    <footer id="hint">Управление внутри офиса: сотрудник — чат, шеф — поручение, планшет PM — проекты, планшет архивариуса — команда, шкафы — документы, доска в разработке — задачи.</footer>
   </div>
 
   <script src="/js/floor.js"></script>
@@ -409,6 +412,8 @@
   <script src="/js/project-archive.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/journal.js"></script>
+  <script src="/js/employee-stats.js"></script>
+  <script src="/js/payroll.js"></script>
   <script src="/js/secretary.js"></script>
   <script src="/js/project-map.js"></script>
   <script src="/js/projects.js"></script>

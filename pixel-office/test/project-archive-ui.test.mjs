@@ -14,7 +14,7 @@ test("archivist window creates a private cabinet, requires explicit confirmation
     document:{getElementById:$,createElement:node},setupDialog(){},Option:class{constructor(text,value){this.textContent=text;this.value=value;}},
     BossPanel:{isEnabled:()=>auth,api:async(endpoint,body)=>{
       calls.push({endpoint,body:structuredClone(body)});
-      if(endpoint.endsWith("/create"))records.push({id:"cab1",name:body.name,projectId:null});
+      if(endpoint.endsWith("/create"))records.push({id:"cab"+(records.length+1),name:body.name,projectId:null});
       if(endpoint.endsWith("/link")){const c=records.find(c=>c.id===body.id);Object.assign(c,{projectId:body.projectId,project:body.confirmedName,linked:true});}
       return {cabinets:structuredClone(records),projects};
     }},
@@ -39,5 +39,12 @@ test("archivist window creates a private cabinet, requires explicit confirmation
   const ctx=new Proxy({},{get:()=>()=>{}});win.draw(ctx);assert.deepEqual(drawn,["Alpha","Добавить"]);
   assert.equal(win.hit(100,140),0);win.select(0);assert.deepEqual(opened,["cab1"]);
   assert.equal($("project-archive-dialog").open,false);
+  // A full row still preserves each named physical cabinet and the shelf's
+  // separate management plaque; third cabinet never requires a top button.
+  win.open();await win.refresh();$("project-archive-name").value="Beta";
+  await $("project-archive-create").onsubmit({preventDefault(){}});
+  drawn.length=0;win.draw(ctx);assert.deepEqual(drawn,["Alpha","Beta","Шкафы +"]);
+  assert.equal(win.hit(240,140),1);win.select(1);assert.deepEqual(opened,["cab1","cab2"]);
+  assert.equal(win.hit(240,245),-1);win.select(-1);assert.equal($("project-archive-dialog").open,true);
   auth=false;win.enable(false);win.open();assert.equal($("project-archive-dialog").open,false);assert.equal(win.hit(100,140),null);
 });

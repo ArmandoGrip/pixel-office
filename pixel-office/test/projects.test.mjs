@@ -88,7 +88,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
   assert.equal((await fetch(base+"/api/dudu/state")).status,401);
   assert.equal((await fetch(base+"/api/health")).status,200);
   assert.match(await (await fetch(base+"/")).text(),/Вход в локальный офис/);
-  assert.match(await (await fetch(base+"/",{headers:{Cookie:cookie}})).text(),/projects-open/);
+  assert.doesNotMatch(await (await fetch(base+"/",{headers:{Cookie:cookie}})).text(),/projects-open/);
   assert.equal((await fetch(base+"/api/state",{headers:{Cookie:cookie,"Sec-Fetch-Site":"cross-site"}})).status,403);
   assert.equal((await api("/secretary/state",{}, {Cookie:""})).status,401);
   assert.equal((await api("/secretary/config",{}, {Origin:"https://example.com"})).status,403);
@@ -183,7 +183,17 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
     const recorded=journal.entries.find(e=>e.title==="Synthetic direct task");assert.ok(recorded);
     assert.equal(recorded.status,"done");assert.equal(recorded.people[0].id,lead.id);
     assert.ok(!JSON.stringify(recorded).includes(work));
-    const assessment={id:recorded.id,revision:recorded.revision,person:lead.id,decision:"accepted",baselineHours:20,reviewHours:5,hourlyRate:30,aiCost:100};
+    const decision={id:recorded.id,version:recorded.revision,decision:"accepted"};
+    assert.equal((await api("/journal/decide",decision,{Cookie:""})).status,401);
+    assert.equal((await api("/journal/decide",decision,{Origin:"https://example.com"})).status,403);
+    const accepted=await(await api("/journal/decide",decision)).json();assert.equal(accepted.outcome,"accepted");
+    assert.equal((await api("/journal/assessment-task",{id:recorded.id},{Cookie:""})).status,401);
+    assert.equal((await api("/journal/assessment-task",{id:recorded.id},{Origin:"https://example.com"})).status,403);
+    const effort=await(await api("/journal/assessment-task",{id:recorded.id})).json();assert.equal(effort.id,recorded.id);assert.equal(effort.outcome,"accepted");
+    const hours=await(await api("/journal/assess",{id:effort.id,revision:effort.revision,person:lead.id,decision:"pending",baselineHours:20,actualHours:2.5})).json();
+    assert.equal(hours.reviews[0].actualHours,2.5);
+    assert.equal((await(await api("/journal",{summary:true})).json()).ranking.find(p=>p.id===lead.id).roi,null);
+    const assessment={id:recorded.id,revision:hours.revision,person:lead.id,decision:"accepted",baselineHours:20,reviewHours:5,hourlyRate:30,aiCost:100};
     assert.equal((await api("/journal/assess",assessment,{Cookie:""})).status,401);
     assert.equal((await api("/journal/assess",assessment,{Origin:"https://example.com"})).status,403);
     const saved=await api("/journal/assess",assessment);assert.equal(saved.status,200);
@@ -194,7 +204,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
     const taskOnly=await (await api("/journal/tasks",{days:0})).json();
     const history=taskOnly.entries.find(e=>e.id===recorded.id);assert.ok(history);
     assert.equal(taskOnly.ranking,undefined);assert.equal(history.reviews,undefined);assert.equal(history.tokens,undefined);
-    assert.equal(history.revision,undefined);assert.ok(history.title&&history.people.length);
+    assert.equal(history.revision,undefined);assert.ok(history.title&&history.people.length);assert.equal(history.effortHours,2.5);assert.equal(history.effortRecorded,1);
 
     assert.equal(journal.entries,undefined);
     assert.ok(!JSON.stringify(await (await api("/archive/list",{})).json()).includes(".journal"));

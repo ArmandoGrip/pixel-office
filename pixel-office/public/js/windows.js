@@ -199,10 +199,14 @@ const WorkerWindow = (() => {
     const wasOpen = dialog.open;
     if (!wasOpen) dialog.showModal();
     render();
+    if(typeof EmployeeStats!=="undefined")EmployeeStats.show(p);
+    if(typeof PayrollWindow!=="undefined")PayrollWindow.showFor(p);
     read();
     renderState();
     if (!wasOpen) dialog.querySelector(".win-body").scrollTop = 0;
   }
+
+  dialog.addEventListener("close",()=>{if(dialog.open)return;if(typeof EmployeeStats!=="undefined")EmployeeStats.clear(dialog.querySelector(".win-body"));if(typeof PayrollWindow!=="undefined")PayrollWindow.clear();});
 
   async function loadFolders() {
     const select = $("worker-folder"), old = select.value;
@@ -289,8 +293,10 @@ const TaskBoard = (() => {
   function card(task, workers) {
     const node = el("article", "task-card"), head = el("div", "task-head");
     head.append(el("span", "task-no", task.n ? "№" + task.n : "•"));
-    const known = STATUS[task.status];
+    const decisions={awaiting_review:["Ожидает решения","st-delivering"],accepted:["Принята","st-resting"],rejected:["Отклонена","st-failed"]};
+    const known = decisions[task.journalOutcome] || STATUS[task.status];
     if (known) head.append(el("span", "pill " + known[1], known[0]));
+    if (task.journalDecisionAt)head.append(el("span","win-note","Решение: "+new Date(task.journalDecisionAt).toLocaleString("ru-RU")));
     if (task.startedAt) head.append(el("span", "win-note", time(task.startedAt) + (task.endedAt ? "–" + time(task.endedAt) : "")));
     if (BossPanel.isEnabled() && BossPanel.isActive(task)) head.append(BossPanel.stopButton(task, text => { $("tasks-summary").textContent = text; }));
     node.append(head, el("p", "task-text", task.task));
@@ -343,14 +349,16 @@ const TaskBoard = (() => {
   function render() {
     if (!dialog.open || pressed) return;
     const people = [...People.all.values()];
-    const shown = [...tasks.values()].sort((a, b) => b.n - a.n)
+    const pending=t=>t.journalOutcome==="awaiting_review";
+    const shown = [...tasks.values()].sort((a, b) => Number(pending(b))-Number(pending(a))||b.n-a.n)
       .map(t => cardFor(t, people.filter(p => (p.staff ? (t.team || []).includes(p.id) : p.no === t.n))));
     const rest = people.filter(p => !p.staff && !tasks.has(p.no));
     if (rest.length) shown.push(cardFor({ task: label || "Текущая сессия" }, rest));
     const active = people.filter(p => p.state === "working").length;
     const queued = [...tasks.values()].filter(t => t.status === "waiting").length;
+    const decisions=[...tasks.values()].filter(pending).length;
     $("tasks-summary").textContent = shown.length
-      ? `Задач: ${tasks.size || 1}. Сотрудников за работой: ${active}. ${queued ? `В очереди: ${queued}. ` : ""}Ждут вас: ${People.unread()}.`
+      ? `Задач: ${tasks.size || 1}. Сотрудников за работой: ${active}. ${queued ? `В очереди: ${queued}. ` : ""}Ждут вас: ${People.unread()}. ${decisions?`Ожидают решения: ${decisions}.`:""}`
       : "Задач пока нет. Нажмите на босса, чтобы дать первую.";
     const focus = dialog.contains(document.activeElement) && [...listNode.querySelectorAll("button, summary")].indexOf(document.activeElement);
     // cards that stay are not touched: taking one out and back means a new layout
@@ -440,6 +448,5 @@ const TeamWindow = (() => {
     refresh(); showError("");
     dialog.showModal();
   }
-  $("team-open").onclick = open;
   return { open };
 })();

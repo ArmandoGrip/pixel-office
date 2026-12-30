@@ -150,6 +150,5 @@ const ReportsWindow = (() => {
     timer = setInterval(load, 10000);         // those who work go on spending
   }
   dialog.addEventListener("close", () => clearInterval(timer));
-  $("reports-open").onclick = open;
   return { open };
 })();

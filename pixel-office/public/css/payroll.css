@@ -1,0 +1,14 @@
+.payroll-panel {border:1px solid #d5c7bb;border-radius:8px;padding:8px 12px;margin:6px 0;background:#f8f2e7}
+.payroll-panel summary{cursor:pointer;font-weight:650;color:#4b4470}
+.payroll-grid{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(85px,.8fr) minmax(65px,.6fr);gap:7px;align-items:center;font-size:13px;font-variant-numeric:tabular-nums;margin:12px 0}
+.payroll-grid input{width:100%;min-width:0}
+.payroll-person,.payroll-heading{overflow-wrap:anywhere}
+.payroll-rate{font-weight:600}
+.payroll-form>.win-primary{width:auto}
+.task-outcome{font-weight:700;color:#65566a}
+.task-outcome.accepted{color:#22674a}
+.task-outcome.rejected{color:#b43d36}
+.task-outcome.awaiting_review{color:#916313}
+.task-decision-row{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin-top:8px}
+.task-decision-row button{width:auto;margin:0}
+@media(max-width:540px){.payroll-grid{grid-template-columns:minmax(0,1.5fr) minmax(70px,.8fr) minmax(56px,.6fr);gap:4px;font-size:12px}}

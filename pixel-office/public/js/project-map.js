@@ -55,7 +55,7 @@ const ProjectMap = (() => {
   function find(x,y,layout=world()) {
     for (const room of layout.slots) {
       if (!contains(room,x,y)) continue;
-      if(room.empty)return room.available?{empty:true,slot:room.index}:null;
+      if(room.empty)return null;
       for (const seat of [...room.seats,...room.lobby].reverse()) if (contains(seat.box,x,y)) return {person:seat.person.id,project:room.id};
       return {project:room.id};
     }
@@ -103,14 +103,12 @@ const ProjectMap = (() => {
     return "#7da5d8";
   }
   function statusPlate(ctx,p,x,y,w=182) {
-    rounded(ctx,x-w/2,y,w,42,8,"#fff6dc","#af9584");
-    ctx.beginPath();ctx.arc(x-w/2+13,y+12,5,0,Math.PI*2);ctx.fillStyle=stateColor(p);ctx.fill();
-    text(ctx,p.name,x+7,y+12,w-30,15);
-    const roi=JournalWindow.enabled()?JournalWindow.label(p.id):"";
-    if(roi){
-      text(ctx,People.status(p)[0],x-34,y+30,w-80,11,"#5a4a78","normal");
-      text(ctx,roi,x+w/2-35,y+30,70,11,JournalWindow.tone(p.id));
-    }else text(ctx,People.status(p)[0],x,y+30,w-12,12,"#5a4a78","normal");
+    const roi=JournalWindow.enabled()?JournalWindow.metricsLabel(p.id):"";
+    rounded(ctx,x-w/2,y,w,roi?48:42,8,"#fff6dc","#af9584");
+    ctx.beginPath();ctx.arc(x-w/2+13,y+10,5,0,Math.PI*2);ctx.fillStyle=stateColor(p);ctx.fill();
+    text(ctx,p.name,x+7,y+10,w-30,14);
+    text(ctx,People.status(p)[0],x,y+24,w-12,11,"#5a4a78","normal");
+    if(roi)text(ctx,roi,x,y+38,w-10,10,JournalWindow.tone(p.id));
   }
   function working(p) { return p.state==="working"&&!p.waiting; }
   function drawRoom(ctx,room,now) {
@@ -143,7 +141,7 @@ const ProjectMap = (() => {
       const p=spot.person;
       drawPerson(ctx,p,"stand_front",spot.x,spot.y+29,46,working(p)?Math.sin(now/250)*1.5:0);
       text(ctx,p.name,spot.x,spot.y+44,Math.min(96,spot.box.w-2),12);
-      if(JournalWindow.enabled())text(ctx,JournalWindow.label(p.id),spot.x,spot.y+59,Math.min(96,spot.box.w-2),11,JournalWindow.tone(p.id));
+      if(JournalWindow.enabled())text(ctx,JournalWindow.metricsLabel(p.id),spot.x,spot.y+59,Math.min(96,spot.box.w-2),10,JournalWindow.tone(p.id));
     }
     if(room.temporaryCount>room.lobby.length)text(ctx,"+"+(room.temporaryCount-room.lobby.length)+" · все в карточке проекта",b.x+b.w/2,y+h-24,b.w-16,14,"#745b58");
     ctx.restore();
@@ -158,10 +156,7 @@ const ProjectMap = (() => {
     Scene.wall(ctx,{x0:x,x1:x+w,y:y+58});
     Scene.sign(ctx,x+w/2,y+24,"Свободная комната",w-90);
     SPRITES.draw(ctx,"plant1",x+44,y+128);SPRITES.draw(ctx,"plant2",x+w-44,y+128);
-    if(room.available){
-      rounded(ctx,x+w/2-145,y+h/2-37,290,74,14,"#fff3d6","#b98770");
-      text(ctx,"+ Новый проект",x+w/2,y+h/2,258,23);
-    }else text(ctx,"Резерв для следующего проекта",x+w/2,y+h/2,w-80,22,"#745b58");
+    text(ctx,room.available?"Создайте проект у PM в общем офисе":"Резерв для следующего проекта",x+w/2,y+h/2,w-80,22,"#745b58");
   }
   // Draw only the rows intersecting the camera viewport.
   function draw(ctx,now,layout=world(),hover=null,visible=null) {

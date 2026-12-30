@@ -2,9 +2,16 @@
 "use strict";
 const JournalWindow=(()=>{
   const $=id=>document.getElementById(id);
-  const dialog=$("journal-dialog"),roiDialog=$("roi-dialog");
+  const dialog=$("journal-dialog"),roiDialog=$("roi-dialog"),effortDialog=$("effort-dialog");
+  let effortSeq=0;
   const states={waiting:"В очереди",running:"В работе",done:"Результат готов",failed:"Ошибка",stopped:"Остановлена",interrupted:"Прервана перезапуском"};
   const final=new Set(["done","failed","stopped","interrupted"]);
+  const outcomes={in_progress:"В работе",awaiting_review:"Ожидает решения",accepted:"Принята",rejected:"Отклонена"};
+  const duration=(from,to)=>{
+    if(!Number.isFinite(from)||!Number.isFinite(to))return "—";
+    const minutes=Math.floor(Math.max(0,to-from)/60000),days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60);
+    return (days?days+" д. ":"")+(days||hours?hours+" ч ":"")+(minutes%60)+" мин.";
+  };
   const num=n=>new Intl.NumberFormat("ru-RU",{maximumFractionDigits:2}).format(n);
   const el=(tag,cls="",value="")=>{const e=document.createElement(tag);e.className=cls;e.textContent=value;return e;};
   let active=false,weekly=new Map(),data=null,taskData=null,rev=0,timer=null,seq=0,taskSeq=0,saving=false,limit=40,taskLimit=40,tab="ranking";
@@ -12,6 +19,7 @@ const JournalWindow=(()=>{
     const r=weekly.get(id);
     return "ROI "+(r?.roi==null?"—":num(r.roi)+"%"+(r.pending?"*":""));
   }
+  function metricsLabel(id){const u=weekly.get(id)?.utilization;return label(id)+" · КИ "+(u?.percent==null?"—":num(u.percent)+"%");}
   function utilizationLabel(r){
     const u=r?.utilization;
     if(u?.percent==null)return "—";
@@ -32,18 +40,14 @@ const JournalWindow=(()=>{
     catch{if(active&&weekly.size){weekly.clear();rev++;}}
   }
   function enable(on){
-    $("journal-open").classList.toggle("hidden",!on);$("roi-open").classList.toggle("hidden",!on);
     if(active===on)return;
     active=on;clearInterval(timer);
     if(on){refreshLabels();timer=setInterval(refreshLabels,15000);}
-    else{weekly.clear();rev++;if(dialog.open)dialog.close();if(roiDialog.open)roiDialog.close();}
+    else{weekly.clear();rev++;if(typeof EmployeeStats!=="undefined")EmployeeStats.clear();if(typeof PayrollWindow!=="undefined")PayrollWindow.clear();if(dialog.open)dialog.close();if(roiDialog.open)roiDialog.close();if(effortDialog.open)effortDialog.close();}
   }
   function showWorker(p){
     const b=$("worker-roi");b.classList.toggle("hidden",!active);
     b.dataset.person=p.id;b.textContent=workerLabel(p.id);
-    b.onclick=()=>{ // close the worker modal before opening another
-      $("worker-dialog").close();openRanking(p.id);
-    };
   }
   function options(select,items,all){
     const old=select.value;
@@ -64,56 +68,127 @@ const JournalWindow=(()=>{
     table.append(body);wrap.append(table);
     return wrap;
   }
-  function assessment(entry,p){
-    const old=entry.reviews.find(r=>r.person===p.id)||{};
+  function taskRoiText(r){return "ROI задачи: "+(r.roi==null?"—":num(r.roi)+"%"+(r.reviewed<r.participants?"*":""))+" · оценено "+r.reviewed+" / "+r.participants+(r.reviewed?" · ценность $"+num(r.value)+" · затраты $"+num(r.cost):" · нет подтверждённых финансовых данных");}
+  function assessment(entry,p,scope="roi"){
+    const old=entry.reviews.find(r=>r.person===p.id)||{},rate=entry.rates?.[p.id];
+    const effectiveDecision=entry.outcome==="rejected"&&old.decision==="accepted"?"rejected":old.decision;
     const form=el("form","journal-assessment"),title=el("div","journal-assessment-title",p.name+(p.role?" · "+p.role:""));
     form.append(title);
     const select=el("select");select.name="decision";
     select.append(new Option("Не оценено","pending"),new Option("Принято","accepted"),new Option("Не принято","rejected"));
-    select.options[1].disabled=entry.status!=="done";select.value=old.decision||"pending";
+    select.options[1].disabled=entry.status!=="done"||entry.outcome==="rejected";select.value=effectiveDecision||(entry.outcome==="rejected"?"rejected":entry.outcome==="accepted"?"accepted":"pending");
     const dec=el("label","","Результат");dec.append(select);form.append(dec);
-    for(const [key,name] of [["baselineHours","Ручная работа, ч"],["reviewHours","Проверка/доработка, ч"],["hourlyRate","Стоимость часа, $"],["aiCost","AI: затраты, $"]]){
-      const input=el("input");input.name=key;input.type="number";input.min="0";input.max="1000000";input.step="0.01";input.value=old[key]??"";
-      const field=el("label","",name);field.append(input);form.append(field);
+    for(const [key,name] of [["baselineHours","Ручной эквивалент, ч"],["actualHours","Фактическое выполнение, ч (если известно)"],["reviewHours","Проверка/доработка, ч"],["hourlyRate","Стоимость часа, $"],["aiCost","AI: затраты, $"]]){
+      const input=el("input");input.name=key;input.type="number";input.min="0";input.max="1000000";input.step="0.01";input.value=key==="hourlyRate"&&rate?rate.hourlyRate:old[key]??"";
+      if(key==="hourlyRate"&&rate){input.readOnly=true;input.title=rate.rateSource==="salary"?"Ставка из зарплаты / 176 ч, зафиксируется в оценке":"Сохранённая ставка этой оценки";}
+      const field=el("label","",name+(key==="hourlyRate"&&rate?.rateSource==="salary"?" · из зарплаты":""));field.append(input);form.append(field);
     }
+    const preview=el("p","win-note","");
+    function calculate(){
+      const n=k=>form.elements[k].value===""?null:Number(form.elements[k].value);
+      const baseline=n("baselineHours"),review=n("reviewHours"),hourly=n("hourlyRate"),ai=n("aiCost");
+      if(select.value==="pending"||[baseline,review,hourly,ai].some(v=>v==null||!Number.isFinite(v)||v<0)){preview.textContent="ROI: — · укажите ручные часы, проверку и фактические расходы AI; ноль можно указать явно.";return;}
+      const value=select.value==="accepted"?baseline*hourly:0,cost=review*hourly+ai;
+      preview.textContent="Расчёт: ценность $"+num(value)+" · затраты $"+num(cost)+" · ROI "+(cost>0?num((value-cost)/cost*100)+"%":"—");
+    }
+    form.append(preview);
+    // The form is not attached yet, but .elements is populated by the browser.
+    form.addEventListener("input",calculate);form.addEventListener("change",calculate);calculate();
     const save=el("button","win-primary","Сохранить оценку");save.type="submit";form.append(save);
+    const saveHours=el("button","win-close","Сохранить только часы");saveHours.type="button";if(scope==="effort"&&(!old.decision||old.decision==="pending"))form.append(saveHours);
     if(old.previousDecision)title.append(el("small",""," · повторная работа, оцените заново"));
-    form.onsubmit=async ev=>{
-      ev.preventDefault();if(saving)return;
-      const decision=select.value,payload={id:entry.id,revision:entry.revision,person:p.id,decision};
+    async function submit(onlyHours=false){
+      if(saving)return;
+      const decision=onlyHours?"pending":select.value,payload={id:entry.id,revision:entry.revision,person:p.id,decision};
       for(const field of ["baselineHours","reviewHours","hourlyRate","aiCost"]){
         const raw=form.elements[field].value;
-        if(!raw&&decision!=="pending"){showError("Заполните все четыре поля; ноль допустим.");return;}
+        if(raw===""&&decision!=="pending"){showError("Заполните все четыре поля; ноль допустим.",scope);return;}
         payload[field]=raw===""?null:Number(raw);
       }
-      saving=true;save.disabled=true;showError("");
+      const actual=form.elements.actualHours.value;payload.actualHours=actual===""?null:Number(actual);
+      if(onlyHours&&payload.baselineHours===null&&payload.actualHours===null&&payload.reviewHours===null){showError("Укажите хотя бы один показатель времени.",scope);return;}
+      saving=true;save.disabled=saveHours.disabled=true;showError("",scope);
       try {
         const updated=await BossPanel.api("/journal/assess",payload);
         // Keep all other unsaved forms intact; the updated revision applies to each form for this task.
         entry.revision=updated.revision;entry.reviews=updated.reviews;
-        if(data){
-          const res=await BossPanel.api("/journal",{days:Number($("roi-days").value)});
-          data.ranking=res.ranking;renderRanking();await refreshLabels();
+        const saved=updated.reviews.find(r=>r.person===p.id);
+        if(saved?.hourlyRate!=null){
+          form.elements.hourlyRate.value=saved.hourlyRate;form.elements.hourlyRate.readOnly=true;calculate();
         }
-        title.textContent=p.name+" · оценка сохранена";
-      }catch(e){showError(errorText(e));}
-      finally{saving=false;save.disabled=false;}
-    };
+        if(data&&scope==="roi"){
+          const res=await BossPanel.api("/journal",{days:Number($("roi-days").value)});
+          data.ranking=res.ranking;
+          const fresh=res.entries?.find(e=>e.id===entry.id);
+          if(fresh?.taskROI){entry.taskROI=fresh.taskROI;const summary=form.closest?.(".journal-card")?.querySelector(".task-roi");if(summary)summary.textContent=taskRoiText(fresh.taskROI);}
+          renderRanking();await refreshLabels();
+        }
+        if(onlyHours){select.value="pending";calculate();}
+        title.textContent=p.name+(onlyHours?" · часы сохранены, ROI ждёт остальных данных":" · оценка сохранена");
+        if(scope==="effort"){if(!onlyHours)saveHours.remove();await refreshLabels();}
+      }catch(e){showError(errorText(e),scope);}
+      finally{saving=false;save.disabled=saveHours.disabled=false;}
+    }
+    form.onsubmit=ev=>{ev.preventDefault();return submit(false);};
+    saveHours.onclick=()=>submit(true);
     return form;
   }
-  function taskCard(entry){
+  async function openEffort(id){
+    if(!active)return;
+    const seq=++effortSeq;showError("","effort");
+    $("effort-body").replaceChildren(el("p","win-note","Загрузка…"));
+    if(dialog.open)dialog.close();
+    if(roiDialog.open)roiDialog.close();
+    if(!effortDialog.open)effortDialog.showModal();
+    try{
+      const entry=await BossPanel.api("/journal/assessment-task",{id});
+      if(seq!==effortSeq||!effortDialog.open)return;
+      $("effort-title").textContent="Трудозатраты · №"+entry.no;
+      const body=$("effort-body");
+      body.replaceChildren(el("h3","",entry.title),el("p","win-note","От создания до решения: "+duration(entry.createdAt,entry.decisionAt)),...entry.people.map(p=>assessment(entry,p,"effort")));
+    }catch(e){if(seq===effortSeq)showError(errorText(e),"effort");}
+  }
+  function taskCard(entry,allowDecision=false){
     const details=el("details","journal-card"),created=new Date(entry.createdAt).toLocaleString("ru-RU");
-    details.append(el("summary","",created+" · №"+entry.no+" · "+(states[entry.status]||entry.status)+" · "+entry.title));
+    details.append(el("summary","",created+" · №"+entry.no+" · "+(outcomes[entry.outcome]||states[entry.status]||entry.status)+" · "+entry.title));
     const meta=el("div","journal-task-meta");
     meta.append(el("span","","Проект: "+entry.project),el("span","","Исполнители: "+entry.people.map(p=>p.name).join(", ")));
     if(entry.endedAt)meta.append(el("span","","Окончание: "+new Date(entry.endedAt).toLocaleString("ru-RU")));
-    details.append(meta);return details;
+    if(entry.outcome){
+      const status=el("span","task-outcome "+entry.outcome,outcomes[entry.outcome]+" · "+(states[entry.status]||entry.status));meta.append(status);
+      if(entry.startedAt)meta.append(el("span","","Начало: "+new Date(entry.startedAt).toLocaleString("ru-RU")));
+      if(entry.decisionAt)meta.append(el("span","","Решение: "+new Date(entry.decisionAt).toLocaleString("ru-RU")));
+      const end=entry.decisionAt??Date.now();
+      meta.append(el("span","","С создания"+(entry.decisionAt?" до решения":" по текущему времени")+": "+duration(entry.createdAt,end)));
+      if(entry.effortHours!=null)meta.append(el("span","","Фактические трудозатраты: "+num(entry.effortHours)+" ч · указано для "+entry.effortRecorded+" / "+entry.people.length+" участников"));
+      if(entry.endedAt)meta.append(el("span","","До окончания: "+duration(entry.createdAt,entry.endedAt)),el("span","","После окончания работы: "+duration(entry.endedAt,end)));
+    }
+    details.append(meta);
+    if(allowDecision&&entry.outcome==="awaiting_review"){
+      const row=el("div","task-decision-row"),info=el("p","win-note","Решение фиксирует шеф. Готовый ответ агента сам по себе не считается принятым.");
+      const accept=el("button","win-primary","Принять задачу"),reject=el("button","win-close","Отклонить задачу");
+      accept.type=reject.type="button";accept.disabled=entry.status!=="done";
+      const apply=async choice=>{
+        if(saving||choice==="accepted"&&entry.status!=="done")return;
+        if(!confirm((choice==="accepted"?"Принять":"Отклонить")+" результат задачи №"+entry.no+"? Зафиксируем время решения."))return;
+        saving=true;accept.disabled=reject.disabled=true;showError("","journal");
+        try{await BossPanel.api("/journal/decide",{id:entry.id,version:entry.decisionVersion,decision:choice});await loadTasks();if(choice==="accepted")await openEffort(entry.id);await refreshLabels();}
+        catch(e){showError(errorText(e),"journal");}
+        finally{saving=false;accept.disabled=entry.status!=="done";reject.disabled=false;}
+      };
+      accept.onclick=()=>apply("accepted");reject.onclick=()=>apply("rejected");row.append(accept,reject);details.append(info,row);
+    }
+    if(allowDecision&&entry.outcome==="accepted"){const effort=el("button","win-close","Указать трудозатраты");effort.type="button";effort.onclick=()=>openEffort(entry.id);details.append(effort);}
+    return details;
   }
   function reviewCard(entry,person){
     const details=taskCard(entry);
     if(entry.tokens!=null)details.append(el("p","win-note",num(entry.tokens)+" токенов по задаче"));
+    if(entry.taskROI)details.append(el("p","win-note task-roi",taskRoiText(entry.taskROI)));
+    if(entry.outcome==="rejected")details.append(el("p","win-note","Задача отклонена: принятой ценности нет. Ранее записанные расходы сохраняются."));
     details.append(el("p","win-note","Оценивайте вклад каждого участника отдельно. Не дублируйте ручные часы и расходы между участниками."));
-    for(const p of entry.people.filter(p=>!person||p.id===person))details.append(assessment(entry,p));
+    if(entry.decisionRequired&&entry.outcome==="awaiting_review")details.append(el("p","win-note","Сначала примите или отклоните задачу в журнале на столе шефа; затем внесите финансовую оценку."));
+    else for(const p of entry.people.filter(p=>!person||p.id===person))details.append(assessment(entry,p));
     return details;
   }
   function filtered(entries,scope){
@@ -129,7 +204,7 @@ const JournalWindow=(()=>{
   }
   function renderTasks(){
     if(!taskData)return;const rows=filtered(taskData.entries,"journal"),body=$("journal-entries");
-    body.replaceChildren(...rows.slice(0,taskLimit).map(taskCard));
+    body.replaceChildren(...rows.slice(0,taskLimit).map(e=>taskCard(e,true)));
     if(!rows.length)body.append(el("p","win-note","Задач за этот период пока нет. Новые задачи записываются автоматически."));
     if(rows.length>taskLimit){const more=el("button","win-close","Показать ещё");more.type="button";more.onclick=()=>{taskLimit+=40;renderTasks();};body.append(more);}
   }
@@ -187,10 +262,11 @@ const JournalWindow=(()=>{
     selectTab("ranking");$("journal-ranking").replaceChildren();$("journal-total").textContent="Загружаю рейтинг…";$("roi-assessments").replaceChildren();
     if(!roiDialog.open)roiDialog.showModal();load(typeof person==="string"?person:"");
   }
-  setupDialog(dialog,$("journal-close"));setupDialog(roiDialog,$("roi-close"));
+  setupDialog(dialog,$("journal-close"));setupDialog(roiDialog,$("roi-close"));setupDialog(effortDialog,$("effort-close"));
+  $("effort-back").onclick=()=>{effortDialog.close();openJournal();};
   $("roi-tab-assessments").onclick=()=>selectTab("assessments");$("roi-tab-ranking").onclick=()=>selectTab("ranking");
-  $("journal-open").onclick=openJournal;$("journal-days").onchange=loadTasks;$("journal-refresh").onclick=loadTasks;
-  $("roi-open").onclick=()=>openRanking();$("roi-days").onchange=()=>load();$("roi-refresh").onclick=()=>load();
+  $("journal-days").onchange=loadTasks;$("journal-refresh").onclick=loadTasks;
+  $("roi-days").onchange=()=>load();$("roi-refresh").onclick=()=>load();
   for(const name of ["journal-project","journal-person"])$(name).onchange=()=>{if(taskData){taskLimit=40;renderTasks();}};
   for(const name of ["roi-project","roi-person"])$(name).onchange=()=>{if(data){limit=40;render();}};
   function desk(){return LAYOUT.bossDeskProps.journal;}
@@ -212,6 +288,6 @@ const JournalWindow=(()=>{
     if(hover){ctx.strokeStyle="#f0bd4a";ctx.lineWidth=2;ctx.beginPath();ctx.roundRect(-2,-2,87,45,4);ctx.stroke();}
     ctx.restore();
   }
-  return {enable,open:openJournal,openJournal,openRanking,label,tone,showWorker,hit,draw,enabled:()=>active,revision:()=>rev};
+  return {enable,open:openJournal,openJournal,openRanking,label,metricsLabel,tone,showWorker,hit,draw,enabled:()=>active,revision:()=>rev};
 
 })();
