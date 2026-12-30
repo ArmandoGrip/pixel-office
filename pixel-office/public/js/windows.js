@@ -209,14 +209,25 @@ const WorkerWindow = (() => {
 
   dialog.addEventListener("close",()=>{if(dialog.open)return;if(typeof EmployeeStats!=="undefined")EmployeeStats.clear(dialog.querySelector(".win-body"));if(typeof PayrollWindow!=="undefined")PayrollWindow.clear();});
 
+  let workFolders=[];
+  function updateWorkMode(){
+    const f=workFolders.find(item=>item.path===$("worker-folder").value),mode=$("worker-mode");
+    for(const option of mode.options||[]){
+      option.disabled=option.value==="edit"?!!f?.runtime:option.value==="pr"?!f?.branch:false;
+      if(option.disabled&&mode.value===option.value)mode.value="read";
+    }
+  }
   async function loadFolders() {
     const select = $("worker-folder"), old = select.value;
     try {
       const { folders } = await BossPanel.api("");
-      select.replaceChildren(...folders.map(f => new Option(f.path + (f.branch ? ` (${f.branch})` : ""), f.path)));
+      workFolders=folders;
+      select.replaceChildren(...folders.map(f => new Option((f.runtime?"Код Pixel Office · ":"")+f.path + (f.branch ? ` (${f.branch})` : ""), f.path)));
       if (folders.some(f => f.path === old)) select.value = old;
+      updateWorkMode();
     } catch (e) { showError(errorText(e)); }
   }
+  $("worker-folder").addEventListener("change",updateWorkMode);
   form.addEventListener("change", ev => {
     if (ev.target.value === "pass" && !input.value.trim()) input.value = "Сверь с проектом и сохрани в архив"; if (person) renderState(); });
   $("worker-progress").addEventListener("toggle", () => { if (person) renderProgress(); });

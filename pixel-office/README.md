@@ -145,19 +145,21 @@ files, and pick a folder. This needs a signed-in `claude` command, found through
 - The board and copies of attached files are gone when the server stops.
 - The office stays empty until the boss gets a task and shows only the boss's
   subagents. Run without `--tasks` to watch other sessions.
-- Agents can only read files by default. The second mode lets them edit files in
-  the chosen folder, on the current git branch. Shell commands, git, web access,
-  project hooks, and other MCP servers are always off (`claude --restricted`). The only
-  exception is the shared [knowledge archive](#knowledge-archive).
-- The third mode is for pull requests. The task runs in its own copy of the project
-  (a git worktree of the default branch on GitHub, kept in `~/.pixel-office/copies`),
-  so your folder and branch do not change. Review the diff and press "Создать PR": only
-  then does the server push a new branch and open a draft pull request in your name.
-  Agents still have no git, shell, or network. Needs `git` and a signed-in `gh`, and an
-  `origin` on github.com. Copies with unsent changes stay on disk after a restart.
-- Agents can read everything in the folder, including `.env` files.
-- Every request needs the key from the terminal, which changes on each start.
-- Only the `--tasks` folder and folders Claude Code already worked in are offered.
+- Agents have read access to code under the explicit `--tasks` workspace and the
+  Pixel Office source. Edit mode writes only inside the chosen folder (select the
+  workspace parent to edit multiple repositories). Shell, git, web access,
+  project hooks and foreign MCP servers remain disabled. Archive permissions are unchanged.
+- The folder picker discovers nested Git repositories (up to 100 and eight levels)
+  and exposes "Код Pixel Office". The running office code cannot be edited directly.
+  Use an independent clone or the PR mode, which edits a separate copy of the
+  default branch on GitHub (requires git and signed-in gh). The original checkout
+  is excluded from that PR task's code access; other authorized repositories can
+  be read to understand dependencies. The owner reviews the diff before publishing.
+- Use `code.roots`, `code.list`, and `code.search` to navigate and search approved
+  source trees without touching Git metadata, protected secrets, or links.
+  Searches are bounded and mark incomplete results. Read discovered files using Read.
+- Requests require local authentication; the code is stored in
+  `~/.pixel-office/auth/8791.key` for the default port (not printed in the URL).
 
 ### Permanent employees
 

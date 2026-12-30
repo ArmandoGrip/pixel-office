@@ -1,0 +1,44 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import os from "node:os";
+import path from "node:path";
+import {spawnSync} from "node:child_process";
+import {fileURLToPath} from "node:url";
+import {createCodeAccess,discoverRepositories} from "../server/repo-access.mjs";
+import {fileCallAllowed} from "../server/secret-policy.mjs";
+const write=(p,s)=>{fs.mkdirSync(path.dirname(p),{recursive:true});fs.writeFileSync(p,s);};
+const fixture=t=>{const base=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"office-repos-")));t.after(()=>fs.rmSync(base,{recursive:true,force:true}));return base;};
+const repo=(p)=>write(path.join(p,".git","HEAD"),"ref: refs/heads/main\n");
+test("discover all nested local repos in approved workspace without private dirs or symlink traversal",t=>{
+ const base=fixture(t),root=path.join(base,"projects"),a=path.join(root,"Core"),b=path.join(root,"apps","Front"),outside=path.join(base,"outside"),privateDir=path.join(root,"archive");
+ for(const p of [a,b,outside,path.join(privateDir,"closed"),path.join(root,"node_modules","dep")])repo(p);
+ if(process.platform!=="win32")fs.symlinkSync(outside,path.join(root,"link"),"dir");
+ assert.deepEqual(discoverRepositories(root,[privateDir]).sort(),[a,b].sort());
+});
+test("safe listing and literal cross-repo search skip credentials, git metadata, private paths, links and arbitrary outside roots",t=>{
+ const base=fixture(t),root=path.join(base,"projects"),a=path.join(root,"Core"),b=path.join(root,"apps","Front"),archive=path.join(root,"archive"),outside=path.join(base,"outside");
+ const marker="CROSS_REPO_MARKER";
+ repo(a);repo(b);
+ write(path.join(a,"src","api.cs"),"line one\n"+marker);
+ write(path.join(b,"src","app.ts"),"x "+marker+" y");
+ for(const p of [path.join(root,".env"),path.join(a,".git","config"),path.join(archive,"private.txt"),path.join(outside,"record.txt"),path.join(a,"server.key")])write(p,marker);
+ write(path.join(a,"download.json"),JSON.stringify({type:"service_account",private_key:"synthetic",note:marker}));
+ write(path.join(b,"suspicious.txt"),"DB_PASSWORD=ZxSynthetic-Private-007\n"+marker);
+ if(process.platform!=="win32"){fs.symlinkSync(path.join(outside,"record.txt"),path.join(a,"alias.ts"));fs.linkSync(path.join(outside,"record.txt"),path.join(b,"hard.ts"));}
+ const policy={read:[a,root],write:[a],private:[archive],protectedWrites:[]};
+ const api=createCodeAccess(policy),results=api.search({path:root,query:marker});
+ assert.deepEqual(results.matches.map(m=>[m.path,m.line]).sort(),[[path.join(a,"src","api.cs"),2],[path.join(b,"src","app.ts"),1]].sort());
+ assert.equal(results.truncated,false);
+ const names=api.list({path:a}).items.map(i=>i.name);
+ assert.ok(names.includes("src"));assert.ok(!names.includes(".git")&&!names.includes("download.json")&&!names.includes("server.key")&&!names.includes("alias.ts"));
+ assert.throws(()=>api.list({path:archive}),/разрешён/);assert.throws(()=>api.search({path:outside,query:marker}),/разрешён/);
+ assert.equal(fileCallAllowed(policy,{tool_name:"Read",tool_input:{file_path:path.join(b,"src","app.ts")}}),true);
+ assert.equal(fileCallAllowed(policy,{tool_name:"Write",tool_input:{file_path:path.join(b,"src","app.ts"),content:"safe"}}),false);
+ assert.equal(fileCallAllowed(policy,{tool_name:"Write",tool_input:{file_path:path.join(a,"src","new.cs"),content:"safe"}}),true);
+ const mcp=fileURLToPath(new URL("../server/code-mcp.mjs",import.meta.url));
+ const call=(name,args)=>JSON.parse(spawnSync(process.execPath,[mcp],{env:{...process.env,PIXEL_CODE_POLICY:JSON.stringify(policy)},input:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:args}})+"\n",encoding:"utf8"}).stdout);
+ assert.deepEqual(JSON.parse(call("search",{path:root,query:marker}).result.content[0].text).matches,results.matches);
+ assert.equal(call("search",{path:outside,query:marker}).result.isError,true);
+ assert.equal(call("write",{path:path.join(a,"src","new.cs")}).result.isError,true);
+});

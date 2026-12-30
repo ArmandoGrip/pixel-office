@@ -28,7 +28,7 @@ export function sensitivePath(p,extra=[]) {
 
 // Check every path component for symlinks/junctions; for new files inspect the
 // existing ancestors. Do not follow links or open hard-linked files.
-function safePhysical(p) {
+export function safePhysical(p) {
   let cur=p;
   for(;;){
     try{
