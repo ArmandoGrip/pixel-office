@@ -76,3 +76,25 @@ test("the secretary character opens the workspace, boss notes expose only notes,
  assert.equal(nodes.get("secretary-chat").classList.contains("hidden"),false);
  nodes.get("secretary-chat").onclick();assert.deepEqual(opened,["st-secretary"]);
 });
+
+test("the mark-read button precedes the notes list and marks only unread notes",async()=>{
+ const html=fs.readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
+ const pane=html.match(/<section id="secretary-notes-pane">([\s\S]*?)<\/section>/)?.[1];
+ assert.ok(pane);
+ assert.match(pane,/^\s*<button id="secretary-read"[^>]*type="button" disabled>/);
+ assert.ok(pane.indexOf('id="secretary-read"')<pane.indexOf('id="secretary-notes"'));
+ const nodes=new Map(),calls=[];
+ const node=()=>({children:[],classList:{toggle(){}},setAttribute(){},addEventListener(){},showModal(){this.open=true;},replaceChildren(...a){this.children=a;},append(...a){this.children.push(...a);}});
+ const doc={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);},createElement:node};
+ let notes=Array.from({length:40},(_,i)=>({id:"note"+i,title:"Example "+i,detail:"",at:1,read:i%2===0}));
+ const state=()=>({configured:true,health:"ok",notes:notes.map(n=>({...n})),unread:notes.filter(n=>!n.read).length,noteIds:notes.filter(n=>!n.read).map(n=>n.id)});
+ const api=async(route,body)=>{if(route==="/secretary/read"){calls.push([...body.ids]);notes=notes.map(n=>({...n,read:n.read||body.ids.includes(n.id)}));}return state();};
+ const ui=vm.runInContext(source+"\nSecretaryWindow",vm.createContext({document:doc,console,setupDialog(){},BossPanel:{api},People:{all:new Map()},localStorage:{getItem:()=>null,setItem(){}},setInterval:()=>1,clearInterval(){}}));
+ ui.enable(true);await new Promise(r=>setImmediate(r));ui.openNotes();await new Promise(r=>setImmediate(r));
+ assert.equal(nodes.get("secretary-notes").children.length,40);
+ assert.equal(nodes.get("secretary-read").disabled,false);
+ await nodes.get("secretary-read").onclick();
+ assert.deepEqual(calls, [Array.from({length:20},(_,i)=>"note"+(i*2+1))]);
+ assert.equal(nodes.get("secretary-notes").children.length,40);
+ assert.equal(nodes.get("secretary-read").disabled,true);
+});
