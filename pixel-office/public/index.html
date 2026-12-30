@@ -360,7 +360,11 @@
         <button id="secretary-tab-settings" type="button">Настройки</button>
       </div>
       <div id="secretary-person-stats" class="hidden"></div>
-      <section id="secretary-notes-pane"><p class="win-note">Новые записи появляются после полной синхронизации, календарь и упоминания переносятся из прежнего источника. Первая синхронизация не создаёт сотни записок.</p><div id="secretary-notes"></div><button id="secretary-read" class="win-close" type="button">Отметить записки прочитанными</button></section>
+      <section id="secretary-notes-pane">
+        <button id="secretary-read" class="win-close" type="button" disabled>Отметить записки прочитанными</button>
+        <p class="win-note">Новые записи появляются после полной синхронизации, календарь и упоминания переносятся из прежнего источника. Первая синхронизация не создаёт сотни записок.</p>
+        <div id="secretary-notes"></div>
+      </section>
       <section id="secretary-today-pane" class="hidden">
         <div id="secretary-briefs"></div><div id="secretary-agenda"></div>
       </section>
