@@ -99,6 +99,13 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
   const configured=await api("/secretary/config",secretaryConfig);assert.equal(configured.status,200);
   const secretBox=await (await api("/secretary/state",{})).json();assert.equal(secretBox.configured,true);assert.equal(secretBox.health,"missing_clickup");assert.deepEqual(secretBox.tasks,[]);
   assert.equal((await api("/secretary/read",{ids:[]},{Origin:"https://example.com"})).status,403);
+  assert.equal((await api("/secretary/writes",{}, {Cookie:""})).status,401);
+  assert.equal((await api("/secretary/writes/config",{boardIds:["100"]},{Origin:"https://example.com"})).status,403);
+  assert.equal((await api("/secretary/writes/config",{boardIds:["invalid"]})).status,400);
+  const writeConfig=await api("/secretary/writes/config",{boardIds:["100"]});assert.equal(writeConfig.status,200);
+  assert.deepEqual((await (await api("/secretary/writes",{})).json()).config.boardIds,["100"]);
+  assert.equal((await api("/secretary/writes/approve",{id:"none"})).status,400);
+
   assert.equal((await api("/journal",{}, {Cookie:""})).status,401);
   assert.equal((await api("/journal",{}, {Origin:"https://example.com"})).status,403);
   const oldCookie=cookie;
@@ -143,12 +150,23 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
     assert.equal(mcpOf(all[0]).googleworkspace,undefined);
     assert.equal(mcpOf(all[1]).googleworkspace,undefined);
     assert.ok(!toolsOf(all[0]).includes("googleworkspace"));
+    assert.equal(mcpOf(all[0]).clickupsecretary,undefined);
+    assert.equal(mcpOf(all[1]).clickupsecretary,undefined);
+    const sec=await api("/staff",{agent:"st-secretary",message:"Synthetic draft",folder:work,mode:"read"});
+    assert.equal(sec.status,200);assert.equal((await waitTask((await sec.json()).n)).status,"done");
+    const secArgv=(await fs.readFile(logs,"utf8")).trim().split("\n").map(JSON.parse).at(-1);
+    assert.ok(mcpOf(secArgv).clickupsecretary);
+    assert.ok(toolsOf(secArgv).includes("clickupsecretary__draft_create"));
+    assert.ok(!toolsOf(secArgv).includes("clickupsecretary__approve"));
+    assert.ok(JSON.parse(secArgv[secArgv.indexOf("--settings")+1]).permissions.deny.some(r=>r.includes("secretary-writes/**")));
+
     const accountant=picture.agents.find(a=>a.section==="accounting");
     assert.ok(accountant);
     for(const mode of ["read","edit"]){
       const response=await api("/staff",{agent:accountant.id,message:"Synthetic Google task",folder:work,mode});
       assert.equal(response.status,200);assert.equal((await waitTask((await response.json()).n)).status,"done");
       const calls=(await fs.readFile(logs,"utf8")).trim().split("\n").map(JSON.parse),argv=calls.at(-1),g=mcpOf(argv).googleworkspace;
+      assert.equal(mcpOf(argv).clickupsecretary,undefined);
       assert.ok(g);assert.equal(g.env.PIXEL_GOOGLE_READONLY,mode==="read"?"1":"0");
       assert.ok(toolsOf(argv).includes("googleworkspace__sheets_read"));
       assert.equal(toolsOf(argv).includes("googleworkspace__sheets_update"),mode==="edit");
@@ -191,7 +209,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
   assert.equal(picture.agents.filter(a=>!a.projectId).length,15);
   if(fake){
     const j=await (await api("/journal",{days:0})).json();
-    assert.equal(j.entries.length,4);assert.equal(j.entries.find(e=>e.title==="Synthetic direct task").reviews[0].decision,"accepted");
+    assert.equal(j.entries.length,5);assert.equal(j.entries.find(e=>e.title==="Synthetic direct task").reviews[0].decision,"accepted");
     assert.equal(j.ranking.find(p=>p.name==="Renamed lead").roi,140);
     assert.equal(picture.taskList.length,0); // live task board resets, journal doesn't
   }

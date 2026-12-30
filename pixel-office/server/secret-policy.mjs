@@ -21,7 +21,7 @@ export function sensitivePath(p,extra=[]) {
   const names=parts(p);
   if(names.some(k=>secretName(k)||SECRET_DIR.test(k)))return true;
   const lo=names.map(n=>n.toLowerCase());
-  if(lo.some((n,i)=>n===".pixel-office" && ["auth","google-workspace"].includes(lo[i+1])))return true;
+  if(lo.some((n,i)=>n===".pixel-office" && ["auth","google-workspace","secretary-writes"].includes(lo[i+1])))return true;
   if(lo.some((n,i)=>n===".config" && ["gh","gcloud"].includes(lo[i+1])))return true;
   return extra.some(root=>within(root,p));
 }
@@ -106,7 +106,7 @@ export function secretDenyRules(extra=[]) {
 }
 export function privateRoots(home=os.homedir(),extra=[]) {
   const root=path.join(home,".pixel-office");
-  const list=[path.join(root,"auth"),path.join(root,"google-workspace"),path.join(root,"dudu-config.json"),path.join(root,"dudu-google.json"),path.join(root,"dudu-state.json"),path.join(root,"secretary-config.json"),path.join(root,"secretary-state.json"),process.env.DUDU_CONFIG,process.env.DUDU_STATE,...extra];
+  const list=[path.join(root,"auth"),path.join(root,"google-workspace"),path.join(root,"secretary-writes"),path.join(root,"dudu-config.json"),path.join(root,"dudu-google.json"),path.join(root,"dudu-state.json"),path.join(root,"secretary-config.json"),path.join(root,"secretary-state.json"),process.env.DUDU_CONFIG,process.env.DUDU_STATE,...extra];
   return [...new Set(list.filter(Boolean).flatMap(p=>{try{return [path.resolve(p),fs.realpathSync(p)];}catch{return[path.resolve(p)];}}))];
 }
 // Explicit environment allowlist. Provider credential variables are the only

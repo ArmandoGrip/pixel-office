@@ -25,6 +25,35 @@ export function metrics(items) {
     hours:currencyRound(hours),roi:currencyRound(cost)>0?currencyRound((value-cost)/cost*100):null};
 }
 
+/** Rolling 30-day usage based on observed assistant calls, not assignment or
+ * acceptance. Use local calendar days (including today), safely across DST.
+ * Only real per-person usage linked to an existing journal entry counts. */
+export function monthlyUtilization(entries,usage,at){
+  const window=new Map(),d=new Date(at);d.setHours(12,0,0,0);d.setDate(d.getDate()-29);
+  const pad=n=>String(n).padStart(2,"0");
+  for(let i=0;i<30;i++,d.setDate(d.getDate()+1)){
+    window.set(d.getFullYear()+"-"+pad(d.getMonth()+1)+"-"+pad(d.getDate()),d.getDay()!==0&&d.getDay()!==6);
+  }
+  const workDays=[...window.values()].filter(Boolean).length,active=new Map();
+  for(const row of usage){
+    // Historical .usage records with no matching journal UUID, an ambiguous
+    // temporary-agent identity, or no positive token usage are not evidence.
+    const e=entries.get(row?.task),who=row?.who;
+    if(!e||!who||!e.people.some(p=>p.id===who)||!window.has(row.day)||!(row.calls>0)||
+      ![row.input,row.output,row.cacheRead,row.cacheWrite].some(n=>typeof n==="number"&&Number.isFinite(n)&&n>0))continue;
+    if(!active.has(who))active.set(who,new Set());
+    active.get(who).add(row.day);
+  }
+  return id=>{
+    const days=[...(active.get(id)||[])],activeWorkDays=days.filter(day=>window.get(day)).length;
+    // The legacy usage report labels all temporary subagents "sub"; never
+    // guess their identity. A missing entire history is also not a 0% result.
+    const known=(id==="boss"||id.startsWith("st-"))&&active.size>0;
+    return {periodDays:30,workDays,activeWorkDays,weekendDays:days.length-activeWorkDays,
+      percent:known?currencyRound(activeWorkDays/workDays*100):null};
+  };
+}
+
 export function createJournal({archiveRoot,team,now=Date.now}){
   const dir=path.join(archiveRoot,".journal");
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
@@ -100,9 +129,10 @@ export function createJournal({archiveRoot,team,now=Date.now}){
       if(!groups.has(p.id))groups.set(p.id,[]);
       if(FINAL.has(e.status))groups.get(p.id).push(e.reviews.find(r=>r.person===p.id)||null);
     }
+    const utilization=monthlyUtilization(entries,usage,now());
     const ranking=[...all.values()].map(p=>{
       const assessments=groups.get(p.id)||[],m=metrics(assessments),total=assessments.length;
-      return {...p,...m,total,pending:total-m.reviewed,rankable:total>0&&total===m.reviewed&&m.roi!==null};
+      return {...p,...m,total,pending:total-m.reviewed,rankable:total>0&&total===m.reviewed&&m.roi!==null,utilization:utilization(p.id)};
     }).sort((a,b)=>Number(b.rankable)-Number(a.rankable)||(b.roi??-Infinity)-(a.roi??-Infinity)||b.net-a.net||a.name.localeCompare(b.name));
     const tokens=new Map();
     for(const r of usage){const t=tokens.get(r.task)||0;tokens.set(r.task,t+r.input+r.output+r.cacheRead+r.cacheWrite);}

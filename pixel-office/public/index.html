@@ -305,6 +305,7 @@
       <section id="roi-ranking-pane">
         <h3>Рейтинг сотрудников</h3><p id="journal-total" class="journal-total"></p><div id="journal-ranking"></div>
         <p class="win-note">Место показано в общем рейтинге. Только завершённые оценки с ненулевыми затратами участвуют в рейтинге. * Предварительный ROI.</p>
+        <p class="win-note">КИ (коэффициент загрузки) = рабочие дни с зафиксированной работой агента / все дни Пн–Пт за последние 30 календарных дней, включая сегодня. Выходные показаны отдельно. Учитываются вызовы модели по записанным задачам, а не просто назначения или присутствие в офисе. Праздники не вычитаются; при отсутствии истории — прочерк. Период КИ всегда 30 дней независимо от выбранного периода ROI.</p>
       </section>
       <section id="roi-assessments-pane" class="hidden"><h3>Оценка завершённых задач</h3><div id="roi-assessments"></div></section>
     </div>
@@ -338,6 +339,7 @@
         <button id="secretary-tab-notes" type="button">Записки шефу</button>
         <button id="secretary-tab-today" type="button">Сегодня</button>
         <button id="secretary-tab-register" type="button">Реестр задач</button>
+        <button id="secretary-tab-drafts" type="button">Черновики</button>
         <button id="secretary-tab-settings" type="button">Настройки</button>
       </div>
       <section id="secretary-notes-pane"><p class="win-note">Новые записи появляются после полной синхронизации, календарь и упоминания переносятся из прежнего источника. Первая синхронизация не создаёт сотни записок.</p><div id="secretary-notes"></div><button id="secretary-read" class="win-close" type="button">Отметить записки прочитанными</button></section>
@@ -348,13 +350,26 @@
         <div class="secretary-controls"><label>Область <select id="secretary-scope"><option value="all">Все без дублей</option><option value="personal">Мои (Owner / исполнитель)</option><option value="board">Доска команды</option></select></label><label>Статус <select id="secretary-filter"><option value="open">В работе / открытые</option><option value="all">Все</option><option value="done">Завершённые</option><option value="cancelled">Отменённые / отклонённые</option></select></label><label>Поиск <input id="secretary-search" type="search" placeholder="Название, исполнитель"></label></div>
         <div id="secretary-register"></div>
       </section>
+      <section id="secretary-drafts-pane" class="hidden">
+        <p class="win-note">Попросите секретаря в его чате создать или передать задачу. Здесь отображаются точные изменения для подтверждения. Без подтверждения ClickUp не меняется.</p>
+        <div id="secretary-drafts"></div>
+        <button id="secretary-drafts-refresh" class="win-close" type="button">Обновить черновики</button>
+      </section>
       <section id="secretary-settings-pane" class="hidden">
-        <p class="win-note">Используется уже настроенный локальный источник ClickUp. Токен не вводится здесь и не передаётся агентам. Задачи только читаются.</p>
+        <p class="win-note">Используется уже настроенный локальный источник ClickUp. Токен не вводится здесь и не передаётся агентам. Реестр читает задачи независимо от разрешений на запись.</p>
         <form id="secretary-config">
           <label>ID досок ClickUp (ID списков, через запятую) <input id="secretary-boards" required placeholder="123456789"></label>
           <label>ID полей Owner (через запятую) <input id="secretary-owners" required placeholder="UUID поля Owner"></label>
           <div class="secretary-controls"><label>Утренний план <input id="secretary-morning" type="time" required value="09:00"></label><label>Вечерние итоги <input id="secretary-evening" type="time" required value="18:00"></label></div>
           <button type="submit" class="win-primary">Сохранить и синхронизировать</button>
+        </form>
+        <h3 class="secretary-divider">Разрешить секретарю создавать и назначать задачи</h3>
+        <form id="secretary-writes-config">
+          <label>ID досок с разрешённым изменением (ID списков, через запятую)
+            <input id="secretary-write-boards" placeholder="Пусто: изменения запрещены">
+          </label>
+          <p class="win-note">Только эти доски доступны секретарю для подготовки изменений; реестр на чтение остаётся отдельным. Пустой список запрещает все новые изменения. Каждое изменение подтверждается шефом.</p>
+          <button type="submit" class="win-primary">Сохранить доступ на изменение</button>
         </form>
         <p class="win-note">Проверка примерно каждые 5 минут, утренний и вечерний отчёт по местному времени компьютера. Если офис выключен, записки появятся после запуска.</p>
       </section>

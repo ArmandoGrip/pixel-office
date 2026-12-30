@@ -42,3 +42,20 @@ test("the paper pile displays the exact unread count, and hides the badge at zer
  assert.equal(ui.hit(1100,206),true);
  count=0;await callback();assert.deepEqual(render(),["ЗАПИСКИ","ШЕФУ"]);assert.equal(ui.hit(1100,206),false);
 });
+
+test("the actual draft panel shows full preview, requires confirmation, and disables a revoked board",async()=>{
+ const nodes=new Map(),calls=[];let confirmed=false,allow=true,stage="pending";
+ const node=()=>({children:[],textContent:"",className:"",classList:{toggle(){}},setAttribute(){},addEventListener(){},open:false,close(){this.open=false;},showModal(){this.open=true;},append(...a){this.children.push(...a);},replaceChildren(...a){this.children=a;}});
+ const doc={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);},createElement:()=>node()};
+ const data=()=>({config:{boardIds:allow?["100"]:[]},drafts:[{id:"draft1",action:"create",state:stage,board:{id:"100",name:"Team"},name:"Sample",description:"Full description",assignees:[{id:"2",name:"One"}],status:"backlog",priority:"high",due:"2026-12-30",tags:["sprint#1"],created:1}]});
+ const api=async(route,body)=>{calls.push([route,body]);if(route==="/secretary/writes")return data();if(route.endsWith("/approve")){stage="done";return {state:stage};}return {configured:true,health:"ok",noteIds:[],unread:0,notes:[],config:{boardIds:[],ownerFieldIds:[]}};};
+ const ui=vm.runInContext(source+"\nSecretaryWindow",vm.createContext({document:doc,window:{confirm:()=>confirmed},console,setupDialog(){},BossPanel:{api},People:{all:new Map()},localStorage:{getItem:()=>null,setItem(){}},setInterval:()=>1,clearInterval(){}}));
+ ui.enable(true);await new Promise(r=>setImmediate(r));nodes.get("secretary-dialog").open=true;nodes.get("secretary-tab-drafts").onclick();await new Promise(r=>setImmediate(r));
+ const flatten=n=>[n,...n.children.flatMap(flatten)];const buttons=()=>flatten(nodes.get("secretary-drafts"));
+ assert.ok(buttons().some(n=>n.textContent==="Full description"));assert.ok(buttons().some(n=>n.textContent.includes("One (2)")));
+ await buttons().find(n=>n.textContent==="Подтвердить").onclick();assert.equal(calls.filter(x=>x[0].endsWith("/approve")).length,0);
+ allow=false;await nodes.get("secretary-drafts-refresh").onclick();assert.equal(buttons().find(n=>n.textContent==="Подтвердить").disabled,true);
+ allow=true;await nodes.get("secretary-drafts-refresh").onclick();confirmed=true;await buttons().find(n=>n.textContent==="Подтвердить").onclick();
+ assert.equal(calls.filter(x=>x[0].endsWith("/approve")).length,1);assert.equal(calls.find(x=>x[0].endsWith("/approve"))[1].confirmed,true);
+ assert.ok(buttons().some(n=>n.textContent==="Состояние: Выполнено"));
+});

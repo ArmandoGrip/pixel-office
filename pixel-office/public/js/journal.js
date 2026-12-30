@@ -12,13 +12,19 @@ const JournalWindow=(()=>{
     const r=weekly.get(id);
     return "ROI "+(r?.roi==null?"—":num(r.roi)+"%"+(r.pending?"*":""));
   }
+  function utilizationLabel(r){
+    const u=r?.utilization;
+    if(u?.percent==null)return "—";
+    return num(u.percent)+"% · "+u.activeWorkDays+"/"+u.workDays+" раб. дн."+ (u.weekendDays?" · +"+u.weekendDays+" вых.":"");
+  }
+  const workerLabel=id=>label(id)+" · КИ 30 дн.: "+utilizationLabel(weekly.get(id));
   const tone=id=>weekly.get(id)?.roi>0?"#3c9766":weekly.get(id)?.roi<0?"#c34b4b":"#8c8b9b";
   function showError(text,scope="roi"){const e=$(scope+"-error");e.textContent=text||"";e.classList.toggle("hidden",!text);}
   function weeklyUpdate(rows){
     const next=new Map(rows.map(r=>[r.id,r]));
     if(JSON.stringify([...next])!==JSON.stringify([...weekly])){weekly=next;rev++;}
     const current=$("worker-roi").dataset.person;
-    if(current)$("worker-roi").textContent=label(current);
+    if(current)$("worker-roi").textContent=workerLabel(current);
   }
   async function refreshLabels(){
     if(!active)return;
@@ -34,7 +40,7 @@ const JournalWindow=(()=>{
   }
   function showWorker(p){
     const b=$("worker-roi");b.classList.toggle("hidden",!active);
-    b.dataset.person=p.id;b.textContent=label(p.id);
+    b.dataset.person=p.id;b.textContent=workerLabel(p.id);
     b.onclick=()=>{ // close the worker modal before opening another
       $("worker-dialog").close();openRanking(p.id);
     };
@@ -46,12 +52,12 @@ const JournalWindow=(()=>{
   }
   function ranking(rows){
     const wrap=el("div","journal-ranking-scroll"),table=el("table","journal-table"),head=el("thead"),tr=el("tr");
-    for(const text of ["Место","Сотрудник","ROI","Чистая ценность, $","Экономия, ч","Принято / оценено","Качество","Ожидают оценки"])tr.append(el("th","",text));
+    for(const text of ["Место","Сотрудник","ROI","Загрузка (30 дней)","Чистая ценность, $","Экономия, ч","Принято / оценено","Качество","Ожидают оценки"])tr.append(el("th","",text));
     head.append(tr);table.append(head);
     const body=el("tbody");
     for(const r of rows){
       const tr=el("tr"),v=r.roi==null?"—":num(r.roi)+"%"+(r.pending?"*":"");
-      [r.place?String(r.place):"—",r.name+(r.role?" · "+r.role:""),v,r.reviewed?num(r.net):"—",r.reviewed?num(r.hours):"—",r.accepted+" / "+r.reviewed,r.reviewed?num(r.accepted/r.reviewed*100)+"%":"—",String(r.pending)]
+      [r.place?String(r.place):"—",r.name+(r.role?" · "+r.role:""),v,utilizationLabel(r),r.reviewed?num(r.net):"—",r.reviewed?num(r.hours):"—",r.accepted+" / "+r.reviewed,r.reviewed?num(r.accepted/r.reviewed*100)+"%":"—",String(r.pending)]
         .forEach((value,i)=>tr.append(el("td",i===2?(r.roi>0?"journal-positive":r.roi<0?"journal-negative":""):"",value)));
       body.append(tr);
     }

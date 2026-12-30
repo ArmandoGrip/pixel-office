@@ -3,7 +3,7 @@
 "use strict";
 const SecretaryWindow=(()=>{
   const $=id=>document.getElementById(id);
-  const dialog=$("secretary-dialog"), tabs=["notes","today","register","settings"];
+  const dialog=$("secretary-dialog"), tabs=["notes","today","register","drafts","settings"];
   const el=(tag,cls="",value="")=>{const e=document.createElement(tag);e.className=cls;e.textContent=value;return e;};
   const date=v=>v?new Date(v).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
   const due=v=>v?new Date(v).toLocaleDateString("ru-RU"):"без срока";
@@ -27,6 +27,7 @@ const SecretaryWindow=(()=>{
       const r=await BossPanel.api("/secretary/state",{summary:!full});
       if(!active)return;
       updateSummary(r);
+      if(dialog.open&&tab==="drafts")void loadWrites();
       if(full){const changed=!data||data.checkedAt!==r.checkedAt||data.today!==r.today||JSON.stringify(data.notes)!==JSON.stringify(r.notes);data=r;if(changed)render();}
     }catch(e){if(dialog.open)showError(errorText(e));}
     finally{loading=false;}
@@ -39,6 +40,43 @@ const SecretaryWindow=(()=>{
     else if(dialog.open)dialog.close();
   }
   function showError(v){$("secretary-error").textContent=v||"";$("secretary-error").classList.toggle("hidden",!v);}
+  let writeState=null,writeLoading=false,writeAction=false;
+  async function loadWrites(fill=false){
+    if(writeLoading||writeAction)return;writeLoading=true;
+    try{
+      const latest=await BossPanel.api("/secretary/writes",{});
+      const changed=JSON.stringify(latest)!==JSON.stringify(writeState);writeState=latest;
+      if(fill&&tab==="settings")$("secretary-write-boards").value=latest.config.boardIds.join(", ");
+      if(tab==="drafts"&&(changed||fill))renderDrafts();
+      const n=latest.drafts.filter(d=>d.state==="pending").length;$("secretary-tab-drafts").textContent="Черновики"+(n?" ("+n+")":"");
+    }catch(e){if(dialog.open)showError(errorText(e));}finally{writeLoading=false;}
+  }
+  function renderDrafts(){
+    const body=$("secretary-drafts");body.replaceChildren();
+    if(!writeState?.drafts.length){body.append(el("p","win-note","Черновиков пока нет."));return;}
+    const names=a=>(a||[]).map(m=>m.name+" ("+m.id+")").join(", ")||"Без исполнителя";
+    for(const d of writeState.drafts){
+      const row=el("article","secretary-card");row.append(el("strong","",(d.action==="assign"?"Передача: ":"Создание: ")+d.name),
+        el("small","","Доска: "+d.board.name+" ("+d.board.id+")"),el("small","","Дата черновика: "+date(d.created)));
+      if(d.action==="assign")row.append(link({id:d.taskId,title:"Открыть текущую задачу"}),el("p","","Было: "+names(d.before)),el("p","","Станет: "+names(d.assignees)),el("small","","Статус: "+d.status));
+      else {row.append(el("p","secretary-draft-description",d.description||"Без описания"),el("p","","Исполнители: "+names(d.assignees)),el("small","","Статус: "+(d.status||"по умолчанию")+" · Приоритет: "+(d.priority||"по умолчанию")+" · Срок: "+(d.due||"не указан")+" · Теги: "+(d.tags?.join(", ")||"нет")));}
+      const state={pending:"Ожидает подтверждения",done:"Выполнено",rejected:"Отклонено",submitting:"Отправка началась; не повторять",unknown:"Результат не подтверждён. Проверьте ClickUp вручную, не отправляйте повторно."};
+      row.append(el("small","","Состояние: "+(state[d.state]||d.state)));
+      if(d.resultId)row.append(link({id:d.resultId,title:"Открыть в ClickUp"}));
+      if(d.state==="pending"){
+        const controls=el("div","secretary-controls"),approve=el("button","win-primary","Подтвердить"),reject=el("button","win-close","Отклонить");
+        approve.type=reject.type="button";approve.disabled=!writeState.config.boardIds.includes(d.board.id);if(approve.disabled)row.append(el("small","","Доступ к доске отозван."));
+        const act=async yes=>{
+          if(writeAction||yes&&!window.confirm("Подтвердить изменение в ClickUp?\n"+d.board.name+" — "+d.name))return;
+          writeAction=true;showError("");approve.disabled=reject.disabled=true;
+          try{await BossPanel.api("/secretary/writes/"+(yes?"approve":"reject"),{id:d.id,...(yes?{confirmed:true}:{})});}
+          catch(e){showError(errorText(e));}finally{writeAction=false;await loadWrites(true);}
+        };
+        approve.onclick=()=>act(true);reject.onclick=()=>act(false);controls.append(approve,reject);row.append(controls);
+      }
+      body.append(row);
+    }
+  }
   function selectTab(value){
     tab=value;limit=100;for(const name of tabs){
       $("secretary-"+name+"-pane").classList.toggle("hidden",name!==value);
@@ -46,6 +84,7 @@ const SecretaryWindow=(()=>{
     }
     $("secretary-title").textContent=value==="notes"?"Записки шефу · Секретарь":"Секретарь · ClickUp";
     if(value==="settings"&&summary)fillConfig(summary.config);
+    if(value==="settings"||value==="drafts")void loadWrites(true);
     if(data&&value!=="settings")render();
     void poll();
   }
@@ -128,6 +167,13 @@ const SecretaryWindow=(()=>{
   $("secretary-open").onclick=()=>open("notes");
   $("secretary-refresh").onclick=async()=>{showError("");try{updateSummary(await BossPanel.api("/secretary/refresh",{}));}catch(e){showError(errorText(e));}};
   $("secretary-read").onclick=async()=>{if(!data)return;try{updateSummary(await BossPanel.api("/secretary/read",{ids:data.notes.filter(n=>!n.read).map(n=>n.id)}));await poll();}catch(e){showError(errorText(e));}};
+  $("secretary-drafts-refresh").onclick=()=>loadWrites(true);
+  $("secretary-writes-config").onsubmit=async ev=>{
+    ev.preventDefault();showError("");
+    try{const boardIds=$("secretary-write-boards").value.split(/[\s,;]+/).filter(Boolean);if(!window.confirm("Сохранить разрешённые доски для изменения ClickUp?"))return;
+      await BossPanel.api("/secretary/writes/config",{boardIds});await loadWrites(true);showError("");}
+    catch(e){showError(errorText(e));}
+  };
   $("secretary-config").onsubmit=async ev=>{
     ev.preventDefault();showError("");
     const split=v=>v.split(/[\s,;]+/).filter(Boolean);
