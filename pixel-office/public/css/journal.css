@@ -17,7 +17,8 @@
 .journal-assessment input,.journal-assessment select{width:100%;min-width:0;box-sizing:border-box}
 .journal-assessment-title{grid-column:1/-1;font-weight:700}
 .journal-assessment .win-primary{width:auto;margin:0}
-#worker-roi{white-space:nowrap}
+#worker-roi{white-space:normal;max-width:min(360px,46vw);line-height:1.35}
+#worker-dialog .win-head{flex-wrap:wrap}
 
 .journal-total{font-weight:700;background:#e8e2f2;padding:10px 12px;border-radius:6px;margin:6px 0 10px}
 

@@ -35,3 +35,5 @@ auth/
 
 secretary-config.json
 secretary-state.json
+
+secretary-writes/
