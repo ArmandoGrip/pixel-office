@@ -23,7 +23,7 @@ Optional: [Google Docs and Sheets for the accounting employee](docs/GOOGLE_WORKS
 | The subagent produces output | A cloud bubble follows the employee and shows the latest message |
 | You click an employee | A window shows the result as formatted text, plus the task and complete output history |
 | The subagent completes its task | The employee queues at the Boss with a paper until you open the result, then goes to rest |
-| You click the picture behind the Boss | The task board lists tasks, their employees, and unread results |
+| You click the board in the development room | The task board lists tasks, their employees, and unread results |
 | An existing subagent receives more work | The employee is recalled to its desk |
 | The task fails, pauses, or is interrupted | The employee discards the documents, returns to the desk, and enters a red failed state |
 | More than six subagents are active | Additional employees wait near the entrance with briefcases |
@@ -165,7 +165,7 @@ With `--tasks` the office always has a team: a secretary at the entrance and
 employees in their own offices. Subagents still come and go in the development room.
 
 - The sample team is a secretary, a system administrator, a project manager,
-  a technical architect, DevOps, cyber security, an analyst, an accountant, and three people in marketing. Edit names, roles, and instructions with the "Команда"
+  a technical architect, DevOps, cyber security, an analyst, an accountant, and three people in marketing. Edit names, roles, and instructions with the archivist’s clipboard opening the "Команда"
   button; 16 places (twelve in the common office, the accountant's room, three in marketing), stored in `~/.pixel-office/team.json` (`--team-file`).
 - An idle employee starts no Claude process and spends nothing.
 - Click an employee to give a task directly, or give it to the boss, who knows the
@@ -187,18 +187,17 @@ QA and UX/UI design have permanent desks behind two rows of temporary desks in t
 
 ### Project rooms
 
-In `--tasks` mode, open **Проекты → Новый проект** to create a named room with a
+In `--tasks` mode, click the checklist on the Project Manager’s desk to create a named room with a
 project lead and 1–12 dedicated employees, plus a shirt colour. There can be up
 to eight rooms. Rooms become square departments of the same building along the shared central
 hallway, with a ready empty room beside them until the limit is reached.
 The map fills the viewport. Navigate with the mouse wheel (zoom at cursor),
 WASD/arrow keys, edge scrolling (toggleable), left/middle-button dragging and the
-clickable minimap. Hide the navigation panel with its × or the **Мини-карта** toolbar
-button, and restore it from the toolbar; the choice persists in the browser.
+clickable minimap. Hide the navigation panel with its × or the bottom-left minimap icon,
+and restore it using the same icon; the choice persists in the browser.
 **Весь офис** fits the complete plan, and **На весь экран**
 enters fullscreen. Select a room for its detailed view; the common office button
-returns to the map. Click a person to assign an individual task; the project-task button preselects
-that room's team for the boss. Temporary project subagents appear in that room
+returns to the map. Click a person to assign an individual task; click the boss and select a project to assign a team task. Temporary project subagents appear in that room
 as well. The project lead is a real permanent employee who can take planning
 and coordination assignments. The existing task folder, permission modes and
 parallelism limit still apply.
@@ -232,7 +231,7 @@ and diagrams in `~/.pixel-office/archive` (`--archive FOLDER`), outside the proj
 
 - Agents search it before work and save what other tasks can use, in the read-only mode
   too. They reach it only through the tools of `server/archive-mcp.mjs` and cannot delete.
-- Open it with the "Архив" button or the bookshelf next to the boss: search, view, add
+- Open it with the bookshelf in the archivist’s room: search, view, add
   files up to 25 MB, delete. Files can also be put straight into the folder.
 - Replaced (up to 50 versions per document) and deleted files stay in `.history` and can
   be restored in the same window. Changes made outside the office are not recorded there.
@@ -267,7 +266,7 @@ for later tasks. The read-only mode is enough for that.
 
 ### Reports: tokens spent
 
-With `--tasks` a click on the folder on the secretary's desk, or the "Отчёты" button, shows
+With `--tasks` a click on the folder on the secretary's desk shows
 how many tokens were spent, by whom (the boss, each permanent employee, temporary
 subagents), on which model, and on which task, for today, 7 days, 30 days, or all time.
 

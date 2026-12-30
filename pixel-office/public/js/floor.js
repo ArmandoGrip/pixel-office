@@ -25,16 +25,16 @@ const LAYOUT = {
     ...[576,666,756,846,936,1026,1116].flatMap(y=>[{x:1240,y},{x:1320,y}]),
     ...[846,936,1026,1116].map(y=>({x:1100,y})),
   ],
-  // the picture on the wall behind the boss opens the task board
-  board: { x: 952, bottom: 120, w: 100, h: 76 },
+  // freestanding task board in the development room, between workstations
+  board: { x: 335, bottom: 710, w: 100, h: 76 },
   // the existing framed award opens the weekly ROI ranking
   award: { x: 862, bottom: 124, w: 66, h: 84 },
   // the bookshelf next to the boss opens the knowledge archive, the others the closed
   // sections of their departments (server/sections.mjs)
   archives: [
-    { section: "", x: 2380, bottom: 262, w: 116, h: 223 },
-    { section: "accounting", x: 2242, bottom: 262, w: 116, h: 223 },
-    { section: "marketing", x: 2694, bottom: 1202, w: 116, h: 223 },
+    { section: "", label:"АРХИВ", x: 2380, bottom: 262, w: 116, h: 223 },
+    { section: "accounting", label:"ФАЙЛЫ", x: 2242, bottom: 262, w: 116, h: 223 },
+    { section: "marketing", label:"МАТЕРИАЛЫ", x: 2694, bottom: 1202, w: 116, h: 223 },
   ],
   cabinetSlots:[{x:2530,bottom:262,w:116,h:223},{x:2680,bottom:262,w:116,h:223}],
   // the folder on the secretary's desk opens the reports about spent tokens
@@ -102,7 +102,7 @@ const LAYOUT = {
     {x:2080,y:1080,kind:"coffee"},{x:2180,y:1080,kind:"coffee"},{x:2280,y:1080,kind:"coffee"},
   ],
   trashBins: [
-    {x:335,y:740},{x:665,y:740},{x:2728,y:975},
+    {x:405,y:740},{x:665,y:740},{x:2728,y:975},
     ...[32, 302, 572, 1332, 1572, 1812, 2052].map(x => ({ x, y: 345 })),
     {x:120,y:1080},{x:540,y:1080},{x:1500,y:775},{x:2040,y:775},{x:2665,y:409},
   ],
@@ -155,6 +155,7 @@ const route = (() => {
     else block(w.x - BODY - 6, w.y0 - LAYOUT.wallHeight, w.x + BODY + 6, w.y1 + 10);
   }
   for (const [, x, y, half, depth] of LAYOUT.furniture) if (half) block(x - half - BODY, y - depth, x + half + BODY, y + 8);
+  const b=LAYOUT.board;block(b.x-b.w/2-BODY,b.bottom-12,b.x+b.w/2+BODY,b.bottom+15);
   for(const a of LAYOUT.cabinetSlots)block(a.x-a.w/2-BODY,a.bottom-60,a.x+a.w/2+BODY,a.bottom+8);
   for (const d of [...LAYOUT.desks, ...LAYOUT.staffDesks]) block(d.x - 82 - BODY, d.y - 70, d.x + 82 + BODY, d.y - 6);
   block(LAYOUT.boss.x - 190, 150, LAYOUT.boss.x + 190, LAYOUT.boss.deskBottom + 10);

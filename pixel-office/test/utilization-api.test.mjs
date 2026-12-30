@@ -23,7 +23,7 @@ test("the authenticated live journal routes expose cached actual utilization wit
   await fs.mkdir(path.join(archive,".journal"),{recursive:true});await fs.mkdir(path.join(archive,".usage"),{recursive:true});
   await fs.writeFile(path.join(archive,".journal",task+".json"),JSON.stringify({
     id:task,no:1,title:"Synthetic finished task",createdAt:+when-60000,endedAt:+when,projectId:"",
-    project:"Common",people:[qa],reviews:[],revision:0,status:"done"
+    project:"Common",people:[qa],reviews:[],revision:0,decisionRequired:true,status:"done"
   }));
   // This is the persisted synthetic usage format existing installations already use.
   await fs.writeFile(path.join(archive,".usage",session+".json"),JSON.stringify({
@@ -55,6 +55,29 @@ test("the authenticated live journal routes expose cached actual utilization wit
   assert.deepEqual(m,full.ranking.find(r=>r.id==="st-qa").utilization);
   assert.equal(summary.entries,undefined);
   assert.equal(summary.ranking.find(r=>r.id==="st-designer").utilization.percent,0);
+  assert.equal((await request("/journal/person",{person:"st-qa"},{Cookie:""})).status,401);
+  assert.equal((await request("/journal/person",{person:"st-qa"},{Origin:"https://foreign.example"})).status,403);
+  const own=await(await request("/journal/person",{person:"st-qa"})).json();
+  assert.equal(own.person.id,"st-qa");assert.deepEqual(own.utilization,m);
+  assert.equal(own.entries.length,1);assert.equal(own.entries[0].tokens,15);assert.equal(own.entries[0].review,null);
+  assert.equal(own.entries[0].people,undefined);assert.equal(own.ranking,undefined);
+  assert.equal((await request("/journal/person",{person:"nonexistent"})).status,404);
   const ledger=await(await request("/journal/tasks",{days:0})).json();
   assert.equal(ledger.ranking,undefined);assert.equal(ledger.entries[0].utilization,undefined);
+  assert.equal(ledger.entries[0].outcome,"awaiting_review");
+  assert.equal((await request("/payroll",{},{Cookie:""})).status,401);
+  assert.equal((await request("/payroll/save",{},{Origin:"https://foreign.example"})).status,403);
+  const payroll=await(await request("/payroll",{})).json();assert.equal(payroll.hoursPerMonth,176);
+  const salary={version:payroll.version,salaries:[{id:"st-qa",monthly:5280}]};
+  const saved=await(await request("/payroll/save",salary)).json();assert.equal(saved.people.find(p=>p.id==="st-qa").hourlyRate,30);
+  assert.equal((await request("/payroll/save",salary)).status,409);
+  const decision={id:task,version:ledger.entries[0].decisionVersion,decision:"accepted"};
+  const accepted=await(await request("/journal/decide",decision)).json();assert.equal(accepted.outcome,"accepted");
+  assert.ok(accepted.decisionAt>0);assert.equal((await request("/journal/decide",decision)).status,409);
+  const assessed=await request("/journal/assess",{id:task,revision:accepted.decisionVersion,person:"st-qa",decision:"accepted",baselineHours:20,reviewHours:5,aiCost:100});
+  assert.equal(assessed.status,200);assert.equal((await assessed.json()).reviews[0].hourlyRate,30);
+  const rated=await(await request("/journal/person",{person:"st-qa"})).json();assert.equal(rated.allTime.roi,140);assert.equal(rated.entries[0].outcome,"accepted");
+  assert.doesNotMatch(JSON.stringify(rated),/5280/);
+  const tasksOnly=await(await request("/journal/tasks",{days:0})).json();assert.equal(tasksOnly.entries[0].decisionAt,accepted.decisionAt);assert.doesNotMatch(JSON.stringify(tasksOnly),/hourlyRate|aiCost|5280|reviews/);
+  const archiveList=await(await request("/archive/list",{})).json();assert.doesNotMatch(JSON.stringify(archiveList),/payroll.json/);
 });

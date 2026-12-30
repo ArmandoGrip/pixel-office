@@ -56,10 +56,9 @@ const ProjectRooms = (() => {
     if (key === shape) return;
     shape = key;
     $("project-edit").classList.toggle("hidden", !project);
-    $("project-task").classList.toggle("hidden", !project);
     $("project-remove").classList.toggle("hidden", !project);
     if (!project) {
-      room.replaceChildren(html("h2", "project-room-name", "Проекты"), html("p", "project-empty", "Создайте отдельную комнату, выберите руководителя, количество сотрудников и цвет их футболок."));
+      room.replaceChildren(html("h2", "project-room-name", "Проекты"), html("p", "project-empty", "Новый проект создаётся через планшет Project Manager в общем офисе."));
       return;
     }
     const header = html("header", "project-room-header");
@@ -180,19 +179,15 @@ const ProjectRooms = (() => {
   function snapshot(s) {
     projects = s.projects || []; enabled = !!s.tasks;
     ProjectMap.sync(projects);
-    $("projects-open").classList.toggle("hidden", !enabled);
     if (!enabled) { home(); return; }
     if (!projects.some(p => p.id === current)) current = projects[0]?.id || "";
     menu();
     refresh();
   }
   setupDialog(dialog, $("project-close"));
-  $("projects-open").onclick = () => show();
   $("project-home").onclick = home;
   select.onchange = () => { current = select.value; shape = ""; refresh(); };
-  $("project-create").onclick = () => openEditor();
   $("project-edit").onclick = () => openEditor(current);
-  $("project-task").onclick = () => BossPanel.open(current);
   $("project-remove").onclick = openRemoval;
-  return { snapshot, refresh, show, spriteUrl, create(){if(enabled&&projects.length<8)openEditor();}, onMapFocus(fn) { mapFocus = fn; } };
+  return { snapshot, refresh, show, spriteUrl, canCreate:()=>enabled&&projects.length<8, create(){if(enabled&&projects.length<8)openEditor();}, onMapFocus(fn) { mapFocus = fn; } };
 })();

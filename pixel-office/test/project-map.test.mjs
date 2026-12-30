@@ -9,7 +9,7 @@ function harness() {
   const people = { all: new Map(), isSeen:p=>p.seen===true, status:p=>[p.state,""] };
   const draws=[];
   // Mock only drawing APIs; the production geometry, hit test and draw code are executed.
-  const context = vm.createContext({JournalWindow:{enabled:()=>true,label:()=>"ROI —",tone:()=>"#8c8b9b"},People:people,TaskBoard:{latest:()=>1},LAYOUT:base,
+  const context = vm.createContext({JournalWindow:{enabled:()=>true,metricsLabel:()=>"ROI — · КИ —",tone:()=>"#8c8b9b"},People:people,TaskBoard:{latest:()=>1},LAYOUT:base,
     Scene:{planks:(ctx,x,y,w,h)=>draws.push({floor:{x,y,w,h}}),wall:(ctx,w)=>draws.push({wall:w}),sign:(ctx,x,y,label)=>draws.push({label,x,y}),entrance:(ctx,x,y)=>draws.push({entrance:{x,y}})},
     SPRITES:{draw:(ctx,sprite,x,y)=>draws.push({sprite,x,y})}, ProjectRooms:{spriteUrl:()=>new Promise(()=>{})} });
   vm.runInContext(fs.readFileSync(new URL("../public/js/workstations.js",import.meta.url),"utf8"),context);
@@ -41,8 +41,7 @@ test("empty, one and eight rooms form rows on a continuous central corridor",()=
       if(slot.empty){
         assert.equal(slot.seats.length,0);
         const hit=map.find(slot.x+slot.w/2,slot.y+slot.h/2,world);
-        if(slot.available){assert.equal(hit.empty,true);assert.equal(hit.slot,n);}
-        else assert.equal(hit,null);
+        assert.equal(hit,null);
       }
     }
     for(const [i,room] of world.rooms.entries()){
@@ -86,13 +85,13 @@ test("temporary agents occupy the project's lobby and rendering keeps real room 
   for(const s of room.lobby)assert.equal(map.find(s.x,s.y,world).person,s.person.id);
   map.draw(ctx,100,world);
   assert.ok(draws.some(d=>d.label===p.name));
-  assert.ok(draws.some(d=>d.label==="ROI —"));
+  assert.ok(draws.some(d=>d.label==="ROI — · КИ —"));
   assert.ok(draws.some(d=>d.sprite==="desk_manager"));
   assert.ok(draws.some(d=>d.sprite==="desk_general"));
   assert.ok(draws.some(d=>d.label==="РУКОВОДИТЕЛЬ"));
   assert.ok(draws.some(d=>d.label==="Коридор"));
   assert.ok(draws.some(d=>d.label==="Свободная комната"));
-  assert.ok(draws.some(d=>d.label==="+ Новый проект"));
+  assert.ok(draws.some(d=>d.label==="Создайте проект у PM в общем офисе"));
   assert.equal(draws.find(d=>d.floor).floor.w,base.W);
   assert.ok(draws.some(d=>d.floor?.y===base.H));
   assert.ok(draws.some(d=>d.entrance?.y===world.H));

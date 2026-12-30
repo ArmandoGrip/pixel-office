@@ -4,17 +4,24 @@ import fs from "node:fs";
 import path from "node:path";
 import crypto from "node:crypto";
 import { hasSecret } from "./archive.mjs";
+import { createPayroll } from "./payroll.mjs";
 
 const UUID=/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/;
 const FINAL=new Set(["done","failed","stopped","interrupted"]);
 const clean=(s,n=240)=>hasSecret(String(s||""))?"[скрыто]":String(s||"").replace(/\s+/g," ").trim().slice(0,n);
 const currencyRound=n=>Math.round(n*100)/100;
+const NUMBERS=["baselineHours","reviewHours","hourlyRate","aiCost"];
+const numeric=v=>typeof v==="number"&&Number.isFinite(v)&&v>=0;
+const outcome=e=>FINAL.has(e.status)?e.taskDecision?.decision||"awaiting_review":"in_progress";
+const lifecycle=e=>({outcome:outcome(e),startedAt:e.startedAt??null,decisionAt:FINAL.has(e.status)?e.taskDecision?.at??null:null});
+const effectiveReview=(e,r)=>r&&e.taskDecision?.decision==="rejected"&&r.decision==="accepted"?{...r,decision:"rejected"}:r;
+const reviewOf=(e,id)=>effectiveReview(e,e.reviews.find(r=>r.person===id)||null);
 export class JournalError extends Error { constructor(status,message){super(message);this.status=status;} }
 
 export function metrics(items) {
   let reviewed=0,accepted=0,value=0,cost=0,hours=0;
   for(const a of items){
-    if(!a || !["accepted","rejected"].includes(a.decision))continue;
+    if(!a || !["accepted","rejected"].includes(a.decision)||!NUMBERS.every(k=>numeric(a[k])))continue;
     reviewed++;
     const ok=a.decision==="accepted";
     if(ok){accepted++;value+=a.baselineHours*a.hourlyRate;}
@@ -59,6 +66,7 @@ export function createJournal({archiveRoot,team,now=Date.now}){
   fs.mkdirSync(dir,{recursive:true,mode:0o700});
   if(fs.lstatSync(dir).isSymbolicLink()||!fs.statSync(dir).isDirectory())throw new Error("Invalid journal directory");
   const entries=new Map();
+  const payroll=createPayroll({dir,team,now});
   function save(e){
     const file=path.join(dir,e.id+".json"),tmp=file+"."+crypto.randomUUID()+".tmp";
     try {fs.writeFileSync(tmp,JSON.stringify(e),{mode:0o600,flag:"wx"});fs.renameSync(tmp,file);}finally{fs.rmSync(tmp,{force:true});}
@@ -88,13 +96,25 @@ export function createJournal({archiveRoot,team,now=Date.now}){
     if(!task.journalId)task.journalId=crypto.randomUUID();
     const old=entries.get(task.journalId);
     const e=old?structuredClone(old):{id:task.journalId,no:task.n,title:clean(task.task)||"Задача",createdAt:now(),projectId:task.projectId||"",
-      project:clean(team.project(task.projectId)?.name||"Общий офис",100),people:[],reviews:[],revision:0,endedAt:null,status:"waiting"};
+      project:clean(team.project(task.projectId)?.name||"Общий офис",100),people:[],reviews:[],revision:0,decisionRequired:true,endedAt:null,status:"waiting"};
     addPeople(e,[...(task.staff?[task.staff]:["boss"]),...(task.team||[])],extra);
-    if(reopen){e.revision++;e.reviews=e.reviews.map(r=>({...r,decision:"pending",previousDecision:r.decision}));}
+    if(reopen){
+      e.revision++;e.reviews=e.reviews.map(r=>({...r,decision:"pending",previousDecision:r.decision}));
+      if(e.taskDecision)e.previousTaskDecision=e.taskDecision;
+      e.taskDecision=null;
+    }
     e.status=active?(task.status==="waiting"?"waiting":"running"):task.status;
+    if(e.status==="running"&&e.startedAt==null)e.startedAt=now();
     e.endedAt=FINAL.has(e.status)?task.endedAt||now():null;
     if(!old||JSON.stringify(e)!==JSON.stringify(old))save(e);
     return e.id;
+  }
+  function assessmentRate(e,id){
+    const old=e.reviews.find(r=>r.person===id);
+    // Keep an existing hourly-rate snapshot when editing the same review.
+    // Rework creates a fresh assessment: it may use the current payroll rate.
+    if(old&&old.decision!=="pending"&&old.previousDecision==null&&numeric(old.hourlyRate))return {hourlyRate:old.hourlyRate,rateSource:old.rateSource||"manual",salaryAt:old.salaryAt??null};
+    return payroll.rate(id);
   }
   function assess(body){
     const e=entries.get(body?.id);
@@ -103,31 +123,65 @@ export function createJournal({archiveRoot,team,now=Date.now}){
     if(body.revision!==e.revision)throw new JournalError(409,"Задача изменилась, обновите журнал");
     if(!e.people.some(p=>p.id===body.person))throw new JournalError(400,"Сотрудник не участвовал в задаче");
     if(!["accepted","rejected","pending"].includes(body.decision)||body.decision==="accepted"&&e.status!=="done")throw new JournalError(400,"Результат не может быть принят");
+    if(e.decisionRequired&&!e.taskDecision&&body.decision!=="pending")throw new JournalError(409,"Сначала примите или отклоните задачу в журнале");
+    if(outcome(e)==="rejected"&&body.decision==="accepted")throw new JournalError(400,"Отклонённая задача не создаёт принятую ценность");
+    const rate=assessmentRate(e,body.person);
     const nums={};
-    for(const key of ["baselineHours","reviewHours","hourlyRate","aiCost"]){
-      const v=body[key];
+    for(const key of NUMBERS){
+      const v=key==="hourlyRate"&&rate?rate.hourlyRate:body[key];
       if(body.decision==="pending"&&(v===null||v===undefined)){nums[key]=null;continue;}
       if(typeof v!=="number"||!Number.isFinite(v)||v<0||v>1e6)throw new JournalError(400,"Заполните все четыре числовых поля (неотрицательные значения)");
       nums[key]=currencyRound(v);
     }
+    const actual=body.actualHours===undefined?e.reviews.find(r=>r.person===body.person)?.actualHours??null:body.actualHours;
+    if(actual!==null&&(!numeric(actual)||actual>1e6))throw new JournalError(400,"Укажите корректные часы выполнения");
     const next=structuredClone(e);
     next.reviews=next.reviews.filter(r=>r.person!==body.person);
-    next.reviews.push({person:body.person,decision:body.decision,...nums,at:now()});
+    next.reviews.push({person:body.person,decision:body.decision,...nums,actualHours:actual===null?null:currencyRound(actual),rateSource:rate?.rateSource||"manual",salaryAt:rate?.salaryAt??null,at:now()});
     // Optimistic version covers simultaneous reviewers as well as a re-open.
     next.revision++;
     save(next);
     return next;
   }
+  function decide(body){
+    const e=entries.get(body?.id);
+    if(!e)throw new JournalError(404,"Задача не найдена в журнале");
+    if(body.version!==e.revision)throw new JournalError(409,"Задача изменилась, обновите журнал");
+    if(!FINAL.has(e.status))throw new JournalError(409,"Сначала дождитесь окончания работы");
+    if(!["accepted","rejected"].includes(body.decision)||body.decision==="accepted"&&e.status!=="done")throw new JournalError(400,"Результат не может быть принят");
+    if(e.taskDecision)throw new JournalError(409,"Решение уже зафиксировано. Для повторной оценки сначала отправьте задачу на доработку.");
+    const next=structuredClone(e);next.taskDecision={decision:body.decision,at:now()};next.revision++;save(next);return taskMeta(next);
+  }
+  function taskMeta(e){
+    const recorded=e.reviews.filter(r=>numeric(r.actualHours));
+    return {id:e.id,no:e.no,title:e.title,projectId:e.projectId,project:e.project,people:e.people,createdAt:e.createdAt,endedAt:e.endedAt,status:e.status,...lifecycle(e),decisionVersion:e.revision,
+      effortHours:recorded.length?currencyRound(recorded.reduce((n,r)=>n+r.actualHours,0)):null,effortRecorded:recorded.length};
+  }
+  function taskReport({days=0}={}){
+    if(![0,7,30].includes(days))throw new JournalError(400,"Неизвестный период");
+    const from=new Date(now());from.setHours(0,0,0,0);if(days)from.setDate(from.getDate()-(days-1));
+    // Keep even overdue unreviewed results visible until the owner decides.
+    const rows=[...entries.values()].filter(e=>!days||["in_progress","awaiting_review"].includes(outcome(e))||(e.taskDecision?.at||e.endedAt||e.createdAt)>=+from);
+    const order={awaiting_review:0,in_progress:1,accepted:2,rejected:2};
+    return {days,entries:rows.sort((a,b)=>order[outcome(a)]-order[outcome(b)]||b.createdAt-a.createdAt).map(taskMeta)};
+  }
+  function assessmentTask(id){
+    const e=entries.get(id);
+    if(!e)throw new JournalError(404,"Задача не найдена в журнале");
+    if(!FINAL.has(e.status)||e.decisionRequired&&!e.taskDecision)throw new JournalError(409,"Сначала примите или отклоните задачу");
+    return {...e,...lifecycle(e),rates:Object.fromEntries(e.people.map(p=>[p.id,assessmentRate(e,p.id)])),
+      taskROI:{...metrics(e.reviews.map(r=>effectiveReview(e,r))),participants:e.people.length}};
+  }
   function report({days=7,usage=[]}={}){
     if(![0,7,30].includes(days))throw new JournalError(400,"Неизвестный период");
     const from=new Date(now());from.setHours(0,0,0,0);if(days)from.setDate(from.getDate()-(days-1));
-    const selected=[...entries.values()].filter(e=>!days||!FINAL.has(e.status)||(e.endedAt||e.createdAt)>=+from).sort((a,b)=>b.createdAt-a.createdAt);
+    const selected=[...entries.values()].filter(e=>!days||!FINAL.has(e.status)||(e.taskDecision?.at||e.endedAt||e.createdAt)>=+from).sort((a,b)=>b.createdAt-a.createdAt);
     const all=new Map(team.list().map(m=>["st-"+m.id,person("st-"+m.id)]));all.set("boss",person("boss"));
     const groups=new Map();
     for(const e of selected)for(const p of e.people){
       if(!all.has(p.id))all.set(p.id,p);
       if(!groups.has(p.id))groups.set(p.id,[]);
-      if(FINAL.has(e.status))groups.get(p.id).push(e.reviews.find(r=>r.person===p.id)||null);
+      if(FINAL.has(e.status))groups.get(p.id).push(reviewOf(e,p.id));
     }
     const utilization=monthlyUtilization(entries,usage,now());
     const ranking=[...all.values()].map(p=>{
@@ -136,7 +190,38 @@ export function createJournal({archiveRoot,team,now=Date.now}){
     }).sort((a,b)=>Number(b.rankable)-Number(a.rankable)||(b.roi??-Infinity)-(a.roi??-Infinity)||b.net-a.net||a.name.localeCompare(b.name));
     const tokens=new Map();
     for(const r of usage){const t=tokens.get(r.task)||0;tokens.set(r.task,t+r.input+r.output+r.cacheRead+r.cacheWrite);}
-    return {days,ranking,entries:selected.map(e=>({...e,tokens:tokens.get(e.id)??null}))};
+    return {days,ranking,entries:selected.map(e=>({...e,...lifecycle(e),tokens:tokens.get(e.id)??null,
+      rates:Object.fromEntries(e.people.map(p=>[p.id,assessmentRate(e,p.id)])),
+      taskROI:{...metrics(e.reviews.map(r=>effectiveReview(e,r))),participants:e.people.length}}))};
   }
-  return {sync,assess,report};
+  /** A dedicated owner-only projection for one employee. Never return other
+   * participants, reviews, transcripts, or aggregate tokens from shared tasks. */
+  function personReport(id,{usage=[]}={}){
+    if(typeof id!=="string"||!id||id.length>120)throw new JournalError(400,"Укажите сотрудника");
+    const own=[...entries.values()].filter(e=>e.people.some(p=>p.id===id)).sort((a,b)=>(b.endedAt||b.createdAt)-(a.endedAt||a.createdAt));
+    const known=id==="boss"||id.startsWith("st-")&&team.get(id.slice(3));
+    if(!known&&!own.length)throw new JournalError(404,"Сотрудник не найден");
+    const identity=known?person(id):own[0].people.find(p=>p.id===id);
+    const from=new Date(now());from.setHours(0,0,0,0);from.setDate(from.getDate()-6);
+    function summary(items){
+      const ended=items.filter(e=>FINAL.has(e.status)),m=metrics(ended.map(e=>reviewOf(e,id)));
+      return {...m,total:ended.length,pending:ended.length-m.reviewed,done:ended.filter(e=>e.status==="done").length,
+        taskAccepted:items.filter(e=>outcome(e)==="accepted").length,taskRejected:items.filter(e=>outcome(e)==="rejected").length,awaitingDecision:items.filter(e=>outcome(e)==="awaiting_review").length,
+        unsuccessful:ended.filter(e=>e.status!=="done").length,active:items.length-ended.length};
+    }
+    const tokens=new Map(),ownIds=new Set(own.map(e=>e.id));
+    for(const row of usage){
+      if(row.who!==id||!ownIds.has(row.task))continue;
+      const n=[row.input,row.output,row.cacheRead,row.cacheWrite].reduce((sum,v)=>sum+(typeof v==="number"&&Number.isFinite(v)&&v>0?v:0),0);
+      if(n>0)tokens.set(row.task,(tokens.get(row.task)||0)+n);
+    }
+    return {person:identity,weekly:summary(own.filter(e=>!FINAL.has(e.status)||(e.taskDecision?.at||e.endedAt||e.createdAt)>=+from)),allTime:summary(own),
+      utilization:monthlyUtilization(entries,usage,now())(id),entries:own.map(e=>{
+        const assessment=reviewOf(e,id),review=assessment?
+          Object.fromEntries(["decision","baselineHours","reviewHours","hourlyRate","aiCost","actualHours","at","previousDecision","rateSource"].map(key=>[key,assessment[key]??null])):null;
+        return {id:e.id,no:e.no,title:clean(e.title)||"Задача",project:clean(e.project,100),status:e.status,createdAt:e.createdAt,endedAt:e.endedAt,...lifecycle(e),
+          tokens:tokens.get(e.id)??null,review};
+      })};
+  }
+  return {sync,assess,report,personReport,decide,taskReport,assessmentTask,payroll,taskState:id=>{const e=entries.get(id);return e?taskMeta(e):null;}};
 }

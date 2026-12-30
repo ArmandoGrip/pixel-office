@@ -46,7 +46,7 @@ const ArchiveWindow = (() => {
     const nodes = [...sections].flatMap(([name, docs]) => [el("h3", "", name || "Без раздела"),
       ...docs.map(d => entry(d.path, d.lines ? d.lines.map(l => l.text) : [[when(d.changed), d.by].filter(Boolean).join(" · ")], () => open(d.path)))]);
     const searching = !!$("archive-query").value.trim();
-    if (!items.length) nodes.push(el("p", "win-note", searching ? "Ничего не найдено." : "Архив пока пуст. Добавьте файлы или дайте сотруднику задачу: полезное он запишет сам."));
+    if (!items.length) nodes.push(el("p", "win-note", searching ? "Ничего не найдено." : "Документов пока нет. Добавьте файлы или дайте сотруднику задачу: полезное он запишет сам."));
     if (deleted.length && !searching) {
       const box = el("details");
       box.append(el("summary", "", `Удалённые (${deleted.length})`), ...deleted.map(d => {
@@ -150,7 +150,9 @@ const ArchiveWindow = (() => {
   function show(id = "",selectedCabinet=null) {
     contextId++;asked++;cabinet=selectedCabinet;
     section = selectedCabinet?null:BossPanel.rooms().find(r => r.id && r.id === id) || null;
-    $("archive-title").textContent=selectedCabinet?"Шкаф: "+selectedCabinet.name:section?`Архив: ${section.title}`:"Архив знаний";
+    $("archive-query").placeholder=section?.id==="accounting"?"Найти в файлах":section?.id==="marketing"?"Найти в материалах":"Найти в архиве";
+    $("archive-query").setAttribute("aria-label",$("archive-query").placeholder);
+    $("archive-title").textContent=selectedCabinet?"Шкаф: "+selectedCabinet.name:section?(section.id==="accounting"?"Файлы · Бухгалтерия":section.id==="marketing"?"Материалы · Маркетинг":section.title):"Архив знаний";
     $("archive-cabinets-back").classList.toggle("hidden",!selectedCabinet);
     $("archive-section").value=section?section.folder:"";
     $("archive-who").textContent=selectedCabinet
@@ -163,6 +165,5 @@ const ArchiveWindow = (() => {
     load();
   }
   $("archive-cabinets-back").onclick=()=>{dialog.close();ProjectArchiveWindow.open();};
-  $("archive-open").onclick = () => show();
   return { open: show, openCabinet:selected=>show("",selected), /** somebody finished: there may be new documents */ refresh() { if (dialog.open) load(); } };
 })();

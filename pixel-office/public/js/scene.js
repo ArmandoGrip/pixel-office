@@ -68,16 +68,19 @@ class Scene {
     for (const x of windows) SPRITES.draw(ctx, "window", x, 138);
     SPRITES.draw(ctx, "certificate", LAYOUT.award.x, LAYOUT.award.bottom);
     const b = LAYOUT.board;
-    SPRITES.draw(ctx, "chart", b.x, b.bottom);
-    ctx.fillStyle = gradient(0, b.bottom + 2, 0, b.bottom + 17, "#f6d077", "#dfa63a");
+    ctx.save();ctx.strokeStyle="#836950";ctx.lineWidth=7;ctx.lineCap="round";
+    for(const dx of [-35,35]){ctx.beginPath();ctx.moveTo(b.x+dx,b.bottom-24);ctx.lineTo(b.x+dx*1.12,b.bottom+8);ctx.stroke();}
+    ctx.restore();
+    SPRITES.draw(ctx, "chart", b.x, b.bottom-10);
+    ctx.fillStyle = gradient(0, b.bottom + 10, 0, b.bottom + 25, "#f6d077", "#dfa63a");
     ctx.beginPath();
-    ctx.roundRect(b.x - 38, b.bottom + 2, 76, 15, 5);
+    ctx.roundRect(b.x - 38, b.bottom + 10, 76, 15, 5);
     ctx.fill();
     ctx.fillStyle = "#3a2c3c";
     ctx.font = "bold 11px 'Segoe UI','Helvetica Neue',sans-serif";
     ctx.textAlign = "center";
     ctx.textBaseline = "middle";
-    ctx.fillText("ЗАДАЧИ", b.x, b.bottom + 10);
+    ctx.fillText("ЗАДАЧИ", b.x, b.bottom + 18);
     ctx.textAlign = "start";
     ctx.textBaseline = "alphabetic";
     SPRITES.draw(ctx, "clock", LAYOUT.boss.x+110, 92);
@@ -170,7 +173,7 @@ class Scene {
 
   hitBoard(x, y) {
     const b = LAYOUT.board;
-    return Math.abs(x - b.x) <= b.w / 2 + 4 && y >= b.bottom - b.h - 4 && y <= b.bottom + 20;
+    return Math.abs(x - b.x) <= b.w / 2 + 4 && y >= b.bottom - b.h - 14 && y <= b.bottom + 25;
   }
 
   hitAward(x,y) {
@@ -190,7 +193,7 @@ class Scene {
       ctx.lineWidth = 3;
       ctx.beginPath(); ctx.roundRect(a.x - a.w / 2, a.bottom - a.h, a.w, a.h, 8); ctx.stroke();
     }
-    Scene.sign(ctx, a.x, a.bottom - a.h + 2, "АРХИВ");
+    Scene.sign(ctx, a.x, a.bottom - a.h + 2, a.label || "АРХИВ");
   }
 
   hitReports(x, y) {
@@ -215,7 +218,7 @@ class Scene {
     if(this.extended!==extended){this.extended=extended;this.built=false;}
     if (!this.built) this.build();
     ctx.drawImage(this.layer, 0, 0, LAYOUT.W, LAYOUT.H);
-    const b = LAYOUT.board, top = b.bottom - b.h;
+    const b = LAYOUT.board, top = b.bottom - b.h - 10;
     ctx.save();
     if(roi){
       const a=LAYOUT.award;
@@ -227,7 +230,7 @@ class Scene {
       ctx.strokeStyle = "#f0bd4a";
       ctx.lineWidth = 3;
       ctx.beginPath();
-      ctx.roundRect(b.x - b.w / 2 - 2, top - 2, b.w + 4, b.h + 4, 8);
+      ctx.roundRect(b.x - b.w / 2 - 2, top - 2, b.w + 4, b.h + 30, 8);
       ctx.stroke();
     }
     if (unread) {

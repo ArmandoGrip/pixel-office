@@ -38,7 +38,7 @@ test("the paper pile displays the exact unread count, and hides the badge at zer
  ui.enable(true);await new Promise(r=>setImmediate(r));
  assert.deepEqual(render(),["ЗАПИСКИ","ШЕФУ","1"]);
  count=127;await callback();assert.deepEqual(render(),["ЗАПИСКИ","ШЕФУ","127"]);
- assert.match(nodes.get("secretary-open")["aria-label"],/127/);
+ assert.match(nodes.get("secretary-tab-notes")["aria-label"],/127/);
  assert.equal(ui.hit(1100,206),true);
  count=0;await callback();assert.deepEqual(render(),["ЗАПИСКИ","ШЕФУ"]);assert.equal(ui.hit(1100,206),false);
 });
@@ -58,4 +58,21 @@ test("the actual draft panel shows full preview, requires confirmation, and disa
  allow=true;await nodes.get("secretary-drafts-refresh").onclick();confirmed=true;await buttons().find(n=>n.textContent==="Подтвердить").onclick();
  assert.equal(calls.filter(x=>x[0].endsWith("/approve")).length,1);assert.equal(calls.find(x=>x[0].endsWith("/approve"))[1].confirmed,true);
  assert.ok(buttons().some(n=>n.textContent==="Состояние: Выполнено"));
+});
+
+test("the secretary character opens the workspace, boss notes expose only notes, and chat remains reachable",async()=>{
+ const nodes=new Map(),people=new Map(),opened=[];
+ const node=()=>{const classes=new Set();return {classList:{toggle(k,v){if(v)classes.add(k);else classes.delete(k);},contains:k=>classes.has(k)},setAttribute(){},addEventListener(){},open:false,close(){this.open=false;},showModal(){this.open=true;},textContent:"",replaceChildren(){}};};
+ const doc={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);}};
+ const data={configured:true,health:"ok",noteIds:[],unread:0,config:{boardIds:["100"],ownerFieldIds:[],morning:"09:00",evening:"18:00"}};
+ const ui=vm.runInContext(source+"\nSecretaryWindow",vm.createContext({document:doc,console,setupDialog(){},BossPanel:{api:async()=>data},People:{all:people},WorkerWindow:{open:p=>opened.push(p.id)},localStorage:{getItem:()=>null,setItem(){}},setInterval:()=>1,clearInterval(){}}));
+ const p={id:"st-secretary",staff:true,role:"Секретарь"};people.set(p.id,p);
+ ui.enable(true);await new Promise(r=>setImmediate(r));ui.openNotes();
+ assert.equal(nodes.get("secretary-tabs").classList.contains("hidden"),true);
+ nodes.get("secretary-tab-settings").onclick();
+ assert.equal(nodes.get("secretary-settings-pane").classList.contains("hidden"),true);
+ assert.equal(ui.openFor(p),true);
+ assert.equal(nodes.get("secretary-tabs").classList.contains("hidden"),false);
+ assert.equal(nodes.get("secretary-chat").classList.contains("hidden"),false);
+ nodes.get("secretary-chat").onclick();assert.deepEqual(opened,["st-secretary"]);
 });

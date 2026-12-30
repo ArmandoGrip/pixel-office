@@ -53,16 +53,11 @@ const ProjectArchiveWindow=(()=>{
     btn.disabled=true;err("");try{await api("create",{name:$("project-archive-name").value});$("project-archive-name").value="";await load();}
     catch(e){err(errorText(e));}finally{btn.disabled=false;}
   };
-  $("project-archive-common").onclick=()=>{dialog.close();ArchiveWindow.open();};
-  $("project-archive-employee").onclick=()=>{
-    const member=[...People.all.values()].find(p=>p.staff&&!p.projectId&&/^архивариус$|архивист|делопроизвод|records manager|archivist/i.test(p.role||""));
-    if(!member){err("В команде нет архивариуса.");return;}
-    dialog.close();WorkerWindow.open(member);
-  };
   const slots=()=>LAYOUT.cabinetSlots||[];
   function hit(x,y){
     if(!active)return null;
     const i=slots().findIndex(s=>Math.abs(x-s.x)<=s.w/2+3&&y>=s.bottom-s.h-8&&y<=s.bottom+8);
+    if(i>=0&&i===slots().length-1&&records.length>=slots().length&&y>=slots()[i].bottom-23)return -1;
     return i<0?null:i;
   }
   function select(index){
@@ -78,6 +73,7 @@ const ProjectArchiveWindow=(()=>{
         SPRITES.draw(ctx,"bookshelf",s.x,s.bottom);
         if(hover===i){ctx.strokeStyle="#f0bd4a";ctx.lineWidth=3;ctx.strokeRect(s.x-s.w/2-3,s.bottom-s.h-3,s.w+6,s.h+6);}
         Scene.sign(ctx,s.x,s.bottom-s.h+2,overflow?"Ещё "+(records.length-i):c.name,110);
+        if(i===slots().length-1&&records.length>=slots().length)Scene.sign(ctx,s.x,s.bottom-8,"Шкафы +",110);
       }else{
         ctx.save();ctx.strokeStyle=hover===i?"#f0bd4a":"#9d8760";ctx.lineWidth=2;ctx.setLineDash([6,5]);
         ctx.strokeRect(s.x-s.w/2,s.bottom-s.h,s.w,s.h);ctx.setLineDash([]);ctx.fillStyle="#7e6a46";ctx.font="bold 34px sans-serif";ctx.textAlign="center";ctx.fillText("+",s.x,s.bottom-s.h/2+10);ctx.restore();

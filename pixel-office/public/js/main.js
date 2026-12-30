@@ -46,7 +46,7 @@
     hint.classList.toggle("idle", idle);
     hint.textContent = !idle ? HINT
       : BossPanel.isRunning() ? "Босс разбирает задачу, сотрудники скоро придут"
-      : BossPanel.isEnabled() ? "Нажмите на босса или на постоянного сотрудника, чтобы дать задачу. Колесо, WASD, стрелки и края экрана управляют картой"
+      : BossPanel.isEnabled() ? "Шеф — поручение · сотрудники — чат · планшеты PM и архивариуса — проекты и команда · шкафы — документы"
       : "Сейчас никто не работает. Сотрудники придут, когда Codex или Claude Code запустит субагентов";
     Boss.invite(idle && BossPanel.isEnabled() && !BossPanel.isRunning());
     ProjectRooms.refresh();
@@ -250,7 +250,6 @@
 
   document.getElementById("reload-btn").onclick = () => { location.reload(); };
 
-  document.getElementById("tasks-open").onclick = () => TaskBoard.open();
   WorkerWindow.onRead(p => {
     office.get(p.id)?.onRead(performance.now());
     TaskBoard.render();
@@ -359,7 +358,8 @@
     }catch{fullscreen.title="Используйте F11 для полноэкранного режима";}
   };
   document.addEventListener("fullscreenchange",()=>{
-    fullscreen.textContent=document.fullscreenElement?"⛶ Выйти из экрана":"⛶ На весь экран";
+    fullscreen.title=document.fullscreenElement?"Выйти из полноэкранного режима":"На весь экран";
+    fullscreen.setAttribute("aria-label",fullscreen.title);
   });
   if(!document.fullscreenEnabled)fullscreen.classList.add("hidden");
   ProjectRooms.onMapFocus(id=>{
@@ -406,7 +406,6 @@
     if (!point || dragged) return;
     const projectHit = ProjectMap.find(point.x,point.y);
     if (projectHit) {
-      if(projectHit.empty){ProjectRooms.create();return;}
       if (projectHit.person) { const p = People.all.get(projectHit.person); if (p) WorkerWindow.open(p); }
       else ProjectRooms.show(projectHit.project);
       return;
@@ -417,28 +416,33 @@
       const ab = a.hitBounds(), bb = b.hitBounds();
       return (bb.y + bb.h) - (ab.y + ab.h);
     });
-    if (SecretaryWindow.hit(point.x,point.y)) { SecretaryWindow.open("notes"); return; }
+    if (SecretaryWindow.hit(point.x,point.y)) { SecretaryWindow.openNotes(); return; }
     if (JournalWindow.hit(point.x,point.y)) { JournalWindow.openJournal(); return; }
     if (JournalWindow.enabled() && scene.hitAward(point.x,point.y)) { JournalWindow.openRanking(); return; }
     if (overReports(point)) { ReportsWindow.open(); return; }
     const cabinet=ProjectArchiveWindow.hit(point.x,point.y);
     if(cabinet!==null){ProjectArchiveWindow.select(cabinet);return;}
+    const management=BossPanel.isEnabled()&&Workstations.managementHit(workers,point.x,point.y);
+    if(management){
+      if(management.id==="projects")ProjectRooms.create();
+      else if(management.id==="team")TeamWindow.open();
+      return;
+    }
     for (const w of workers) {
       if (w.hitTest(point.x, point.y)) {
-        if(w.desk?.roleSlot==="archivist"&&BossPanel.isEnabled())ProjectArchiveWindow.open();
-        else WorkerWindow.open(People.all.get(w.id));
+        const p=People.all.get(w.id);
+        if(!SecretaryWindow.openFor(p))WorkerWindow.open(p);
         return;
       }
     }
     if (scene.hitBoard(point.x, point.y)) TaskBoard.open();
     else if (BossPanel.isEnabled() && scene.hitArchive(point.x, point.y)) ArchiveWindow.open(scene.hitArchive(point.x, point.y).section);
     else if (Boss.hitTest(point.x, point.y)) BossPanel.open();
-    else if (BossPanel.isEnabled() && office.freeOffice(point)) TeamWindow.open();
   });
   // small, so it goes before the secretary sitting next to it
   function overReports(point) { return !!point && BossPanel.isEnabled() && scene.hitReports(point.x, point.y); }
-  let overBoard = false, overArchive = null, overFolder = false, overProject = null, overJournal = false, overAward = false, overSecretary = false, overCabinet=null;
-  function clearHover(){overBoard=false;overArchive=null;overFolder=false;overProject=null;overJournal=false;overAward=false;overSecretary=false;overCabinet=null;}
+  let overBoard = false, overArchive = null, overFolder = false, overProject = null, overJournal = false, overAward = false, overSecretary = false, overCabinet=null, overManagement=null;
+  function clearHover(){overBoard=false;overArchive=null;overFolder=false;overProject=null;overJournal=false;overAward=false;overSecretary=false;overCabinet=null;overManagement=null;canvas.title="";}
   function updateHover(){
     if(!mouse||drag||blocked()){clearHover();return;}
     const p=view.point(mouse.sx,mouse.sy);
@@ -451,8 +455,10 @@
     overSecretary=!!point&&SecretaryWindow.hit(point.x,point.y);
     overAward=!!point&&JournalWindow.enabled()&&scene.hitAward(point.x,point.y);
     overCabinet=point?ProjectArchiveWindow.hit(point.x,point.y):null;
+    overManagement=point&&BossPanel.isEnabled()?Workstations.managementHit(office.workers.values(),point.x,point.y):null;
+    canvas.title=overManagement?.title||"";
     canvas.style.cursor=point&&(overProject||overBoard||overFolder||overJournal||overSecretary||overAward||overArchive||overCabinet!==null||Boss.hitTest(point.x,point.y)||
-      (BossPanel.isEnabled()&&office.freeOffice(point))||[...office.workers.values()].some(w=>w.hitTest(point.x,point.y)))?"pointer":"grab";
+      overManagement||[...office.workers.values()].some(w=>w.hitTest(point.x,point.y)))?"pointer":"grab";
   }
   canvas.addEventListener("pointerleave",()=>{mouse=null;clearHover();});
 
@@ -489,7 +495,7 @@
     drawMini(world);
     const movingProjects = world.rooms.some(r=>[...r.seats,...r.lobby].some(s=>s.person.state==="working"&&!s.person.waiting));
     const motion = Math.max(office.motion(now), movingProjects ? 1 : 0), unread = People.unread(), reports = BossPanel.isEnabled();
-    const as = [canvas.width, canvas.height, scale, view.scale, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, overJournal, overAward, overSecretary, SecretaryWindow.revision(), JournalWindow.revision(), ProjectArchiveWindow.revision(),overCabinet, unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || (overProject?.empty?"empty"+overProject.slot:"")].join(" ");
+    const as = [canvas.width, canvas.height, scale, view.scale, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, overJournal, overAward, overSecretary, SecretaryWindow.revision(), JournalWindow.revision(), ProjectArchiveWindow.revision(),overCabinet,overManagement?.id, unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || (overProject?.empty?"empty"+overProject.slot:"")].join(" ");
     if (motion < moved || as !== drawnAs) stale = true;        // what has just stopped is drawn at rest
     moved = motion;
     const wait = !motion ? 1000 : motion === 1 || document.querySelector("dialog[open]") ? 31 : 12;
@@ -500,7 +506,7 @@
     ctx.setTransform(k,0,0,k,-view.x*k,-view.y*k);
     if(v.y<LAYOUT.H&&v.y+v.h>0&&v.x<LAYOUT.W&&v.x+v.w>0){
       scene.draw(ctx,{hover:overBoard,unread,extended:world.slots.length>0,roi:JournalWindow.enabled(),overAward});
-      office.draw(ctx,now,{overArchive,reports,overReports:overFolder,overJournal,overSecretary});
+      office.draw(ctx,now,{overArchive,reports,overReports:overFolder,overJournal,overSecretary,overManagement:overManagement?.id});
       ProjectArchiveWindow.draw(ctx,overCabinet);
     }
     ProjectMap.draw(ctx,now,world,overProject,v);

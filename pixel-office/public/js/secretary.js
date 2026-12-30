@@ -8,6 +8,7 @@ const SecretaryWindow=(()=>{
   const date=v=>v?new Date(v).toLocaleString("ru-RU",{day:"2-digit",month:"2-digit",hour:"2-digit",minute:"2-digit"}):"—";
   const due=v=>v?new Date(v).toLocaleDateString("ru-RU"):"без срока";
   const healthLabels={ok:"ClickUp подключён",waiting:"Синхронизация…",missing_clickup:"Настройте ClickUp в dudu-config.json",not_configured:"Укажите доску и Owner в настройках",config_error:"Ошибка локальных настроек",rate_limited:"Лимит ClickUp: повторим позже",owner_filter_error:"Не подтверждён фильтр Owner: проверьте ID поля. Реестр не обновлён.",error:"Ошибка чтения ClickUp или фильтра Owner"};
+  let selectedPerson=null,notesOnly=false;
   let active=false,summary=null,data=null,tab="notes",limit=100,rev=0,timer=null,inFlight=null,loading=false,delivered=new Set();
   try{delivered=new Set(JSON.parse(localStorage.getItem("pixel-office-secretary-delivered")||"[]"));}catch{}
   const isSecretary=p=>p&&p.staff&&!p.projectId&&(p.id==="st-secretary"||/^секретар/i.test(p.role||""));
@@ -15,8 +16,7 @@ const SecretaryWindow=(()=>{
   function updateSummary(s){
     const was=JSON.stringify([summary?.unread,summary?.noteIds]);summary=s;
     if(was!==JSON.stringify([s.unread,s.noteIds]))rev++;
-    $("secretary-open").classList.toggle("secretary-new",!!s.unread);
-    $("secretary-open").setAttribute("aria-label",countUnread()?"Секретарь, непрочитанных записок: "+countUnread():"Секретарь, нет непрочитанных записок");
+    $("secretary-tab-notes").setAttribute("aria-label",countUnread()?"Секретарь, непрочитанных записок: "+countUnread():"Секретарь, нет непрочитанных записок");
     $("secretary-health").textContent=(healthLabels[s.health]||"Нет данных")+(s.busy?" · проверка…":"")+(s.checkedAt?" · последняя полная проверка "+date(s.checkedAt):"")+(s.sourceError&&s.checkedAt?" · предыдущий снимок, не актуализирован":"");
   }
   async function poll(){
@@ -33,7 +33,6 @@ const SecretaryWindow=(()=>{
     finally{loading=false;}
   }
   function enable(on){
-    $("secretary-open").classList.toggle("hidden",!on);
     if(active===on)return;
     active=on;clearInterval(timer);rev++;
     if(on){void poll();timer=setInterval(poll,5000);}
@@ -78,7 +77,8 @@ const SecretaryWindow=(()=>{
     }
   }
   function selectTab(value){
-    tab=value;limit=100;for(const name of tabs){
+    if(notesOnly&&value!=="notes")return;
+    tab=value;limit=100;$("secretary-person-stats").classList.toggle("hidden",notesOnly||value!=="today");for(const name of tabs){
       $("secretary-"+name+"-pane").classList.toggle("hidden",name!==value);
       $("secretary-tab-"+name).setAttribute("aria-pressed",String(name===value));
     }
@@ -88,14 +88,21 @@ const SecretaryWindow=(()=>{
     if(data&&value!=="settings")render();
     void poll();
   }
-  function open(value="notes"){
+  function show(value){
     if(!active)return;
+    $("secretary-tabs").classList.toggle("hidden",notesOnly);
+    $("secretary-chat").classList.toggle("hidden",notesOnly||!selectedPerson);
     if(!dialog.open)dialog.showModal();
     showError("");selectTab(summary&&!summary.configured&&value!=="notes"?"settings":value);
   }
+  function open(value="notes"){notesOnly=false;show(value);}
+  function openNotes(){notesOnly=true;selectedPerson=null;if(typeof EmployeeStats!=="undefined")EmployeeStats.clear();show("notes");}
+  dialog.addEventListener("close",()=>{if(typeof EmployeeStats!=="undefined")EmployeeStats.clear($("secretary-person-stats"));});
+  function openFor(p){if(!isSecretary(p)||!active)return false;selectedPerson=p.id;notesOnly=false;show("today");if(typeof EmployeeStats!=="undefined")EmployeeStats.show(p,$("secretary-person-stats"));return true;}
+  $("secretary-chat").onclick=()=>{const p=People.all.get(selectedPerson);if(p){dialog.close();WorkerWindow.open(p);}};
   function worker(p){
     const b=$("worker-clickup");b.classList.toggle("hidden",!active||!isSecretary(p));
-    b.onclick=()=>{$("worker-dialog").close();open("today");};
+    b.onclick=()=>{$("worker-dialog").close();openFor(p);};
   }
   function fillConfig(c){
     $("secretary-boards").value=c.boardIds.join(", ");$("secretary-owners").value=c.ownerFieldIds.join(", ");
@@ -164,7 +171,6 @@ const SecretaryWindow=(()=>{
   setupDialog(dialog,$("secretary-close"));
   for(const name of tabs)$("secretary-tab-"+name).onclick=()=>selectTab(name);
   for(const name of ["secretary-scope","secretary-filter","secretary-search"])$(name).oninput=()=>{limit=100;if(data)renderRegister();};
-  $("secretary-open").onclick=()=>open("notes");
   $("secretary-refresh").onclick=async()=>{showError("");try{updateSummary(await BossPanel.api("/secretary/refresh",{}));}catch(e){showError(errorText(e));}};
   $("secretary-read").onclick=async()=>{if(!data)return;try{updateSummary(await BossPanel.api("/secretary/read",{ids:data.notes.filter(n=>!n.read).map(n=>n.id)}));await poll();}catch(e){showError(errorText(e));}};
   $("secretary-drafts-refresh").onclick=()=>loadWrites(true);
@@ -221,5 +227,5 @@ const SecretaryWindow=(()=>{
     if(inFlight?.worker===w){for(const id of inFlight.ids)delivered.add(id);try{localStorage.setItem("pixel-office-secretary-delivered",JSON.stringify([...delivered].slice(-1500)));}catch{}inFlight=null;rev++;Boss.nod(now);}
     w.goHome();
   }
-  return {enable,open,worker,hit,drawDesk,tick,arrived,revision:()=>rev};
+  return {enable,open,openNotes,openFor,worker,hit,drawDesk,tick,arrived,revision:()=>rev};
 })();
