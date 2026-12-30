@@ -5,7 +5,7 @@
 const ArchiveWindow = (() => {
   const $ = id => document.getElementById(id);
   const dialog = $("archive-dialog"), list = $("archive-list"), view = $("archive-view");
-  let section = null;                         // the closed one that is open, null: the whole archive
+  let section = null, cabinet=null, contextId=0;                         // the closed one that is open, null: the whole archive
   let items = [], deleted = [], shown = null, urls = [], asked = 0;
   setupDialog(dialog, $("archive-close"));
 
@@ -23,7 +23,8 @@ const ArchiveWindow = (() => {
   }
   function showError(text) { $("archive-error").textContent = text || ""; $("archive-error").classList.toggle("hidden", !text); }
   function showNote(text) { $("archive-note").textContent = text || ""; $("archive-note").classList.toggle("hidden", !text); }
-  const api = (action, body = {}) => BossPanel.api("/archive/" + action, body);
+  const api=(action,body={},selected=cabinet)=>selected?BossPanel.api("/project-archive/files/"+action,{...body,cabinetId:selected.id}):BossPanel.api("/archive/"+action,body);
+  const scope=()=>({contextId,cabinet}),sameScope=s=>s.contextId===contextId;
   const when = ms => new Date(ms).toLocaleString("ru", { day: "numeric", month: "short", year: "numeric", hour: "2-digit", minute: "2-digit" });
   const size = n => (n < 1048576 ? Math.max(1, Math.round(n / 1024)) + " КБ" : (n / 1048576).toFixed(1).replace(".", ",") + " МБ");
   const split = path => { const i = path.lastIndexOf("/"); return i < 0 ? ["", path] : [path.slice(0, i), path.slice(i + 1)]; };
@@ -40,7 +41,7 @@ const ArchiveWindow = (() => {
   }
 
   function renderList() {
-    const sections = new Map();
+    const selected=scope(),sections = new Map();
     for (const d of items) { const s = split(d.path)[0]; if (!sections.has(s)) sections.set(s, []); sections.get(s).push(d); }
     const nodes = [...sections].flatMap(([name, docs]) => [el("h3", "", name || "Без раздела"),
       ...docs.map(d => entry(d.path, d.lines ? d.lines.map(l => l.text) : [[when(d.changed), d.by].filter(Boolean).join(" · ")], () => open(d.path)))]);
@@ -50,7 +51,7 @@ const ArchiveWindow = (() => {
       const box = el("details");
       box.append(el("summary", "", `Удалённые (${deleted.length})`), ...deleted.map(d => {
         const row = el("div", "doc-deleted");
-        row.append(el("span", "", d.path), button("Вернуть", async () => { await api("restore", { path: d.path }); await load(); await open(d.path); }));
+        row.append(el("span", "", d.path), button("Вернуть", async () => { await api("restore", { path: d.path },selected.cabinet); if(sameScope(selected)){await load();await open(d.path);} }));
         return row;
       }));
       nodes.push(box);
@@ -60,15 +61,15 @@ const ArchiveWindow = (() => {
   }
 
   async function load() {
-    const query = $("archive-query").value.trim(), n = ++asked;
+    const query = $("archive-query").value.trim(), n = ++asked, selected=scope();
     try {
-      const res = await api(query ? "search" : "list", { query });
-      if (n !== asked) return;                // an older answer came later
+      const res = await api(query ? "search" : "list", { query }, selected.cabinet);
+      if (n !== asked||!sameScope(selected)) return;                // an older answer came later
       items = res.items.filter(inside);
       if (!query) { deleted = res.deleted.filter(inside); $("archive-root").textContent = res.root; }
       showError("");
       renderList();
-    } catch (e) { if (n === asked) { items = []; deleted = []; list.replaceChildren(); showError(errorText(e)); } }
+    } catch (e) { if (n === asked&&sameScope(selected)) { items = []; deleted = []; list.replaceChildren(); showError(errorText(e)); } }
   }
 
   function bytes(base64) { return Uint8Array.from(atob(base64), c => c.charCodeAt(0)); }
@@ -76,9 +77,10 @@ const ArchiveWindow = (() => {
   function clear() { for (const u of urls) URL.revokeObjectURL(u); urls = []; shown = null; view.replaceChildren(el("p", "win-note", "Выберите документ слева.")); }
 
   async function open(path) {
-    showError("");
+    const selected=scope();showError("");
     let doc;
-    try { doc = await api("read", { path }); } catch (e) { showError(errorText(e)); return; }
+    try { doc = await api("read", { path }, selected.cabinet); } catch (e) { if(sameScope(selected))showError(errorText(e)); return; }
+    if(!sameScope(selected))return;
     clear();
     shown = path;
     const data = bytes(doc.data), head = el("div", "doc-head"), save = el("a", "win-close", "Скачать");
@@ -86,7 +88,7 @@ const ArchiveWindow = (() => {
     save.href = url(data, "application/octet-stream"); save.download = split(path)[1];
     head.append(el("h3", "", split(path)[1]), save, button("Удалить", async () => {
       if (!confirm(`Удалить «${path}» из архива? Его можно будет вернуть.`)) return;
-      await api("delete", { path }); clear(); await load();
+      await api("delete", { path }, selected.cabinet); if(sameScope(selected)){clear();await load();}
     }));
     const body = el("div");
     if (/^image\//.test(doc.mime)) {          // inside <img> an SVG cannot run scripts
@@ -102,7 +104,7 @@ const ArchiveWindow = (() => {
       old.append(el("summary", "", `Прежние версии (${doc.versions.length})`), ...doc.versions.map(v => {
         const row = el("div", "doc-deleted");
         row.append(el("span", "", `До ${when(v.replaced)}${v.by ? " · " + v.by : ""}`),
-          button("Вернуть", async () => { await api("restore", { path, version: v.id }); await load(); await open(path); }));
+          button("Вернуть", async () => { await api("restore", { path, version: v.id }, selected.cabinet); if(sameScope(selected)){await load();await open(path);} }));
         return row;
       }));
       view.append(old);
@@ -112,7 +114,7 @@ const ArchiveWindow = (() => {
   }
 
   async function add(files) {
-    showError(""); showNote("");
+    const selected=scope();showError(""); showNote("");
     let folder = $("archive-section").value.trim().replace(/^[\\/]+/, "");
     const done = [], failed = [];
     if (section && !inside({ path: folder + "/" })) folder = section.folder + (folder ? "/" + folder : "");
@@ -121,14 +123,15 @@ const ArchiveWindow = (() => {
       try {
         if (f.size > 25 * 1024 * 1024) throw new Error("файл больше 25 МБ");
         const data = await BossPanel.toBase64(f);
-        try { await api("save", { path, data }); } catch (e) {
+        try { await api("save", { path, data }, selected.cabinet); } catch (e) {
           if (e.status !== 409) throw e;
-          if (!confirm(`«${path}» уже есть в архиве. Заменить? Прежняя версия сохранится.`)) continue;
-          await api("save", { path, data, version: (await api("read", { path })).version });
+          if (!sameScope(selected)||!confirm(`«${path}» уже есть в архиве. Заменить? Прежняя версия сохранится.`)) continue;
+          await api("save", { path, data, version: (await api("read", { path },selected.cabinet)).version },selected.cabinet);
         }
         done.push(path);
       } catch (e) { failed.push(`${f.name}: ${errorText(e)}`); }
     }
+    if(!sameScope(selected))return;
     $("archive-query").value = "";
     await load();
     if (done.length === 1) await open(done[0]);
@@ -142,20 +145,24 @@ const ArchiveWindow = (() => {
   $("archive-query").addEventListener("input", () => { clearTimeout(timer); timer = setTimeout(load, 250); });
   dialog.addEventListener("dragover", ev => ev.preventDefault());
   dialog.addEventListener("drop", ev => { ev.preventDefault(); if (ev.dataTransfer.files.length) add([...ev.dataTransfer.files]); });
-  dialog.addEventListener("close", clear);
+  dialog.addEventListener("close",()=>{contextId++;asked++;clear();});
 
-  function show(id = "") {
-    section = BossPanel.rooms().find(r => r.id && r.id === id) || null;
-    $("archive-title").textContent = section ? `Архив: ${section.title}` : "Архив знаний";
-    $("archive-section").value = section ? section.folder : "";
-    $("archive-who").textContent = section
-      ? "Этот раздел видят только вы, босс и сотрудники отдела. Остальные читают его, когда вы прямо просите об этом в задаче."
-      : "Архив читают и пополняют все сотрудники, в любом режиме." + BossPanel.rooms().filter(r => r.id).map(r => ` Раздел «${r.folder}» закрыт для остальных отделов.`).join("");
-    $("archive-query").value = "";
-    showError(""); showNote(""); clear();
-    if (!dialog.open) dialog.showModal();
+  function show(id = "",selectedCabinet=null) {
+    contextId++;asked++;cabinet=selectedCabinet;
+    section = selectedCabinet?null:BossPanel.rooms().find(r => r.id && r.id === id) || null;
+    $("archive-title").textContent=selectedCabinet?"Шкаф: "+selectedCabinet.name:section?`Архив: ${section.title}`:"Архив знаний";
+    $("archive-cabinets-back").classList.toggle("hidden",!selectedCabinet);
+    $("archive-section").value=section?section.folder:"";
+    $("archive-who").textContent=selectedCabinet
+      ?"Документы только для владельца офиса и явно привязанной команды проекта.":section
+      ?"Этот раздел видят только вы, босс и сотрудники отдела. Остальные читают его, когда вы прямо просите об этом в задаче."
+      :"Архив читают и пополняют все сотрудники, в любом режиме."+BossPanel.rooms().filter(r=>r.id).map(r=>` Раздел «${r.folder}» закрыт для остальных отделов.`).join("");
+    $("archive-query").value="";items=[];deleted=[];list.replaceChildren();$("archive-root").textContent="";
+    showError("");showNote("");clear();
+    if(!dialog.open)dialog.showModal();
     load();
   }
+  $("archive-cabinets-back").onclick=()=>{dialog.close();ProjectArchiveWindow.open();};
   $("archive-open").onclick = () => show();
-  return { open: show, /** somebody finished: there may be new documents */ refresh() { if (dialog.open) load(); } };
+  return { open: show, openCabinet:selected=>show("",selected), /** somebody finished: there may be new documents */ refresh() { if (dialog.open) load(); } };
 })();

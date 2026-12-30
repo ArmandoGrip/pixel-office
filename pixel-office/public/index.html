@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="/css/office.css">
 <link rel="stylesheet" href="/css/secretary.css">
 <link rel="stylesheet" href="/css/projects.css">
+<link rel="stylesheet" href="/css/project-archive.css">
 <link rel="stylesheet" href="/css/journal.css">
 </head>
 <body>
@@ -252,10 +253,24 @@
     </form>
   </dialog>
 
+  <dialog id="project-archive-dialog" class="win" aria-labelledby="project-archive-title">
+    <div class="win-head"><h2 id="project-archive-title">Архивариус · шкафы проектов</h2><button id="project-archive-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-body">
+      <p class="win-note">Создайте шкаф заранее, загрузите документы и затем явно привяжите его к нужной проектной комнате. Доступ получают только сотрудники выбранного проекта и его босс. Шкаф сохраняется после удаления проекта; совпадение названий не выдаёт доступ автоматически.</p>
+      <form id="project-archive-create" class="cabinet-create">
+        <label>Название шкафа <input id="project-archive-name" required maxlength="60" placeholder="Например, Migration"></label>
+        <button id="project-archive-create-button" class="win-primary" type="submit">+ Добавить шкаф</button>
+      </form>
+      <div id="project-archive-cabinets" aria-live="polite"></div>
+      <p id="project-archive-error" class="win-error hidden" role="alert"></p>
+      <div class="win-row"><button id="project-archive-common" class="win-close" type="button">Общий архив</button><button id="project-archive-employee" class="win-close" type="button">Дать задачу архивариусу</button></div>
+    </div>
+  </dialog>
+
   <dialog id="archive-dialog" class="win" aria-labelledby="archive-title">
     <div class="win-head">
       <h2 id="archive-title">Архив знаний</h2>
-      <button id="archive-close" class="win-close" type="button" aria-label="Закрыть">×</button>
+      <button id="archive-cabinets-back" class="win-close hidden" type="button">← Шкафы</button><button id="archive-close" class="win-close" type="button" aria-label="Закрыть">×</button>
     </div>
     <div class="archive-body">
       <nav aria-label="Документы">
@@ -391,6 +406,7 @@
   <script src="/js/changes.js"></script>
   <script src="/js/windows.js"></script>
   <script src="/js/archive.js"></script>
+  <script src="/js/project-archive.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/journal.js"></script>
   <script src="/js/secretary.js"></script>

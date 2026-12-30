@@ -6,7 +6,7 @@ const code=fs.readFileSync(new URL("../public/js/workstations.js",import.meta.ur
 const ctx=vm.createContext({});const w=vm.runInContext(code+"\nWorkstations",ctx);
 test("common and project roles choose appropriate equipment, regardless of person name or shirt",()=>{
  const roles={
-   "Секретарь":"secretary","Project Manager":"manager","Руководитель проекта":"manager",
+   "Секретарь":"secretary","Архивариус":"archivist","Records manager":"archivist","Project Manager":"manager","Руководитель проекта":"manager",
    "Технический архитектор":"architect","Cyber Security":"security","AML":"aml","АМЛ":"aml","KYC":"aml",
    "DevOps":"devops","SRE":"devops","Системный администратор":"sysadmin",
    "QA Engineer":"qa","Тестировщик":"qa","Бухгалтер":"accounting","Finance":"accounting",
@@ -24,7 +24,7 @@ test("common and project roles choose appropriate equipment, regardless of perso
  assert.equal(w.asset(null),"/assets/desk.svg");
 });
 test("all role assets exist, share exact original desk dimensions, and are distinct",()=>{
- assert.equal(w.kinds.length,18);
+ assert.equal(w.kinds.length,19);
  const values=new Set();
  for(const kind of w.kinds){
    const file=fs.readFileSync(new URL("../public/assets/desk-"+kind+".svg",import.meta.url),"utf8");

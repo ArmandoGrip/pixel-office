@@ -23,7 +23,7 @@ test("all permanent staff have distinct seats; the secretary retains reception a
    assert.equal(d.roleSlot,role.slice(3));
    assert.ok(d.y>room.y&&d.y<room.y+room.h&&d.x>room.x&&d.x<room.x+room.w);
    assert.equal(seat(person,[...people].reverse()),seat(person,people),"role seat is independent of roster order");
-   const start={x:d.x-12,y:d.y+4},goal={x:1200,y:396};
+   const start={x:d.x-12,y:d.y+4},goal={x:layout.boss.x,y:396};
    const points=routeTo(start,goal);assert.ok(points.length>1,role+" can reach the boss through real corridors");
    assert.deepEqual({...points.at(-1)},goal);
    assert.ok(routeTo(goal,start).length>1);
@@ -35,12 +35,18 @@ test("all permanent staff have distinct seats; the secretary retains reception a
  assert.ok(secretary.y<730 && Math.abs(secretary.x-layout.boss.x)<200);
  assert.equal(layout.reports.x-secretary.x,57);
  assert.equal(layout.reports.bottom-secretary.y,-43);
- assert.ok(routeTo({x:secretary.x-12,y:secretary.y+4},{x:1200,y:396}).length>1);
+ assert.ok(routeTo({x:secretary.x-12,y:secretary.y+4},{x:layout.boss.x,y:396}).length>1);
  assert.ok(layout.rooms.find(r=>r.name==="Кухня").w<880);
  assert.ok(layout.rooms.find(r=>r.name==="Зона отдыха").w<880);
  assert.equal(layout.W,2760);
  assert.equal(layout.desks.length,6);
  assert.equal(new Set(layout.desks.map(d=>d.y)).size,2);
+ const arch=people.find(p=>p.id==="st-archivist"),desk=layout.staffDesks[seat(arch,people)];
+ const archiveRoom=layout.rooms.find(r=>r.name==="Архив проектов");
+ assert.ok(arch&&archiveRoom);assert.equal(desk.roleSlot,"archivist");
+ assert.ok(desk.x>archiveRoom.x&&desk.x<archiveRoom.x+archiveRoom.w&&desk.y<archiveRoom.y+archiveRoom.h);
+ assert.equal(layout.cabinetSlots.length,2);
+ assert.ok(layout.cabinetSlots.every(c=>c.x>archiveRoom.x&&c.x<archiveRoom.x+archiveRoom.w));
  const qa=layout.staffDesks.find(d=>d.roleSlot==="qa");
  assert.ok(layout.desks.every(d=>d.y<qa.y));
 });
@@ -50,6 +56,6 @@ test("the compact plan connects every desk, rest spot and queue point to the ent
  goals.push(...layout.restSpots,...layout.queueSlots);
  for(const goal of goals){
    assert.ok(routeTo(layout.door,goal).length>1,"entrance to "+goal.x+","+goal.y);
-   assert.ok(routeTo(goal,{x:1200,y:396}).length>1 || (goal.x===1200&&goal.y===396),"boss from "+goal.x+","+goal.y);
+   assert.ok(routeTo(goal,{x:layout.boss.x,y:396}).length>1 || (goal.x===layout.boss.x&&goal.y===396),"boss from "+goal.x+","+goal.y);
  }
 });

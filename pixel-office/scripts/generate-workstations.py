@@ -48,6 +48,7 @@ def headset(x,y):
     return path(f'M{x} {y+25}v-9q0 -32 28 -32t28 32v9',"#59637e",8)+rect(x-5,y+10,17,28,"#97b6c1",5)+rect(x+45,y+10,17,28,"#97b6c1",5)+path(f'M{x+49} {y+36}q0 15 -18 15h-9',"#59637e",5)+circle(x+22,y+51,5,"#59637e")
 # wood face (light/mid/dark), accent and screen, then monitor motif and props.
 profiles={
+ "archivist": ("#b6b29a","#938e6c","#716c54","#94a8a2","#f6f1dc",grid(161,23,5,4,25,17,"#aba58b")+rect(161,23,125,17,"#8b9b8b",2)+rect(236,57,25,17,"#d4b66f",2),stack(15,100,100,"#a4a17a"),clipboard(335,74,89,61)),
  "secretary": ("#d5a992","#b57f74","#90665f","#a39ac7","#eff0fb",grid(166,28,5,3,23,19,"#9f9cbf")+rect(190,48,20,16,"#9eb1e2",2)+rect(237,67,20,16,"#e8b8b2",2),notebook(20,93,98,40,"#9d8bb9"),""),
  "manager": ("#d9b78c","#bc8d59","#906b46","#e9c574","#39465f",''.join(rect(159+i*46,21,39,71,"#65728a",4)+rect(164+i*46,29,29,18,["#f0ca78","#9bd6b1","#a8bddf"][i],3)+rect(164+i*46,52,29,14,"#d6d8e6",3) for i in range(3)),clipboard(20,75,95,60),cup(349,100,"#ead1a0")),
  "architect": ("#b6b9c5","#8f9ba9","#657786","#9bbce5","#41658a",path("M166 30h43v25h54v32h-43V70h-54z","#c0e0fc",4)+path("M241 24v16h36V24z M177 82h27","#edf7ff",3),stack(14,101,104,"#6e9dbd")+path("M24 96h81","#8ab1e0",9),path("M329 129h95l-76 -53z","#78a7bd",6,"#d3e2e6")+path("M352 119h39l-29 -19z","#789dac",3)),
