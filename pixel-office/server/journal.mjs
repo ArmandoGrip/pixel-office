@@ -191,8 +191,15 @@ export function createJournal({archiveRoot,team,now=Date.now}){
   }
   function taskMeta(e){
     const recorded=e.reviews.filter(r=>numeric(r.actualHours));
+    // Evaluation is separate from task acceptance and from calculated ROI.
+    // Count only completed per-person reviews, never partial draft hours.
+    const assessedParticipants=FINAL.has(e.status)&&(!e.decisionRequired||e.taskDecision)?e.people.filter(p=>{
+      const r=reviewOf(e,p.id);return r&&["accepted","rejected"].includes(r.decision)&&NUMBERS.every(k=>numeric(r[k]));
+    }).length:0;
+    const assessmentStatus=assessedParticipants===0?"none":assessedParticipants===e.people.length?"complete":"partial";
+
     return {id:e.id,no:e.no,title:e.title,projectId:e.projectId,project:e.project,people:e.people,createdAt:e.createdAt,endedAt:e.endedAt,status:e.status,...lifecycle(e),decisionVersion:e.revision,
-      regulationVersion:e.regulationVersion??null,effortHours:recorded.length?currencyRound(recorded.reduce((n,r)=>n+r.actualHours,0)):null,effortRecorded:recorded.length};
+      regulationVersion:e.regulationVersion??null,assessmentStatus,assessedParticipants,participantCount:e.people.length,effortHours:recorded.length?currencyRound(recorded.reduce((n,r)=>n+r.actualHours,0)):null,effortRecorded:recorded.length};
   }
   function taskReport({days=0}={}){
     if(![0,7,30].includes(days))throw new JournalError(400,"Неизвестный период");

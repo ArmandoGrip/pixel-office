@@ -44,7 +44,7 @@ const Workstations=(()=>{
   // the same 165px bottom-anchored desk sprite. The desk remains reachable
   // even when a user has removed/renamed the default PM or archivist.
   const MANAGEMENT = [
-    {id:"projects",personId:"st-pm",role:/project manager|менеджер проект|проджект|\bpm\b/i,slot:1,box:[20,71,95,64],sprite:"manager",caption:"Проекты",title:"Проекты · создать комнату"},
+    {id:"projects",personId:"st-pm",role:/project manager|менеджер проект|проджект|\bpm\b/i,slot:2,box:[20,71,95,64],sprite:"manager",caption:"Проекты",title:"Проекты · создать комнату"},
     {id:"team",personId:"st-archivist",role:/архивариус|архивист|делопроизвод|records manager|archivist/i,slot:null,box:[335,70,89,65],sprite:"archivist",caption:"Команда",title:"Команда · управление сотрудниками"},
   ];
   function managementTargets(workers) {
@@ -52,7 +52,7 @@ const Workstations=(()=>{
     const k=165/448;
     return MANAGEMENT.map(a=>{
       const w=all.find(w=>w.id===a.personId&&a.role.test(w.role||""))||all.find(w=>a.role.test(w.role||""));
-      const d=w?.desk||(a.slot===null?LAYOUT.staffDesks.find(d=>d.roleSlot==="archivist"):LAYOUT.staffDesks[a.slot]);
+      const d=w?.desk||(a.slot===null?LAYOUT.staffDesks.find(d=>d.roleSlot==="archivist"):(LAYOUT.staffDesks.find(d=>d.roleSlot==="pm")||LAYOUT.staffDesks[a.slot]));
       const [x,y,width,height]=a.box;
       return {...a,desk:d,x:d.x-82.5+x*k,y:d.y-280*k+y*k,w:width*k,h:height*k,
         fallback:!w||kind(w)!==a.sprite};

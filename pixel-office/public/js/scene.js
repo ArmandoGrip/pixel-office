@@ -49,7 +49,7 @@ class Scene {
     }
     // light from the windows
     ctx.fillStyle = gradient(0, wallBottom, 0, 420, "rgba(255,244,220,.22)", "rgba(255,244,220,0)");
-    const windows = LAYOUT.offices.map(r => r.window || r.x + r.w / 2);
+    const windows = LAYOUT.offices.flatMap(r => r.windows || [r.window || r.x + r.w / 2]);
     for (const x of windows) {
       ctx.beginPath();
       ctx.moveTo(x - 70, wallBottom); ctx.lineTo(x + 72, wallBottom); ctx.lineTo(x + 140, 420); ctx.lineTo(x - 50, 420);

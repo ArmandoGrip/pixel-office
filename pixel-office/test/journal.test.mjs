@@ -125,3 +125,24 @@ test("next task number uses all legacy history, stays unique after restart and n
  assert.equal(after.taskState(a.journalId).no,42);assert.equal(after.taskState(b.journalId).no,1);
  assert.equal(after.taskState(c.journalId).no,47);
 });
+
+
+test("journal exposes only evaluation coverage separately from acceptance, including partial reviews and rework",t=>{
+ const f=fixture(t),j=createJournal(f),a=task(j.allocateNumber());
+ a.team.push("st-b");j.sync(a);a.status="done";a.endedAt=f.now();j.sync(a);
+ let m=j.taskState(a.journalId);assert.equal(m.outcome,"awaiting_review");assert.equal(m.assessmentStatus,"none");
+ let e=decide(j,j.report({days:0}).entries[0]);m=j.taskState(a.journalId);
+ assert.equal(m.outcome,"accepted");assert.equal(m.assessmentStatus,"none");assert.equal(m.participantCount,2);
+ e=j.assess({id:e.id,revision:e.revision,person:"st-a",decision:"pending",baselineHours:10,actualHours:2,reviewHours:null,hourlyRate:null,aiCost:null});
+ assert.equal(j.taskState(a.journalId).assessmentStatus,"none","draft hours are not a completed assessment");
+ e=assess(j,e,"st-a");
+ assert.equal(j.taskState(a.journalId).assessmentStatus,"partial");
+ assert.equal(j.taskState(a.journalId).assessedParticipants,1);
+ e=assess(j,e,"st-b");
+ m=j.taskState(a.journalId);assert.equal(m.assessmentStatus,"complete");assert.equal(m.assessedParticipants,2);
+ assert.doesNotMatch(JSON.stringify(m),/baselineHours|hourlyRate|aiCost|reviews|taskROI/);
+ j.sync(a,{active:true,reopen:true});
+ assert.equal(j.taskState(a.journalId).assessmentStatus,"none");
+ a.status="failed";j.sync(a);e=decide(j,j.report({days:0}).entries[0],"rejected");
+ e=assess(j,e,"st-a","rejected");assert.equal(j.taskState(a.journalId).outcome,"rejected");assert.equal(j.taskState(a.journalId).assessmentStatus,"partial");
+});
