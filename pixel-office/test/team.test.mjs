@@ -16,7 +16,7 @@ const fileWith = data => {
 };
 const person = (id, name, role) => ({ id, name, role, about: "", look: "man", section: "" });
 const MARKETING = ["marketer", "content", "ads"];
-const NEW_ROLES = ["qa","designer","support","aml"];
+const NEW_ROLES = ["qa","designer","support","aml","archivist"];
 const ids = team => team.list().map(m => m.id);
 
 test("a new office starts with the sample employees", () => {
@@ -63,7 +63,7 @@ test("a full team loses nobody", () => {
 
 test("everybody has a model; a saved team gets one without losing its edits", () => {
   const model = team => Object.fromEntries(team.list().map(m => [m.name, m.model]));
-  assert.deepEqual(model(createTeam(fileWith())), { "Алина": "haiku", "Игорь": "sonnet", "Дарья": "sonnet", "Максим": "opus", "Тимур": "sonnet", "Елена": "opus", "Роман": "sonnet", "Ольга": "sonnet", "Виктория": "sonnet", "Артём": "sonnet", "Полина": "sonnet", "Кирилл": "sonnet", "Мила": "sonnet", "Лев": "sonnet", "Надежда": "sonnet" });
+  assert.deepEqual(model(createTeam(fileWith())), { "Алина": "haiku", "Игорь": "sonnet", "Дарья": "sonnet", "Максим": "opus", "Тимур": "sonnet", "Елена": "opus", "Роман": "sonnet", "Ольга": "sonnet", "Виктория": "sonnet", "Артём": "sonnet", "Полина": "sonnet", "Кирилл": "sonnet", "Мила": "sonnet", "Лев": "sonnet", "Надежда": "sonnet", "Марк":"sonnet" });
   const file = fileWith({ known: ["secretary", "sysadmin", "pm", "architect", "devops", "security", "analyst", "accountant", ...MARKETING, ...NEW_ROLES], team: [person("secretary", "Ольга", "Старший секретарь"), person("x1", "Пётр", "Юрист")] });
   const team = createTeam(file);
   assert.deepEqual(model(team), { "Ольга": "haiku", "Пётр": "sonnet" });
@@ -167,7 +167,7 @@ test("remove a room atomically with its employees; other projects and persisted 
   assert.notEqual(newRoom.id,a.id);assert.ok(reopened.members(newRoom.id).every(m=>!former.includes(m.id)));
 });
 
-test("previous full office receives exactly the four new roles, preserves the analyst and custom people",()=>{
+test("previous full office receives exactly the new roles, preserves the analyst and custom people",()=>{
  const old=createTeam(fileWith()).list().filter(m=>!NEW_ROLES.includes(m.id));
  const analyst=old.find(m=>m.id==="analyst");analyst.name="Custom analyst";analyst.about="Custom scope";
  const file=fileWith({known:old.map(m=>m.id),team:old});const team=createTeam(file);

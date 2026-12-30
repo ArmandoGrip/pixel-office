@@ -166,7 +166,7 @@ employees in their own offices. Subagents still come and go in the development r
 
 - The sample team is a secretary, a system administrator, a project manager,
   a technical architect, DevOps, cyber security, an analyst, an accountant, and three people in marketing. Edit names, roles, and instructions with the "Команда"
-  button; 15 places (eleven in the common office, the accountant's room, three in marketing), stored in `~/.pixel-office/team.json` (`--team-file`).
+  button; 16 places (twelve in the common office, the accountant's room, three in marketing), stored in `~/.pixel-office/team.json` (`--team-file`).
 - An idle employee starts no Claude process and spends nothing.
 - Click an employee to give a task directly, or give it to the boss, who knows the
   roles and may delegate to them. A direct conversation continues later, also after
@@ -465,3 +465,6 @@ See [docs/JOURNAL.md](docs/JOURNAL.md) for the boss journal, weekly ranking and 
 
 ### Secretary · ClickUp register and boss notes
 See [docs/SECRETARY.md](docs/SECRETARY.md) for the local read-only task register and daily notes. The former Dudu avatar is replaced by the secretary delivering notes to the boss.
+
+
+For isolated project file cabinets and their archivist, see [Project Archive](docs/PROJECT_ARCHIVE.md).

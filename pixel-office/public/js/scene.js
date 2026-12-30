@@ -80,7 +80,7 @@ class Scene {
     ctx.fillText("ЗАДАЧИ", b.x, b.bottom + 10);
     ctx.textAlign = "start";
     ctx.textBaseline = "alphabetic";
-    SPRITES.draw(ctx, "clock", 1310, 92);
+    SPRITES.draw(ctx, "clock", LAYOUT.boss.x+110, 92);
 
     // When the building expands the old entry becomes an interior hallway.
     if (!this.extended) Scene.entrance(ctx,LAYOUT.door.x,H);

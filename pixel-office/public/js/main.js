@@ -37,6 +37,7 @@
       else setConn("pill-ok", "Прямой эфир");
       BossPanel.snapshot(snapshot);
       JournalWindow.enable(!!snapshot.tasks);
+      ProjectArchiveWindow.enable(!!snapshot.tasks);
       SecretaryWindow.enable(!!snapshot.tasks);
       ProjectRooms.snapshot(snapshot);
     }
@@ -420,8 +421,14 @@
     if (JournalWindow.hit(point.x,point.y)) { JournalWindow.openJournal(); return; }
     if (JournalWindow.enabled() && scene.hitAward(point.x,point.y)) { JournalWindow.openRanking(); return; }
     if (overReports(point)) { ReportsWindow.open(); return; }
+    const cabinet=ProjectArchiveWindow.hit(point.x,point.y);
+    if(cabinet!==null){ProjectArchiveWindow.select(cabinet);return;}
     for (const w of workers) {
-      if (w.hitTest(point.x, point.y)) { WorkerWindow.open(People.all.get(w.id)); return; }
+      if (w.hitTest(point.x, point.y)) {
+        if(w.desk?.roleSlot==="archivist"&&BossPanel.isEnabled())ProjectArchiveWindow.open();
+        else WorkerWindow.open(People.all.get(w.id));
+        return;
+      }
     }
     if (scene.hitBoard(point.x, point.y)) TaskBoard.open();
     else if (BossPanel.isEnabled() && scene.hitArchive(point.x, point.y)) ArchiveWindow.open(scene.hitArchive(point.x, point.y).section);
@@ -430,8 +437,8 @@
   });
   // small, so it goes before the secretary sitting next to it
   function overReports(point) { return !!point && BossPanel.isEnabled() && scene.hitReports(point.x, point.y); }
-  let overBoard = false, overArchive = null, overFolder = false, overProject = null, overJournal = false, overAward = false, overSecretary = false;
-  function clearHover(){overBoard=false;overArchive=null;overFolder=false;overProject=null;overJournal=false;overAward=false;overSecretary=false;}
+  let overBoard = false, overArchive = null, overFolder = false, overProject = null, overJournal = false, overAward = false, overSecretary = false, overCabinet=null;
+  function clearHover(){overBoard=false;overArchive=null;overFolder=false;overProject=null;overJournal=false;overAward=false;overSecretary=false;overCabinet=null;}
   function updateHover(){
     if(!mouse||drag||blocked()){clearHover();return;}
     const p=view.point(mouse.sx,mouse.sy);
@@ -443,7 +450,8 @@
     overJournal=!!point&&JournalWindow.hit(point.x,point.y);
     overSecretary=!!point&&SecretaryWindow.hit(point.x,point.y);
     overAward=!!point&&JournalWindow.enabled()&&scene.hitAward(point.x,point.y);
-    canvas.style.cursor=point&&(overProject||overBoard||overFolder||overJournal||overSecretary||overAward||overArchive||Boss.hitTest(point.x,point.y)||
+    overCabinet=point?ProjectArchiveWindow.hit(point.x,point.y):null;
+    canvas.style.cursor=point&&(overProject||overBoard||overFolder||overJournal||overSecretary||overAward||overArchive||overCabinet!==null||Boss.hitTest(point.x,point.y)||
       (BossPanel.isEnabled()&&office.freeOffice(point))||[...office.workers.values()].some(w=>w.hitTest(point.x,point.y)))?"pointer":"grab";
   }
   canvas.addEventListener("pointerleave",()=>{mouse=null;clearHover();});
@@ -481,7 +489,7 @@
     drawMini(world);
     const movingProjects = world.rooms.some(r=>[...r.seats,...r.lobby].some(s=>s.person.state==="working"&&!s.person.waiting));
     const motion = Math.max(office.motion(now), movingProjects ? 1 : 0), unread = People.unread(), reports = BossPanel.isEnabled();
-    const as = [canvas.width, canvas.height, scale, view.scale, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, overJournal, overAward, overSecretary, SecretaryWindow.revision(), JournalWindow.revision(), unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || (overProject?.empty?"empty"+overProject.slot:"")].join(" ");
+    const as = [canvas.width, canvas.height, scale, view.scale, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, overJournal, overAward, overSecretary, SecretaryWindow.revision(), JournalWindow.revision(), ProjectArchiveWindow.revision(),overCabinet, unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || (overProject?.empty?"empty"+overProject.slot:"")].join(" ");
     if (motion < moved || as !== drawnAs) stale = true;        // what has just stopped is drawn at rest
     moved = motion;
     const wait = !motion ? 1000 : motion === 1 || document.querySelector("dialog[open]") ? 31 : 12;
@@ -493,6 +501,7 @@
     if(v.y<LAYOUT.H&&v.y+v.h>0&&v.x<LAYOUT.W&&v.x+v.w>0){
       scene.draw(ctx,{hover:overBoard,unread,extended:world.slots.length>0,roi:JournalWindow.enabled(),overAward});
       office.draw(ctx,now,{overArchive,reports,overReports:overFolder,overJournal,overSecretary});
+      ProjectArchiveWindow.draw(ctx,overCabinet);
     }
     ProjectMap.draw(ctx,now,world,overProject,v);
   }

@@ -4,6 +4,7 @@
 const Workstations=(()=>{
   const profiles=Object.freeze({
     secretary:{label:"Секретарь · календарь и записи",pattern:/секретар|secretary|assistant|ассистент|office manager/i},
+    archivist:{label:"Архивариус · картотека и документы",pattern:/архивариус|архивист|делопроизвод|records manager|archivist/i},
     manager:{label:"Руководитель · канбан и планирование",pattern:/руководител|менеджер проект|продакт|project manager|product manager|team lead|tech lead|техлид|\bpm\b|\bpo\b|\blead\b|директор|\bceo\b|\bcto\b|scrum/i},
     architect:{label:"Архитектор · схема и чертежи",pattern:/архитект|architect|system design/i},
     aml:{label:"AML · проверка операций и рисков",pattern:/\baml\b|амл|\bkyc\b|антифрод|antifraud|финмониторинг|финансовый мониторинг|антиотмыв|compliance|комплаенс/i},

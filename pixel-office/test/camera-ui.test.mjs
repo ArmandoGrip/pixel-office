@@ -6,7 +6,7 @@ import vm from "node:vm";
 // Run the actual browser entry point, with a viewport, pointer capture, RAF,
 // canvas API and non-camera office services mocked. No real API credentials.
 function harness(storage=new Map()){
-  let now=0,modal=false,created=0,full=0,journal=0,ranking=0,notes=0;
+  let now=0,modal=false,created=0,full=0,journal=0,ranking=0,notes=0,cabinets=0,archivist=0;let layout,officeRef;
   const events=new Map(),frames=[],elements=new Map(),transforms=[];
   const noop=()=>{};
   function target(id){
@@ -30,25 +30,27 @@ function harness(storage=new Map()){
     documentElement:{requestFullscreen:async()=>{doc.fullscreenElement={};full++;}},exitFullscreen:async()=>{doc.fullscreenElement=null;}};
   const win={devicePixelRatio:2,addEventListener:(type,fn)=>events.set(type,fn)};
   const stage=doc.getElementById("stage"),mini=doc.getElementById("minimap");
-  class Scene{setScale(){}draw(){}hitBoard(){return false;}hitArchive(){return null;}hitReports(){return false;}hitAward(x,y){return Math.abs(x-922)<33&&y>=40&&y<=141;}
+  class Scene{setScale(){}draw(){}hitBoard(){return false;}hitArchive(){return null;}hitReports(){return false;}hitAward(x,y){return Math.abs(x-layout.award.x)<33&&y>=40&&y<=141;}
     static planks(){}static wall(){}static sign(){}static entrance(){}}
-  class Office{workers=new Map();update(){}draw(){}motion(){return 0;}freeOffice(){return false;}}
+  class Office{workers=new Map();constructor(){officeRef=this;}update(){}draw(){}motion(){return 0;}freeOffice(){return false;}}
   const people={all:new Map(),unread:()=>0,isSeen:()=>true,status:p=>[p.state,""]};
   const context=vm.createContext({window:win,document:doc,console,
     performance:{now:()=>now},requestAnimationFrame:fn=>frames.push(fn),
     Office,Scene,People:people,TaskBoard:{latest:()=>1},
     localStorage:{getItem:k=>storage.get(k)??null,setItem:(k,v)=>storage.set(k,v)},
-    SecretaryWindow:{hit:(x,y)=>x>=1055&&x<=1115&&y>=207&&y<=236,revision:()=>0,open:()=>notes++},JournalWindow:{enabled:()=>true,hit:(x,y)=>x>=1287&&x<=1350&&y>=204&&y<=236,revision:()=>0,openJournal:()=>journal++,openRanking:()=>ranking++},Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
+    ProjectArchiveWindow:{enable:noop,revision:()=>0,draw:noop,hit:(x,y)=>{const i=layout.cabinetSlots.findIndex(c=>Math.abs(x-c.x)<c.w/2&&y>=c.bottom-c.h&&y<=c.bottom);return i<0?null:i;},select:()=>cabinets++,open:()=>archivist++},
+    SecretaryWindow:{hit:(x,y)=>x>=layout.bossDeskProps.notes.x&&x<=layout.bossDeskProps.notes.x+60&&y>=207&&y<=236,revision:()=>0,open:()=>notes++},JournalWindow:{enabled:()=>true,hit:(x,y)=>x>=layout.bossDeskProps.journal.x&&x<=layout.bossDeskProps.journal.x+63&&y>=204&&y<=236,revision:()=>0,openJournal:()=>journal++,openRanking:()=>ranking++},Boss:{hitTest:()=>false},BossPanel:{isEnabled:()=>true},
     WorkerWindow:{onRead:noop},ProjectRooms:{onMapFocus:noop,create:()=>created++,spriteUrl:()=>new Promise(()=>{})},
     SPRITES:{load:()=>Promise.resolve(),setScale:noop,draw:noop},EventSource:class{}});
   for(const name of ["floor","workstations","project-map","camera","main"]){
     if(name==="main")vm.runInContext('ProjectMap.sync([{id:"p",name:"Demo",color:"#407bc0"}])',context);
     vm.runInContext(fs.readFileSync(new URL("../public/js/"+name+".js",import.meta.url),"utf8"),context);
+    if(name==="floor")layout=vm.runInContext("LAYOUT",context);
   }
   function tick(dt=100){now+=dt;const fn=frames.shift();assert.ok(fn);fn(now);}
   function transform(){return transforms.findLast(t=>t[0]!==1||t[3]!==1);}
   function key(type,code){const ev={code,target:{closest:()=>null},preventDefault(){this.prevented=true;}};events.get(type)?.(ev);return ev;}
-  return {stage,mini,doc,tick,transform,key,created:()=>created,fullscreen:()=>full,setModal:m=>modal=m,journal:()=>journal,ranking:()=>ranking,notes:()=>notes,world:()=>vm.runInContext("ProjectMap.world()",context)};
+  return {stage,mini,doc,tick,transform,key,created:()=>created,fullscreen:()=>full,setModal:m=>modal=m,journal:()=>journal,ranking:()=>ranking,notes:()=>notes,cabinets:()=>cabinets,archivist:()=>archivist,layout,seatArchivist:()=>{const desk=layout.staffDesks.find(d=>d.roleSlot==="archivist");officeRef.workers.set("st-archivist",{id:"st-archivist",desk,hitBounds:()=>({x:desk.x-50,y:desk.y-100,w:100,h:110}),hitTest:(x,y)=>Math.abs(x-desk.x)<=50&&y>desk.y-100&&y<=desk.y+10});},world:()=>vm.runInContext("ProjectMap.world()",context)};
 }
 test("entry point uses viewport-sized backing buffer and scrolls, zooms and opens an empty room",async()=>{
   const h=harness();await Promise.resolve();await Promise.resolve();h.tick();
@@ -103,9 +105,21 @@ test("minimap panel can be hidden and restored, and its visibility survives relo
 
 test("clicking the actual boss desk journal or existing award opens the correct window",async()=>{
  const h=harness();await Promise.resolve();await Promise.resolve();h.tick();
- for(const [x,y] of [[1317,220],[922,80],[1085,222]]){
+ for(const [x,y] of [[h.layout.bossDeskProps.journal.x+30,220],[h.layout.award.x,80],[h.layout.bossDeskProps.notes.x+30,222]]){
    const t=h.transform(),sx=(x*t[0]+t[4])/2,sy=(y*t[3]+t[5])/2+50;
    h.stage.emit("pointerdown",{clientX:sx,clientY:sy});h.stage.emit("pointerup",{clientX:sx,clientY:sy});h.stage.emit("click",{clientX:sx,clientY:sy});
  }
  assert.equal(h.journal(),1);assert.equal(h.ranking(),1);assert.equal(h.notes(),1);
+});
+
+test("map clicks the archive cabinet and the archivist opens the owner cabinet manager",async()=>{
+ const h=harness();await Promise.resolve();await Promise.resolve();h.tick();h.seatArchivist();
+ const world=h.world(),k=Math.min(176/world.W,106/world.H),mx=(184-world.W*k)/2,my=(114-world.H*k)/2;
+ const slot=h.layout.cabinetSlots[0],desk=h.layout.staffDesks.find(d=>d.roleSlot==="archivist");
+ for(const [x,y] of [[slot.x,slot.bottom-60],[desk.x,desk.y-20]]){
+   h.mini.emit("pointerdown",{clientX:600+mx+x*k,clientY:520+my+y*k});h.tick();
+   const t=h.transform(),sx=(x*t[0]+t[4])/2,sy=(y*t[3]+t[5])/2+50;
+   h.stage.emit("pointerdown",{clientX:sx,clientY:sy});h.stage.emit("pointerup",{clientX:sx,clientY:sy});h.stage.emit("click",{clientX:sx,clientY:sy});
+ }
+ assert.equal(h.cabinets(),1);assert.equal(h.archivist(),1);
 });

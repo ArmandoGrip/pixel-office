@@ -7,7 +7,7 @@ import os from "node:os";
 import { hasSecret } from "./archive.mjs";
 
 const SECRET_NAME = /(?:^|\.)env(?:\.|$)|^(?:id_(?:rsa|dsa|ecdsa|ed25519)(?:\.pub)?|\.?(?:npmrc|pypirc|netrc|pgpass)|credentials(?:\.json)?|service[-_]?account.*\.json|dudu-(?:config|google|state)\.json|secretary-(?:config|state)\.json|google-workspace-config\.json|secrets?\.(?:json|ya?ml|toml|ini)|\.credentials\.json)$|\.(?:pem|key|pfx|p12|p8|jks|keystore|kdbx?|ppk|ovpn)$/i;
-const SECRET_DIR = /^(?:\.git|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.claude|\.codex|\.docker|\.password-store)$/i;
+const SECRET_DIR = /^(?:\.git|\.ssh|\.aws|\.azure|\.kube|\.gnupg|\.claude|\.codex|\.docker|\.password-store|\.project-cabinets)$/i;
 const EXAMPLE = /\.(?:example|sample|template|dist)$/i;
 // Permit obvious environment templates, not files that only look like key templates.
 export const secretName = name => { const clean=String(name).replace(/^\d+-/,""); return SECRET_NAME.test(clean) && !(/(?:^|\.)env(?:\.|$)/i.test(clean) && EXAMPLE.test(clean)); };
@@ -97,7 +97,7 @@ export function fileCallAllowed(policy,event) {
 // Claude matches Read deny rules against file mentions and attempts to filter
 // built-in searches. Hooks check concrete paths and tree boundaries as well.
 export function secretDenyRules(extra=[]) {
-  const patterns=["**/.env","**/.env.*","**/*.env","**/*.env.*","**/*.pem","**/*.key","**/*.p12","**/*.pfx","**/*.p8","**/*.ppk","**/*.ovpn","**/*.jks","**/*.keystore","**/*.kdbx","**/id_rsa*","**/id_ed25519*","**/id_ecdsa*","**/id_dsa*","**/credentials.json","**/service-account*.json","**/service_account*.json","**/dudu-config.json","**/dudu-google.json","**/dudu-state.json","**/.npmrc","**/.netrc","**/.pypirc","**/.pgpass","**/.git/**","**/.ssh/**","**/.aws/**","**/.azure/**","**/.kube/**","**/.gnupg/**","**/.claude/**","**/.codex/**","**/.docker/**","**/.config/gh/**","**/.config/gcloud/**"];
+  const patterns=["**/.env","**/.env.*","**/*.env","**/*.env.*","**/*.pem","**/*.key","**/*.p12","**/*.pfx","**/*.p8","**/*.ppk","**/*.ovpn","**/*.jks","**/*.keystore","**/*.kdbx","**/id_rsa*","**/id_ed25519*","**/id_ecdsa*","**/id_dsa*","**/credentials.json","**/service-account*.json","**/service_account*.json","**/dudu-config.json","**/dudu-google.json","**/dudu-state.json","**/.npmrc","**/.netrc","**/.pypirc","**/.pgpass","**/.git/**","**/.ssh/**","**/.aws/**","**/.azure/**","**/.kube/**","**/.gnupg/**","**/.claude/**","**/.codex/**","**/.docker/**","**/.config/gh/**","**/.config/gcloud/**","**/.project-cabinets/**"];
   for(const p of extra){
     const root=p.replace(/^([A-Za-z]):/,(_,d)=>"/"+d.toLowerCase()).replace(/\\/g,"/");
     patterns.push(root,root+"/**");

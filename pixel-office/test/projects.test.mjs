@@ -81,8 +81,8 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
     assert.fail("synthetic task did not finish");
   };
   await start();
-  const initial=(await state()).agents;assert.equal(initial.length,15);
-  for(const id of ["st-qa","st-designer","st-support","st-aml","st-analyst"])assert.ok(initial.some(a=>a.id===id&&!a.projectId));
+  const initial=(await state()).agents;assert.equal(initial.length,16);
+  for(const id of ["st-qa","st-designer","st-support","st-aml","st-analyst","st-archivist"])assert.ok(initial.some(a=>a.id===id&&!a.projectId));
   assert.equal((await fetch(base+"/api/state")).status,401);
   assert.equal((await fetch(base+"/events")).status,401);
   assert.equal((await fetch(base+"/api/dudu/state")).status,401);
@@ -117,7 +117,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
   const alpha=(await r.json()).project;
   const beta=(await (await api("/project",{name:"Project Beta",leadName:"Lead Beta",count:2,color:"#3445ff"})).json()).project;
   let picture=await state();
-  assert.equal(picture.agents.length,24);
+  assert.equal(picture.agents.length,25);
   assert.equal(picture.projects.length,2);
   assert.equal(picture.agents.filter(a=>a.projectId===alpha.id && a.projectLead).length,1);
   const employees=picture.agents.filter(a=>a.projectId===alpha.id);
@@ -127,7 +127,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
   const common=picture.agents.filter(a=>a.staff&&!a.projectId).map(a=>({...a,id:a.id.replace(/^st-/,"")}));
   assert.equal((await api("/team",{team:common})).status,200);
   picture=await state();
-  assert.equal(picture.agents.length,24);
+  assert.equal(picture.agents.length,25);
   assert.equal(picture.agents.find(a=>a.projectId===alpha.id&&a.projectLead).name,"Renamed lead");
   assert.ok(picture.agents.filter(a=>a.projectId===alpha.id&&!a.projectLead).every(a=>a.shirtColor==="#ff6633"));
   if(fake){
@@ -206,7 +206,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
   assert.equal(picture.projects.length,2);
   assert.equal(picture.agents.filter(a=>a.projectId===alpha.id).length,6);
   assert.equal(picture.agents.filter(a=>a.projectId===beta.id).length,3);
-  assert.equal(picture.agents.filter(a=>!a.projectId).length,15);
+  assert.equal(picture.agents.filter(a=>!a.projectId).length,16);
   if(fake){
     const j=await (await api("/journal",{days:0})).json();
     assert.equal(j.entries.length,5);assert.equal(j.entries.find(e=>e.title==="Synthetic direct task").reviews[0].decision,"accepted");
@@ -236,7 +236,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
   picture=await state();
   assert.equal(picture.projects.length,1);assert.equal(picture.projects[0].id,beta.id);
   assert.ok(picture.agents.every(a=>a.projectId!==alpha.id));
-  assert.equal(picture.agents.filter(a=>a.projectId===beta.id).length,3);assert.equal(picture.agents.filter(a=>!a.projectId).length,15);
+  assert.equal(picture.agents.filter(a=>a.projectId===beta.id).length,3);assert.equal(picture.agents.filter(a=>!a.projectId).length,16);
   assert.equal((await api("/staff",{agent:formerLead.id,message:"Synthetic removed employee",folder:work,mode:"read"})).status,404);
   assert.equal((await api("/task",{projectId:alpha.id,prompt:"Synthetic removed project",folder:work,mode:"read"})).status,400);
   if(fake){
