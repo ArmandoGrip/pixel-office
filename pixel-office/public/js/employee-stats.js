@@ -30,7 +30,7 @@ const EmployeeStats=(()=>{
     tile("Готово · всё время",String(a.done),a.unsuccessful+" не завершены успешно · "+a.active+" активны");
     if(a.taskAccepted!=null)tile("Решения задач · всё время",String(a.taskAccepted)+" / "+a.taskRejected,a.awaitingDecision+" ожидают решения · приняты / отклонены");
     tile("Качество · всё время",a.reviewed?pct(a.accepted/a.reviewed*100):"—",a.accepted+" принято / "+a.reviewed+" оценено");
-    const summary=el("p","employee-stats-note", "За всё время: ROI "+pct(a.roi)+(a.roi!=null&&a.pending?"*":"")+" · экономия "+(a.reviewed?number(a.hours)+" ч":"—")+" · чистая ценность "+(a.reviewed?"$"+number(a.net):"—")+" · без оценки "+a.pending+".");
+    const summary=el("p","employee-stats-note", "За всё время: ROI "+pct(a.roi)+(a.roi!=null&&a.pending?"*":"")+" · экономия "+(a.reviewed&&a.hours!=null?number(a.hours)+" ч":"—")+" · чистая ценность "+(a.reviewed?"$"+number(a.net):"—")+" · без оценки "+a.pending+".");
     const explanation=el("p","employee-stats-note","* ROI неполный, если есть неоценённые результаты. КИ — доля будних дней с зафиксированной работой ИИ за последние 30 календарных дней; выходные отдельно. История только из локального журнала.");
     const selector=el("select");selector.setAttribute("aria-label","Фильтр истории");
     for(const [value,name] of [["all","Все задачи"],["done","Готовые"],["accepted","Принятые"],["rejected","Отклонённые"],["awaiting_review","Ожидают решения"],["other","Ошибки и остановленные"],["active","В работе и очереди"]])selector.append(new Option(name,value));
@@ -46,8 +46,9 @@ const EmployeeStats=(()=>{
       if(e.regulationVersion)row.append(el("p","employee-stats-note","Регламент: v"+e.regulationVersion));
       if(e.primary||e.parts?.length)row.append(el("p","employee-stats-note",(e.primary?"Основной исполнитель": "Участник")+(e.parts?.length?" · "+e.parts.join("; "):"")+(e.reportTo?.name?" → "+e.reportTo.name:"")));
       if(e.tokens!=null)row.append(el("p","employee-stats-note","Токены сотрудника: "+number(e.tokens)));
+      if(e.work?.workStartedAt!=null)row.append(el("p","employee-stats-note","Работа: "+date(e.work.workStartedAt)+" → "+date(e.work.workEndedAt)+" · выполнение: "+amount(e.work.actualHours)+" ч · доработка: "+amount(e.work.reviewHours)+" ч"+(e.work.timeIncomplete?" · время неполное":"")));
       if(review){
-        row.append(el("p","employee-stats-note","Ручной эквивалент: "+amount(review.baselineHours)+" ч · выполнение: "+amount(review.actualHours)+" ч · проверка: "+amount(review.reviewHours)+" ч · стоимость часа: "+amount(review.hourlyRate)+" $ · AI: "+amount(review.aiCost)+" $ · оценено: "+date(review.at)));
+        row.append(el("p","employee-stats-note","Ручной эквивалент: "+amount(review.baselineHours)+" ч · выполнение: "+amount(review.actualHours)+" ч · проверка: "+amount(review.reviewHours)+" ч · стоимость часа: "+amount(review.hourlyRate)+" $ · AI"+(review.automatic?" (доля месячных затрат)":"")+": "+amount(review.aiCost)+" $ · оценено: "+date(review.at)));
         if(review.previousDecision)row.append(el("p","employee-stats-note","Повторная работа: необходимо оценить заново."));
       }
       history.append(row);

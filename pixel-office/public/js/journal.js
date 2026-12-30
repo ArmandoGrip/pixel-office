@@ -64,7 +64,7 @@ const JournalWindow=(()=>{
     const body=el("tbody");
     for(const r of rows){
       const tr=el("tr"),v=r.roi==null?"—":num(r.roi)+"%"+(r.pending?"*":"");
-      [r.place?String(r.place):"—",r.name+(r.role?" · "+r.role:""),v,utilizationLabel(r),r.reviewed?num(r.net):"—",r.reviewed?num(r.hours):"—",r.accepted+" / "+r.reviewed,r.reviewed?num(r.accepted/r.reviewed*100)+"%":"—",String(r.pending)]
+      [r.place?String(r.place):"—",r.name+(r.role?" · "+r.role:""),v,utilizationLabel(r),r.reviewed?num(r.net):"—",r.reviewed&&r.hours!=null?num(r.hours):"—",r.accepted+" / "+r.reviewed,r.reviewed?num(r.accepted/r.reviewed*100)+"%":"—",String(r.pending)]
         .forEach((value,i)=>tr.append(el("td",i===2?(r.roi>0?"journal-positive":r.roi<0?"journal-negative":""):"",value)));
       body.append(tr);
     }
@@ -73,52 +73,48 @@ const JournalWindow=(()=>{
   }
   function taskRoiText(r){return "ROI задачи: "+(r.roi==null?"—":num(r.roi)+"%"+(r.reviewed<r.participants?"*":""))+" · оценено "+r.reviewed+" / "+r.participants+(r.reviewed?" · ценность $"+num(r.value)+" · затраты $"+num(r.cost):" · нет подтверждённых финансовых данных");}
   function assessment(entry,p,scope="roi"){
-    const old=entry.reviews.find(r=>r.person===p.id)||{},rate=entry.rates?.[p.id];
-    const effectiveDecision=entry.outcome==="rejected"&&old.decision==="accepted"?"rejected":old.decision;
+    const old=entry.reviews?.find(r=>r.person===p.id)||{};
+    let auto=entry.automaticInputs?.[p.id]||{hourlyRate:entry.rates?.[p.id]?.hourlyRate??null};
     const form=el("form","journal-assessment"),title=el("div","journal-assessment-title",p.name+(p.role?" · "+p.role:""));
-    form.append(title);
-    const select=el("select");select.name="decision";
-    select.append(new Option("Не оценено","pending"),new Option("Принято","accepted"),new Option("Не принято","rejected"));
-    select.options[1].disabled=entry.status!=="done"||entry.outcome==="rejected";select.value=effectiveDecision||(entry.outcome==="rejected"?"rejected":entry.outcome==="accepted"?"accepted":"pending");
-    const dec=el("label","","Результат");dec.append(select);form.append(dec);
-    for(const [key,name] of [["baselineHours","Ручной эквивалент, ч"],["actualHours","Фактическое выполнение, ч (если известно)"],["reviewHours","Проверка/доработка, ч"],["hourlyRate","Стоимость часа, $"],["aiCost","AI: затраты, $"]]){
-      const input=el("input");input.name=key;input.type="number";input.min="0";input.max="1000000";input.step="0.01";input.value=key==="hourlyRate"&&rate?rate.hourlyRate:old[key]??"";
-      if(key==="hourlyRate"&&rate){input.readOnly=true;input.title=rate.rateSource==="salary"?"Ставка из зарплаты / 176 ч, зафиксируется в оценке":"Сохранённая ставка этой оценки";}
-      const field=el("label","",name+(key==="hourlyRate"&&rate?.rateSource==="salary"?" · из зарплаты":""));field.append(input);form.append(field);
+    form.append(title,el("p","win-note","Решение шефа: "+(outcomes[entry.outcome]||"Ожидает решения")));
+    const baseline=el("input");baseline.name="baselineHours";baseline.type="number";baseline.min="0";baseline.max="1000000";baseline.step="0.01";
+    baseline.value=old.baselineHours??(entry.outcome==="rejected"?0:"");
+    const field=el("label","","Ручной эквивалент, ч (если бы работу делал человек)");field.append(baseline);form.append(field);
+    const outputs={};
+    for(const [key,name] of [["actualHours","Фактическое выполнение, ч · автоматически"],["reviewHours","Проверка/доработка, ч · автоматически"],["hourlyRate","Стоимость часа, $ · из зарплаты"],["aiCost","AI: распределённые затраты, $ · оценка"]]){
+      const input=el("input");input.name=key;input.type="text";input.readOnly=true;outputs[key]=input;
+      const label=el("label","",name);label.append(input);form.append(label);
     }
+    const timing=el("p","win-note","");
+    if(old.previousDecision)title.append(el("small",""," · повторная работа, оцените заново"));
+    if(old.decision&&!old.automatic)form.append(el("p","win-note","Историческая оценка сохранена. Новый ручной эквивалент пересчитает её по доступным автоматическим данным."));
     const preview=el("p","win-note","");
     function calculate(){
-      const n=k=>form.elements[k].value===""?null:Number(form.elements[k].value);
-      const baseline=n("baselineHours"),review=n("reviewHours"),hourly=n("hourlyRate"),ai=n("aiCost");
-      if(select.value==="pending"||[baseline,review,hourly,ai].some(v=>v==null||!Number.isFinite(v)||v<0)){preview.textContent="ROI: — · укажите ручные часы, проверку и фактические расходы AI; ноль можно указать явно.";return;}
-      const value=select.value==="accepted"?baseline*hourly:0,cost=review*hourly+ai;
-      preview.textContent="Расчёт: ценность $"+num(value)+" · затраты $"+num(cost)+" · ROI "+(cost>0?num((value-cost)/cost*100)+"%":"—");
+      for(const [key,input] of Object.entries(outputs))input.value=auto[key]==null?"—":String(auto[key]);
+      timing.textContent=(auto.workStartedAt!=null?"Начало работы: "+new Date(auto.workStartedAt).toLocaleString("ru-RU"):"Начало работы: —")+
+        (auto.workEndedAt!=null?" · окончание: "+new Date(auto.workEndedAt).toLocaleString("ru-RU"):"")+
+        (auto.workStartedAt!=null&&entry.decisionAt!=null?" · от начала до решения: "+duration(auto.workStartedAt,entry.decisionAt):"")+
+        (auto.timeIncomplete?" · время зафиксировано не полностью":"");
+      const b=baseline.value===""?null:Number(baseline.value),hourly=auto.hourlyRate,ai=auto.aiCost;
+      if(entry.outcome==="awaiting_review"||b==null||!Number.isFinite(b)||b<0){preview.textContent="ROI: — · укажите только ручной эквивалент.";return;}
+      if(hourly==null||ai==null){preview.textContent="ROI: — · ручное время можно сохранить. "+(hourly==null?"Зарплата не задана у бухгалтера. ":"")+(ai==null?"Нет достоверных данных расхода токенов.":"");return;}
+      const value=entry.outcome==="accepted"?b*hourly:0,cost=ai;
+      preview.textContent="Расчёт: ценность $"+num(value)+" · доля месячных затрат AI $"+num(cost)+" · ROI "+(cost>0?num((value-cost)/cost*100)+"%":"—")+
+        (auto.actualHours!=null&&auto.reviewHours!=null?" · экономия времени "+num((entry.outcome==="accepted"?b:0)-auto.actualHours-auto.reviewHours)+" ч":"");
     }
-    form.append(preview);
-    // The form is not attached yet, but .elements is populated by the browser.
-    form.addEventListener("input",calculate);form.addEventListener("change",calculate);calculate();
-    const save=el("button","win-primary","Сохранить оценку");save.type="submit";form.append(save);
-    const saveHours=el("button","win-close","Сохранить только часы");saveHours.type="button";if(scope==="effort"&&(!old.decision||old.decision==="pending"))form.append(saveHours);
-    if(old.previousDecision)title.append(el("small",""," · повторная работа, оцените заново"));
-    async function submit(onlyHours=false){
-      if(saving)return;
-      const decision=onlyHours?"pending":select.value,payload={id:entry.id,revision:entry.revision,person:p.id,decision};
-      for(const field of ["baselineHours","reviewHours","hourlyRate","aiCost"]){
-        const raw=form.elements[field].value;
-        if(raw===""&&decision!=="pending"){showError("Заполните все четыре поля; ноль допустим.",scope);return;}
-        payload[field]=raw===""?null:Number(raw);
-      }
-      const actual=form.elements.actualHours.value;payload.actualHours=actual===""?null:Number(actual);
-      if(onlyHours&&payload.baselineHours===null&&payload.actualHours===null&&payload.reviewHours===null){showError("Укажите хотя бы один показатель времени.",scope);return;}
-      saving=true;save.disabled=saveHours.disabled=true;showError("",scope);
-      try {
-        const updated=await BossPanel.api("/journal/assess",payload);
-        // Keep all other unsaved forms intact; the updated revision applies to each form for this task.
-        entry.revision=updated.revision;entry.reviews=updated.reviews;
-        const saved=updated.reviews.find(r=>r.person===p.id);
-        if(saved?.hourlyRate!=null){
-          form.elements.hourlyRate.value=saved.hourlyRate;form.elements.hourlyRate.readOnly=true;calculate();
-        }
+    form.append(timing,preview);
+    form.addEventListener("input",calculate);calculate();
+    const save=el("button","win-primary","Сохранить ручное время");save.type="submit";form.append(save);
+    form.onsubmit=async ev=>{
+      ev.preventDefault();if(saving)return;
+      const raw=baseline.value,b=raw===""?null:Number(raw);
+      if(b==null||!Number.isFinite(b)||b<0||b>1000000){showError("Укажите ручной эквивалент в часах; ноль допустим.",scope);return;}
+      saving=true;save.disabled=true;showError("",scope);
+      try{
+        const updated=await BossPanel.api("/journal/assess",{id:entry.id,revision:entry.revision,person:p.id,automatic:true,baselineHours:b});
+        entry.revision=updated.revision;entry.reviews=updated.reviews;entry.automaticInputs=updated.automaticInputs;
+        auto=updated.automaticInputs?.[p.id]||auto;calculate();
+        title.textContent=p.name+" · ручное время сохранено";
         if(data&&scope==="roi"){
           const res=await BossPanel.api("/journal",{days:Number($("roi-days").value)});
           data.ranking=res.ranking;
@@ -126,14 +122,10 @@ const JournalWindow=(()=>{
           if(fresh?.taskROI){entry.taskROI=fresh.taskROI;const summary=form.closest?.(".journal-card")?.querySelector(".task-roi");if(summary)summary.textContent=taskRoiText(fresh.taskROI);}
           renderRanking();await refreshLabels();
         }
-        if(onlyHours){select.value="pending";calculate();}
-        title.textContent=p.name+(onlyHours?" · часы сохранены, ROI ждёт остальных данных":" · оценка сохранена");
-        if(scope==="effort"){if(!onlyHours)saveHours.remove();await refreshLabels();}
+        if(scope==="effort")await refreshLabels();
       }catch(e){showError(errorText(e),scope);}
-      finally{saving=false;save.disabled=saveHours.disabled=false;}
-    }
-    form.onsubmit=ev=>{ev.preventDefault();return submit(false);};
-    saveHours.onclick=()=>submit(true);
+      finally{saving=false;save.disabled=false;}
+    };
     return form;
   }
   async function openEffort(id){
@@ -200,7 +192,9 @@ const JournalWindow=(()=>{
       if(entry.decisionAt)meta.append(el("span","","Решение: "+new Date(entry.decisionAt).toLocaleString("ru-RU")));
       const end=entry.decisionAt??Date.now();
       meta.append(el("span","","С создания"+(entry.decisionAt?" до решения":" по текущему времени")+": "+duration(entry.createdAt,end)));
-      if(entry.effortHours!=null)meta.append(el("span","","Фактические трудозатраты: "+num(entry.effortHours)+" ч · указано для "+entry.effortRecorded+" / "+entry.people.length+" участников"));
+      if(entry.startedAt&&entry.decisionAt)meta.append(el("span","","От начала до решения: "+duration(entry.startedAt,entry.decisionAt)));
+      if(entry.effortHours!=null)meta.append(el("span","","Фактические трудозатраты: "+num(entry.effortHours)+" ч · данные "+entry.effortRecorded+" / "+entry.people.length+" участников"));
+      if(entry.reviewEffortHours!=null)meta.append(el("span","","Проверка/доработка: "+num(entry.reviewEffortHours)+" ч"));
       if(entry.endedAt)meta.append(el("span","","До окончания: "+duration(entry.createdAt,entry.endedAt)),el("span","","После окончания работы: "+duration(entry.endedAt,end)));
     }
     if(entry.regulationVersion)meta.append(el("span","","Регламент: v"+entry.regulationVersion));
@@ -223,7 +217,7 @@ const JournalWindow=(()=>{
     if(entry.tokens!=null)details.append(el("p","win-note",num(entry.tokens)+" токенов по задаче"));
     if(entry.taskROI)details.append(el("p","win-note task-roi",taskRoiText(entry.taskROI)));
     if(entry.outcome==="rejected")details.append(el("p","win-note","Задача отклонена: принятой ценности нет. Ранее записанные расходы сохраняются."));
-    details.append(el("p","win-note","Оценивайте вклад каждого участника отдельно. Не дублируйте ручные часы и расходы между участниками."));
+    details.append(el("p","win-note","Укажите только ручной эквивалент каждого участника, не дублируя часы. Время ИИ и доля месячных расходов рассчитываются автоматически."));
     if(entry.decisionRequired&&entry.outcome==="awaiting_review")details.append(el("p","win-note","Сначала примите или отклоните задачу в журнале на столе шефа; затем внесите финансовую оценку."));
     else for(const p of entry.people.filter(p=>!person||p.id===person))details.append(assessment(entry,p));
     return details;

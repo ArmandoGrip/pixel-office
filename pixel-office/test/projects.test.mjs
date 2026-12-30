@@ -194,22 +194,24 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
     assert.equal((await api("/journal/assessment-task",{id:recorded.id},{Cookie:""})).status,401);
     assert.equal((await api("/journal/assessment-task",{id:recorded.id},{Origin:"https://example.com"})).status,403);
     const effort=await(await api("/journal/assessment-task",{id:recorded.id})).json();assert.equal(effort.id,recorded.id);assert.equal(effort.outcome,"accepted");
-    const hours=await(await api("/journal/assess",{id:effort.id,revision:effort.revision,person:lead.id,decision:"pending",baselineHours:20,actualHours:2.5})).json();
-    assert.equal(hours.reviews[0].actualHours,2.5);
-    assert.equal((await(await api("/journal",{summary:true})).json()).ranking.find(p=>p.id===lead.id).roi,null);
-    const assessment={id:recorded.id,revision:hours.revision,person:lead.id,decision:"accepted",baselineHours:20,reviewHours:5,hourlyRate:30,aiCost:100};
+    const pay=await(await api("/payroll",{})).json();
+    await api("/payroll/save",{version:pay.version,salaries:[{id:lead.id,monthly:5280}],aiMonthlyBudget:100});
+    const assessment={id:effort.id,revision:effort.revision,person:lead.id,automatic:true,baselineHours:20,actualHours:999,reviewHours:999,hourlyRate:999,aiCost:999};
     assert.equal((await api("/journal/assess",assessment,{Cookie:""})).status,401);
     assert.equal((await api("/journal/assess",assessment,{Origin:"https://example.com"})).status,403);
     const saved=await api("/journal/assess",assessment);assert.equal(saved.status,200);
+    const hours=await saved.json(),review=hours.reviews[0];assert.equal(review.baselineHours,20);
+    assert.equal(review.hourlyRate,30);assert.ok(review.actualHours>=0&&review.actualHours<1);assert.equal(review.reviewHours,0);
+    assert.equal(review.aiCost,null,"no token transcript: unknown cost, not zero or client amount");
     assert.equal((await api("/journal/assess",assessment)).status,409);
     journal=await (await api("/journal",{summary:true})).json();
-    const roi=journal.ranking.find(p=>p.id===lead.id);assert.equal(roi.roi,140);assert.equal(roi.net,350);
+    const roi=journal.ranking.find(p=>p.id===lead.id);assert.equal(roi.roi,null);
     assert.equal((await api("/journal/tasks",{days:0},{Cookie:""})).status,401);
     const taskOnly=await (await api("/journal/tasks",{days:0})).json();
     const history=taskOnly.entries.find(e=>e.id===recorded.id);assert.ok(history);
     assert.equal(taskOnly.ranking,undefined);assert.equal(history.reviews,undefined);assert.equal(history.tokens,undefined);
-    assert.equal(history.revision,undefined);assert.ok(history.title&&history.people.length);assert.equal(history.effortHours,2.5);assert.equal(history.effortRecorded,1);
-
+    assert.equal(history.revision,undefined);assert.ok(history.title&&history.people.length);assert.equal(history.effortRecorded,1);
+    assert.equal(history.assessmentStatus,"none");
     assert.equal(journal.entries,undefined);
     assert.ok(!JSON.stringify(await (await api("/archive/list",{})).json()).includes(".journal"));
     assert.notEqual((await api("/archive/read",{path:".journal/"+recorded.id+".json"})).status,200);
@@ -225,7 +227,8 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
   if(fake){
     const j=await (await api("/journal",{days:0})).json();
     assert.equal(j.entries.length,5);assert.equal(j.entries.find(e=>e.title==="Synthetic direct task").reviews[0].decision,"accepted");
-    assert.equal(j.ranking.find(p=>p.name==="Renamed lead").roi,140);
+    assert.equal(j.ranking.find(p=>p.name==="Renamed lead").roi,null);
+    assert.equal(j.entries.find(e=>e.title==="Synthetic direct task").reviews[0].baselineHours,20);
     assert.equal(picture.taskList.length,0); // live task board resets, journal doesn't
   }
   const deletion={id:alpha.id,confirmed:true,confirmedName:"Alpha 2"};
@@ -260,7 +263,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
     await waitTask(holdOther.n);
     const j=await (await api("/journal",{days:0})).json();
     assert.equal(j.entries.find(e=>e.title==="Synthetic direct task").reviews[0].decision,"accepted");
-    assert.equal(j.ranking.find(p=>p.id===formerLead.id).roi,140);
+    assert.equal(j.ranking.find(p=>p.id===formerLead.id).roi,null);
   }
   await stop();await start();picture=await state();
   assert.equal(picture.projects.length,1);assert.ok(picture.agents.every(a=>a.projectId!==alpha.id));

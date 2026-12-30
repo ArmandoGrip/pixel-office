@@ -49,6 +49,7 @@ import os from "node:os";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { createJournal, JournalError } from "./journal.mjs";
+import { createWorkTiming } from "./work-timing.mjs";
 import { PayrollError } from "./payroll.mjs";
 import { ArchiveError, hasSecret } from "./archive.mjs";
 import { createProjectCabinets } from "./project-archive.mjs";
@@ -273,6 +274,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
 
   const copies = createCopies(copiesDir);
   const journal = createJournal({archiveRoot:archive.root,team});
+  const workTiming=createWorkTiming();
   const regulation=createRegulation(archive.root);
   const cabinets=createProjectCabinets({archiveRoot:archive.root,team});
   const sources = new Map();                // task number -> number of the task whose result was handed over
@@ -349,6 +351,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
   }
 
   function finish(job) {
+    if(workTiming.abandon(job))recordTask(job.task);
     for(const dir of [job.delegateDir,job.policyDir,job.launchDir].filter(Boolean))try{fs.rmSync(dir,{recursive:true,force:true});}catch{}
     const i = jobs.indexOf(job);
     if (i >= 0) jobs.splice(i, 1);
@@ -566,8 +569,11 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     });
     usage.begin({ sessionId: task.sessionId, task, staff: direct ? job.agentId.replace(/^st-/, "") : null });
     const env = agentEnv(); // no inherited business or integration secrets
+    job.workStartedAt=Date.now();
     const proc = spawn(cli[0], packed.args, { cwd: cwdOf(task), env, windowsHide: true, stdio: "pipe" });
     job.proc = proc;
+    job.workPerson=direct?job.agentId:"boss";
+    if(workTiming.begin(job,job.workPerson,job.workStartedAt))recordTask(task);
 
     let out = "", err = "", last = "", trouble = "", failed = false, finished = false;
     const said = t => { if (t) { last = t; onText(t); } };
@@ -601,6 +607,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const end = (code, spawnError) => {
       if (job.proc !== proc) return;
       job.proc = null;
+      if(workTiming.end(job,job.workPerson,spawnError?null:Date.now()))recordTask(task);
       usage.refresh();
       if (job.stopping) onEnd("остановлено");
       else if (!spawnError && code === 0 && finished && !failed) onEnd(null);
@@ -660,7 +667,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
 
     const { dir, names } = saveFiles(files);
     const task = {
-      n: journal.allocateNumber(), status: "waiting", queue: "", sessionId: crypto.randomUUID(), task: prompt,
+      n: journal.allocateNumber(), workTiming:{}, status: "waiting", queue: "", sessionId: crypto.randomUUID(), task: prompt,
       folder: place.path, branch: place.branch, mode, model, subModel, modelNote: "", files: names.map(n => path.basename(n)),
       text: "", startedAt: Date.now(), endedAt: null, team: [], projectId, cabinetId:cabinets.forProject(projectId)?.id||"",regulationVersion:regulation.current().version,
     };
@@ -803,7 +810,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const theirs = from ? from.files : [], { dir, names } = saveFiles([...theirs, ...files]);
     const own = names.slice(theirs.length);
     const task = {
-      n: journal.allocateNumber(), status: "waiting", queue: "", sessionId: null, task: message, folder: place.path, branch: place.branch,
+      n: journal.allocateNumber(), workTiming:{}, status: "waiting", queue: "", sessionId: null, task: message, folder: place.path, branch: place.branch,
       mode, model, subModel: "", modelNote: "", files: names.map(n => path.basename(n)), text: "", startedAt: Date.now(), endedAt: null, staff: agent.id, team: [agent.id], projectId: team.get(agent.id.replace(/^st-/, ""))?.projectId || "",
     };
     task.cabinetId=cabinets.forProject(task.projectId)?.id||"";
@@ -1040,7 +1047,8 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       else if (pathname === "/api/boss/journal/tasks") {
         const body=await readJson(req);
         // Task journal is a metadata-only projection, not a financial/ROI report.
-        send(200,journal.taskReport({days:body?.days??0}));
+        await usage.refresh();
+        send(200,journal.taskReport({days:body?.days??0,usage:usage.report().rows}));
       }
       else if (pathname === "/api/boss/journal") {
         const body=await readJson(req);
@@ -1059,8 +1067,8 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
         const info=journal.decide(await readJson(req)),task=tasks.find(t=>t.journalId===info.id);
         if(task){showJournalState(task);hooks.task(task);}send(200,info);
       }
-      else if (pathname === "/api/boss/journal/assessment-task") {const b=await readJson(req);send(200,journal.assessmentTask(b?.id));}
-      else if (pathname === "/api/boss/journal/assess") send(200,journal.assess(await readJson(req)));
+      else if (pathname === "/api/boss/journal/assessment-task") {const b=await readJson(req);await usage.refresh();send(200,journal.assessmentTask(b?.id,{usage:usage.report().rows}));}
+      else if (pathname === "/api/boss/journal/assess") {const b=await readJson(req);await usage.refresh();send(200,journal.assess(b,{usage:usage.report().rows}));}
       else if (pathname === "/api/boss/usage") { await readJson(req); await usage.refresh(); send(200, usage.report()); }
       else if(pathname.startsWith("/api/boss/project-archive/"))send(200,projectArchiveApi(pathname.slice(26),await readJson(req)||{}));
       else if (pathname.startsWith("/api/boss/archive/")) send(200, archiveApi(pathname.slice(18), (await readJson(req)) || {}));
@@ -1080,6 +1088,12 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
   return {
     handle,
     recordTask,
+    recordWork: (no,id,at,event) => {
+      const job=jobs.find(j=>j.running&&j.task.n===no&&Number.isFinite(j.workStartedAt));
+      if(!job||id===job.workPerson||!Number.isFinite(at)||at<job.workStartedAt||at>Date.now()+1000)return;
+      const changed=event==='end'?workTiming.end(job,id,at):workTiming.begin(job,id,at,{allowResume:event==='resume',partial:event==='start'});
+      if(changed)recordTask(job.task);
+    },
     /** on server exit: nothing may keep running or stay on disk */
     close: () => {
       for (const job of jobs) {if (job.proc) job.proc.kill();for(const dir of [job.delegateDir,job.policyDir,job.launchDir].filter(Boolean))try{fs.rmSync(dir,{recursive:true,force:true});}catch{}}

@@ -689,6 +689,10 @@ function processClaudeAgentLine(a, line) {
   const at = rec.timestamp ? new Date(rec.timestamp).getTime() : Date.now();
   if (a.bornAt && at < a.bornAt - 2000) return;
   for (const ev of agentEvents(rec)) {
+    if(boss&&!a.direct&&a.no!=null&&rec.timestamp&&Number.isFinite(at)){
+      if(ev.kind==='completed'||ev.kind==='failed')boss.recordWork(a.no,a.id,at,'end');
+      else if(ev.kind==='prompt'||ev.kind==='active')boss.recordWork(a.no,a.id,at,ev.kind==='prompt'||rec.origin?.kind==='coordinator'?'resume':'start');
+    }
     a.lastRecordAt = at;
     if (ev.kind === "completed") onAgentComplete(a, "", at);
     else if (ev.kind === "failed") onAgentFailed(a, ev.reason);
@@ -713,6 +717,7 @@ function processClaudeParentLine(line) {
   // the subagent may have been given new work after this report
   const at = rec.timestamp ? new Date(rec.timestamp).getTime() : Date.now();
   if ((a.lastRecordAt || 0) > at + 1000) return;
+  if(boss&&!a.direct&&a.no!=null&&rec.timestamp&&Number.isFinite(at))boss.recordWork(a.no,a.id,at,'end');
   if (!out.ok) onAgentFailed(a, out.reason);
   else if (a.state === "working") onAgentComplete(a, "", at);
 }
