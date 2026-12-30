@@ -37,7 +37,7 @@ test("project room management via the real server, auth, persistence and scoped 
   if (fake) await fs.writeFile(cli, `#!/usr/bin/env node
 const fs=require('node:fs');
 if(process.env.SYNTHETIC_PROTECTED_TOKEN)process.exit(91);
-fs.appendFileSync(${JSON.stringify(logs)},JSON.stringify(process.argv.slice(2))+'\\n');
+fs.appendFileSync(${JSON.stringify(logs)},JSON.stringify(process.argv.slice(2).map((value,i,argv)=>["--settings","--mcp-config","--agents"].includes(argv[i-1])&&!value.trimStart().startsWith("{")?fs.readFileSync(value,"utf8"):value))+'\\n');
 let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
  const finish=()=>{console.log(JSON.stringify({type:"assistant",message:{content:[{type:"text",text:"Synthetic QA response"}]}}));console.log(JSON.stringify({type:"result",result:"Synthetic QA response",is_error:false}));};
  if(input.includes("Synthetic deletion hold"))setTimeout(finish,850);else finish();

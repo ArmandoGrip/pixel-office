@@ -186,3 +186,23 @@ test("approved regulation reaches the real runner's root and collaborator prompt
   assert.equal(rows.find(e=>e.no===a.n).regulationVersion,1);
   assert.equal(rows.find(e=>e.no===c.n).regulationVersion,2);
 });
+
+
+test("full office runner command is within the Windows process limit",options,async t=>{
+  const o=await office(t);
+  await o.api("/regulation/save",{version:0,text:"1. Synthetic approved regulation.",confirmed:true});
+  const a=await o.api("/task",{prompt:"Short synthetic task",folder:o.project,mode:"read"});
+  await o.ended(a.n);
+  const log=o.runs()[0];
+  console.log("Synthetic full-roster quoted command length:",log.commandLength);
+  assert.ok(log.commandLength<28000,"Windows launch arguments exceed safe length");
+  assert.ok(log.agents["staff-qa"]);assert.ok(log.agents["staff-security"]);
+  assert.ok(Object.keys(log.agents).length>=16);
+  assert.match(log.system,/Synthetic approved regulation/);
+  assert.match(log.subPolicy,/Synthetic approved regulation/);
+  assert.ok(log.serverNames.includes("officepolicy"));
+  assert.ok(log.settings.permissions.deny.some(r=>r.includes("pixel-launch-")));
+  assert.ok(log.settings.hooks.PreToolUse.some(h=>h.matcher.includes("Read|Grep|Glob")));
+  assert.ok(log.packedFiles.some(f=>f.endsWith("agents.json")));
+  for(const f of log.packedFiles)assert.equal(fs.existsSync(f),false,"temporary launch files are cleaned");
+});

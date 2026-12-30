@@ -56,6 +56,7 @@ import { sessionFile } from "./claude.mjs";
 import { parseHandoff } from "./handoff.mjs";
 import { eligibleColleagues } from "./colleague-guard.mjs";
 import { createRegulation, regulationPrompt } from "./office-regulation.mjs";
+import { packClaudeArguments } from "./launch-args.mjs";
 import { DEFAULT_MODEL, FALLBACK, isModel, modelsHint, modelTrouble, watchModels } from "./models.mjs";
 import { createCopies, PrError } from "./pr.mjs";
 import { askedSections, MAX_TEAM, sectionByFolder, sectionById, SECTIONS, seatsOf, toolsOf } from "./sections.mjs";
@@ -347,7 +348,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
   }
 
   function finish(job) {
-    for(const dir of [job.delegateDir,job.policyDir].filter(Boolean))try{fs.rmSync(dir,{recursive:true,force:true});}catch{}
+    for(const dir of [job.delegateDir,job.policyDir,job.launchDir].filter(Boolean))try{fs.rmSync(dir,{recursive:true,force:true});}catch{}
     const i = jobs.indexOf(job);
     if (i >= 0) jobs.splice(i, 1);
     const prev=job.task.journalOutcome;recordTask(job.task);
@@ -549,11 +550,13 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
       pre.push({matcher:"Agent",hooks:[{type:"command",command:process.execPath,args:[PROJECT_AGENT_GUARD,JSON.stringify(roster.map(m=>"staff-"+m.id))]}]});
       pre.push({matcher:"mcp__projectarchive__.*",hooks:[{type:"command",command:process.execPath,args:[SECTION_GUARD,JSON.stringify(sectionRules)]}]});
     }
-    const privatePaths=privateRoots(os.homedir(),[archive.root,projectsDir,process.env.CLAUDE_CONFIG_DIR,job.delegateDir,job.policyDir].filter(Boolean));
+    job.launchDir=fs.realpathSync(fs.mkdtempSync(path.join(os.tmpdir(),"pixel-launch-")));
+    const privatePaths=privateRoots(os.homedir(),[archive.root,projectsDir,process.env.CLAUDE_CONFIG_DIR,job.delegateDir,job.policyDir,job.launchDir].filter(Boolean));
     const runtimeRoot=path.resolve(path.dirname(fileURLToPath(import.meta.url)),"..");
     const filePolicy={read:[cwdOf(task),dir,...more],write:task.mode==="read"?[]:[cwdOf(task),dir],private:privatePaths,protectedWrites:[runtimeRoot]};
     pre.push({matcher:"Read|Grep|Glob|Edit|Write|NotebookEdit",hooks:[{type:"command",command:process.execPath,args:[FILE_GUARD,JSON.stringify(filePolicy)]}]});
     argv.push("--settings",JSON.stringify({autoMemoryEnabled:false,permissions:{deny:[...new Set([...closedFiles(),...secretDenyRules(privatePaths),...secretDenyRules([runtimeRoot]).filter(x=>/^(Edit|Write|NotebookEdit)\(/.test(x))])]},hooks:{PreToolUse:pre}}));
+    const packed=packClaudeArguments(cli[0],argv,job.launchDir);
     const staffModel = type => team.get(String(type || "").replace(/^staff-/, ""))?.model;
     const watch = watchModels({
       main: task.model,
@@ -562,7 +565,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     });
     usage.begin({ sessionId: task.sessionId, task, staff: direct ? job.agentId.replace(/^st-/, "") : null });
     const env = agentEnv(); // no inherited business or integration secrets
-    const proc = spawn(cli[0], argv, { cwd: cwdOf(task), env, windowsHide: true, stdio: "pipe" });
+    const proc = spawn(cli[0], packed.args, { cwd: cwdOf(task), env, windowsHide: true, stdio: "pipe" });
     job.proc = proc;
 
     let out = "", err = "", last = "", trouble = "", failed = false, finished = false;
@@ -604,7 +607,9 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
         const why = spawnError ? spawnError.message : (failed && last) || err.trim() || last || `код ${code}`;
         const command = WIN ? `& "${cli[0]}"` : "claude";
         let hint = "";
-        if (/unknown option/i.test(why)) hint = `Claude Code устарел. Выполните в терминале: ${command} update`;
+        if (spawnError?.code==="ENAMETOOLONG") hint="Windows не смогла запустить Claude Code даже с короткими параметрами. Проверьте длину пути к исполняемому файлу Claude Code и папке проекта.";
+        else if(packed.packed.includes("--agents")&&/--agents|agents config|invalid agent|failed to parse.*agent/i.test(why))hint="Для запуска большого состава сотрудников через файл нужен Claude Code 2.1.281 или новее. Выполните в терминале: claude update";
+        else if (/unknown option/i.test(why)) hint = `Claude Code устарел. Выполните в терминале: ${command} update`;
         else if (/log ?in|authenticat|api key/i.test(why)) hint = `Нужно войти в аккаунт. Выполните в терминале: ${command}, затем /login`;
         else hint = modelTrouble(trouble, why, task.model);
         onEnd(hint ? `${hint}\n\n${why}` : why);
@@ -1076,7 +1081,7 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     recordTask,
     /** on server exit: nothing may keep running or stay on disk */
     close: () => {
-      for (const job of jobs) {if (job.proc) job.proc.kill();for(const dir of [job.delegateDir,job.policyDir].filter(Boolean))try{fs.rmSync(dir,{recursive:true,force:true});}catch{}}
+      for (const job of jobs) {if (job.proc) job.proc.kill();for(const dir of [job.delegateDir,job.policyDir,job.launchDir].filter(Boolean))try{fs.rmSync(dir,{recursive:true,force:true});}catch{}}
       for (const dir of fileDirs.values()) {
         try { fs.rmSync(dir, { recursive: true, force: true }); } catch { /* still in use */ }
       }
