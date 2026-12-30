@@ -163,6 +163,7 @@ const JournalWindow=(()=>{
       if(entry.effortHours!=null)meta.append(el("span","","Фактические трудозатраты: "+num(entry.effortHours)+" ч · указано для "+entry.effortRecorded+" / "+entry.people.length+" участников"));
       if(entry.endedAt)meta.append(el("span","","До окончания: "+duration(entry.createdAt,entry.endedAt)),el("span","","После окончания работы: "+duration(entry.endedAt,end)));
     }
+    if(entry.regulationVersion)meta.append(el("span","","Регламент: v"+entry.regulationVersion));
     details.append(meta);
     const contributors=el("div","journal-task-meta");
     for(const p of entry.people){contributors.append(el("span","",p.name+(p.role?" · "+p.role:"")+(p.primary?" · Основной исполнитель":"")+(p.parts?.length?" · "+p.parts.join("; "):"")));}

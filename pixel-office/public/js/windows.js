@@ -300,6 +300,7 @@ const TaskBoard = (() => {
     if (task.startedAt) head.append(el("span", "win-note", time(task.startedAt) + (task.endedAt ? "–" + time(task.endedAt) : "")));
     if (BossPanel.isEnabled() && BossPanel.isActive(task)) head.append(BossPanel.stopButton(task, text => { $("tasks-summary").textContent = text; }));
     node.append(head, el("p", "task-text", task.task));
+    if(task.regulationVersion)node.append(el("p","win-note","Регламент: v"+task.regulationVersion));
     if(task.projectRemoved)node.append(el("p","win-note","Комната проекта «"+task.projectName+"» удалена. История сохранена."));
     if (task.status === "waiting" && task.queue) node.append(el("p", "win-note", task.queue));
     const place = [task.folder, task.branch, task.mode === "edit" ? "можно менять файлы" : task.mode === "pr" ? "отдельная копия для PR" : task.mode ? "только чтение" : "", Models.ofTask(task)];

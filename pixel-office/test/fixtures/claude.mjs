@@ -11,6 +11,9 @@ import os from "node:os";
 
 const args = process.argv.slice(2), after = name => args[args.indexOf(name) + 1];
 const input = fs.readFileSync(0, "utf8"), servers = JSON.parse(after("--mcp-config")).mcpServers;
+const systemPrompt=args.includes("--append-system-prompt-file")?fs.readFileSync(after("--append-system-prompt-file"),"utf8"):args.includes("--append-system-prompt")?after("--append-system-prompt"):"";
+const subPolicy=args.includes("--append-subagent-system-prompt-file")?fs.readFileSync(after("--append-subagent-system-prompt-file"),"utf8"):"";
+
 const files = input.split("\n").filter(l => path.isAbsolute(l) && fs.existsSync(l));
 const message = input.split("Сообщение пользователя:").at(-1);
 
@@ -32,7 +35,7 @@ if (/сохрани/i.test(message)) {
 
 const line = r => process.stdout.write(JSON.stringify(r) + "\n");
 const FAKE_LOG=path.join(os.homedir(),"log"),FAKE_PROJECTS=path.join(os.homedir(),"projects");
-if (args.includes("--agents") && (!args.includes("--append-system-prompt") || !after("--append-system-prompt").startsWith("Ты постоянный сотрудник"))) {
+if (args.includes("--agents") && !systemPrompt.startsWith("Ты постоянный сотрудник")) {
   const id = args.includes("--session-id") ? after("--session-id") : after("--resume"), dir = path.join(FAKE_PROJECTS, "p", id, "subagents");
   fs.mkdirSync(dir, { recursive: true });
   const say = (type, content, extra) => JSON.stringify({ type, cwd: process.cwd(), timestamp: new Date().toISOString(), message: { role: type, content, ...extra } }) + "\n";
@@ -62,7 +65,20 @@ if (input.includes("COLLABORATION DEMO") && args.includes("--agents")) {
     fs.writeFileSync(path.join(dir,"agent-"+id+".jsonl"),say("user",part)+say("assistant",[{type:"text",text:"Synthetic review in English"}],{stop_reason:"end_turn",usage:{input_tokens:2,output_tokens:3}}));
   }
 }
-fs.appendFileSync(FAKE_LOG, JSON.stringify({ input, agents:args.includes("--agents")?JSON.parse(after("--agents")):null, system:args.includes("--append-system-prompt")?after("--append-system-prompt"):"", dir: after("--add-dir"), seen: files.map(f => [path.basename(f), fs.readFileSync(f, "utf8")]) }) + "\n");
+if (input.includes("REGULATION SECRETARY DEMO")) {
+  const p=servers.officepolicy;
+  if(!p)throw Error("No secretary draft tools");
+  const call=(name,arguments_)=>{
+    const {stdout}=spawnSync(p.command,p.args,{env:{...process.env,...p.env},input:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:arguments_}})+"\n",encoding:"utf8"});
+    return JSON.parse(stdout).result;
+  };
+  const cur=JSON.parse(call("current",{}).content[0].text);
+  const draft=call("draft_append",{version:cur.version,text:"2. Verify evidence before approval."});
+  if(draft.isError)throw Error(draft.content[0].text);
+  if(!call("approve",{}).isError)throw Error("Invalid approval tool");
+  answers.push("Черновик подготовлен.");
+}
+fs.appendFileSync(FAKE_LOG, JSON.stringify({ input, agents:args.includes("--agents")?JSON.parse(after("--agents")):null, system:systemPrompt,subPolicy,serverNames:Object.keys(servers), dir: after("--add-dir"), seen: files.map(f => [path.basename(f), fs.readFileSync(f, "utf8")]) }) + "\n");
 const text = answers.join("\n") || "Готово";
 line({ type: "assistant", message: { content: [{ type: "text", text }] } });
 line({ type: "result", is_error: false, result: text });

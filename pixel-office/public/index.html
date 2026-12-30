@@ -237,6 +237,7 @@
     <form id="team-form">
       <div class="win-body">
         <p class="win-note">Они всегда в офисе и не тратят лимиты, пока не получат задачу. Босс выбирает их по роли и описанию. Модель: Haiku для простого, Sonnet для основной работы, Opus для сложного. Чем старше модель, тем быстрее расходуется лимит.</p>
+        <div class="win-row"><button id="team-regulation-open" class="win-primary" type="button">Регламент работы офиса</button><span class="win-note">Общие обязательные правила всех сотрудников</span></div>
         <div id="team-list"></div>
         <button id="team-add" class="win-close" type="button">Добавить сотрудника</button>
       </div>
@@ -245,6 +246,24 @@
         <div class="win-row"><span id="team-places" class="win-note"></span><button class="win-primary" type="submit">Сохранить</button></div>
       </div>
     </form>
+  </dialog>
+
+  <dialog id="regulation-dialog" class="win" aria-labelledby="regulation-title">
+    <div class="win-head"><h2 id="regulation-title">Регламент работы офиса</h2><button id="regulation-refresh" class="win-close" type="button">Обновить</button><button id="regulation-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>
+    <div class="win-body">
+      <p class="win-note" id="regulation-state" role="status"></p>
+      <p class="win-note">Утверждённая версия автоматически подключается к новым задачам и всем привлечённым коллегам. Она хранится в общем архиве. Секретарь готовит дополнения, шеф утверждает; остальные только читают. Не включайте пароли, закрытые данные и сведения клиентов.</p>
+      <div class="win-row"><label>История версий <select id="regulation-versions"></select></label><button id="regulation-load-version" class="win-close" type="button">Загрузить в редактор</button></div>
+      <form id="regulation-form">
+        <label for="regulation-text">Текст правил (лучше нумерованные пункты или заголовки)</label>
+        <label class="win-note">Или выбрать локальный файл .md / .txt <input id="regulation-import" type="file" accept=".md,.txt,text/plain,text/markdown"></label>
+        <textarea id="regulation-text" rows="14" maxlength="12000" required placeholder="1. Work only within assigned authority.&#10;2. Verify evidence and cite applicable rule numbers."></textarea>
+        <div class="win-row"><span class="win-note">Новая версия не меняет регламент уже созданной задачи.</span><button id="regulation-save" class="win-primary" type="submit">Утвердить новую версию</button></div>
+      </form>
+      <h3>Дополнения босса и секретаря на утверждение</h3>
+      <div id="regulation-drafts"></div>
+      <p id="regulation-error" class="win-error hidden" role="alert"></p>
+    </div>
   </dialog>
 
   <dialog id="project-archive-dialog" class="win" aria-labelledby="project-archive-title">
@@ -263,7 +282,7 @@
   <dialog id="archive-dialog" class="win" aria-labelledby="archive-title">
     <div class="win-head">
       <h2 id="archive-title">Архив знаний</h2>
-      <button id="archive-cabinets-back" class="win-close hidden" type="button">← Шкафы</button><button id="archive-close" class="win-close" type="button" aria-label="Закрыть">×</button>
+      <button id="archive-regulation-open" class="win-close hidden" type="button">Регламент</button><button id="archive-cabinets-back" class="win-close hidden" type="button">← Шкафы</button><button id="archive-close" class="win-close" type="button" aria-label="Закрыть">×</button>
     </div>
     <div class="archive-body">
       <nav aria-label="Документы">
@@ -413,6 +432,7 @@
   <script src="/js/changes.js"></script>
   <script src="/js/windows.js"></script>
   <script src="/js/archive.js"></script>
+  <script src="/js/regulation.js"></script>
   <script src="/js/project-archive.js"></script>
   <script src="/js/reports.js"></script>
   <script src="/js/journal.js"></script>

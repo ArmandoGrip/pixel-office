@@ -157,3 +157,32 @@ test("a reserved collaborator cannot be assigned twice while the shared task is 
   const qa=await o.api("/journal/person",{person:"st-qa"});
   assert.deepEqual(new Set(qa.entries.map(e=>e.no)),new Set([a.n,b.n]));
 });
+
+
+test("approved regulation reaches the real runner's root and collaborator prompt files; secretary only drafts",options,async t=>{
+  const o=await office(t);
+  const current=await o.api("/regulation",{});
+  assert.equal(current.current.version,0);
+  assert.equal((await o.api("/regulation/save",{version:0,text:"1. Verify facts."})).status,400);
+  const v=await o.api("/regulation/save",{version:0,text:"1. Verify facts.",confirmed:true});
+  assert.equal(v.version,1);
+  assert.ok((await o.archive()).includes("Регламент работы офиса.md"));
+  assert.equal((await o.api("/archive/save",{path:"Регламент работы офиса.md",data:Buffer.from("overwrite").toString("base64")})).status,403);
+  const a=await o.api("/staff",{agent:"st-pm",message:"COLLABORATION DEMO",folder:o.project,mode:"read"});
+  await o.ended(a.n);
+  const first=o.runs()[0];assert.match(first.system,/Verify facts/);assert.match(first.subPolicy,/Verify facts/);
+  assert.match(first.subPolicy,/version 1/);assert.ok(!first.serverNames.includes("officepolicy"));
+  assert.equal((await o.api("/journal/person",{person:"st-security"})).entries[0].regulationVersion,1);
+  const b=await o.api("/staff",{agent:"st-secretary",message:"REGULATION SECRETARY DEMO",folder:o.project,mode:"read"});
+  await o.ended(b.n);
+  const draft=(await o.api("/regulation",{})).drafts[0];
+  assert.equal(draft.by,"Секретарь");
+  assert.equal((await o.api("/regulation",{})).current.version,1);
+  assert.equal((await o.api("/regulation/decide",{id:draft.id,decision:"approved",version:1,confirmed:true})).approvedVersion,2);
+  const c=await o.api("/task",{prompt:"A new task",folder:o.project,mode:"read"});
+  await o.ended(c.n);
+  const last=o.runs().at(-1);assert.match(last.system,/Verify evidence before approval/);assert.match(last.subPolicy,/version 2/);assert.ok(last.serverNames.includes("officepolicy"));
+  const rows=(await o.api("/journal/tasks",{days:0})).entries;
+  assert.equal(rows.find(e=>e.no===a.n).regulationVersion,1);
+  assert.equal(rows.find(e=>e.no===c.n).regulationVersion,2);
+});

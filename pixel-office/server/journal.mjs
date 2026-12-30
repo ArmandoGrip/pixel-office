@@ -102,6 +102,7 @@ export function createJournal({archiveRoot,team,now=Date.now}){
     const e=old?structuredClone(old):{id:task.journalId,no:task.n,title:clean(task.task)||"Задача",createdAt:now(),projectId:task.projectId||"",
       project:clean(team.project(task.projectId)?.name||"Общий офис",100),people:[],reviews:[],revision:0,decisionRequired:true,endedAt:null,status:"waiting"};
     addPeople(e,[...(task.staff?[task.staff]:["boss"]),...(task.team||[])],extra);
+    if(Number.isSafeInteger(task.regulationVersion)&&task.regulationVersion>=0)e.regulationVersion=task.regulationVersion;
     const lead=e.people.find(p=>p.id===(task.staff||"boss"));
     if(lead&&!lead.primary){lead.primary=true;}
 
@@ -162,7 +163,7 @@ export function createJournal({archiveRoot,team,now=Date.now}){
   function taskMeta(e){
     const recorded=e.reviews.filter(r=>numeric(r.actualHours));
     return {id:e.id,no:e.no,title:e.title,projectId:e.projectId,project:e.project,people:e.people,createdAt:e.createdAt,endedAt:e.endedAt,status:e.status,...lifecycle(e),decisionVersion:e.revision,
-      effortHours:recorded.length?currencyRound(recorded.reduce((n,r)=>n+r.actualHours,0)):null,effortRecorded:recorded.length};
+      regulationVersion:e.regulationVersion??null,effortHours:recorded.length?currencyRound(recorded.reduce((n,r)=>n+r.actualHours,0)):null,effortRecorded:recorded.length};
   }
   function taskReport({days=0}={}){
     if(![0,7,30].includes(days))throw new JournalError(400,"Неизвестный период");
@@ -227,7 +228,7 @@ export function createJournal({archiveRoot,team,now=Date.now}){
         const assessment=reviewOf(e,id),review=assessment?
           Object.fromEntries(["decision","baselineHours","reviewHours","hourlyRate","aiCost","actualHours","at","previousDecision","rateSource"].map(key=>[key,assessment[key]??null])):null;
         return {id:e.id,no:e.no,title:clean(e.title)||"Задача",project:clean(e.project,100),status:e.status,createdAt:e.createdAt,endedAt:e.endedAt,...lifecycle(e),
-          tokens:tokens.get(e.id)??null,review,primary:e.people.find(p=>p.id===id)?.primary===true,parts:e.people.find(p=>p.id===id)?.parts||[]};
+          regulationVersion:e.regulationVersion??null,tokens:tokens.get(e.id)??null,review,primary:e.people.find(p=>p.id===id)?.primary===true,parts:e.people.find(p=>p.id===id)?.parts||[]};
       })};
   }
   return {sync,assess,report,personReport,decide,taskReport,assessmentTask,payroll,taskState:id=>{const e=entries.get(id);return e?taskMeta(e):null;}};

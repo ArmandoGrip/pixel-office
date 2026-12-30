@@ -402,3 +402,8 @@ dialog :focus-visible, .top-btn:focus-visible { outline: 3px solid var(--blue); 
 .usage-task .usage-scroll { border-width: 1px 0 0; border-radius: 0; }
 .win .usage-more { margin: 4px 0; padding: 5px 14px; }
 .usage-since { margin-top: 14px; }
+
+#regulation-form{display:grid;gap:8px;margin:12px 0}
+#regulation-text{width:100%;min-height:180px;max-height:45vh;box-sizing:border-box;resize:vertical;padding:10px;font:inherit;line-height:1.5;border:1px solid var(--wood-d);border-radius:8px}
+.regulation-draft{padding:10px 12px;border:1px solid var(--wood-d);border-radius:8px;margin:8px 0;background:#fff9ed}
+.regulation-draft pre{white-space:pre-wrap;overflow-wrap:anywhere;font:inherit;margin:8px 0}
