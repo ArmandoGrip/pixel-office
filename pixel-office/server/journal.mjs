@@ -83,6 +83,34 @@ export function createJournal({archiveRoot,team,now=Date.now}){
     else entries.set(id,e);
   }
 
+  // Reserve task numbers on disk before creating a task. The journal's
+  // historical high-water mark initializes upgrades; exclusive marker files
+  // prevent reuse even across restart, simultaneous allocation or a crash
+  // between reserving a number and saving its journal entry. Old UUIDs and
+  // their previously displayed (possibly duplicated) numbers are untouched.
+  const numbersDir=path.join(dir,"task-numbers");
+  fs.mkdirSync(numbersDir,{recursive:true,mode:0o700});
+  const numbersStat=fs.lstatSync(numbersDir);
+  if(numbersStat.isSymbolicLink()||!numbersStat.isDirectory())throw new Error("Invalid task number directory");
+  const validNumber=n=>Number.isSafeInteger(n)&&n>0;
+  let highWater=0;
+  function allocateNumber(){
+    for(const entry of entries.values())if(validNumber(entry.no))highWater=Math.max(highWater,entry.no);
+    for(const name of fs.readdirSync(numbersDir)){
+      if(!/^n-[1-9]\d*$/.test(name))continue;
+      const n=Number(name.slice(2));if(validNumber(n))highWater=Math.max(highWater,n);
+    }
+    while(highWater<Number.MAX_SAFE_INTEGER){
+      const n=++highWater,file=path.join(numbersDir,"n-"+n);
+      let fd;
+      try{fd=fs.openSync(file,"wx",0o600);}
+      catch(e){if(e.code==="EEXIST")continue;throw e;}
+      try{fs.fsyncSync(fd);}finally{fs.closeSync(fd);}
+      return n;
+    }
+    throw new JournalError(409,"Номера задач исчерпаны.");
+  }
+
   const person=id=>{
     if(id==="boss")return {id,name:"Босс",role:"Координация",projectId:""};
     const m=id.startsWith("st-")&&team.get(id.slice(3));
@@ -231,5 +259,5 @@ export function createJournal({archiveRoot,team,now=Date.now}){
           regulationVersion:e.regulationVersion??null,tokens:tokens.get(e.id)??null,review,primary:e.people.find(p=>p.id===id)?.primary===true,parts:e.people.find(p=>p.id===id)?.parts||[]};
       })};
   }
-  return {sync,assess,report,personReport,decide,taskReport,assessmentTask,payroll,taskState:id=>{const e=entries.get(id);return e?taskMeta(e):null;}};
+  return {sync,allocateNumber,assess,report,personReport,decide,taskReport,assessmentTask,payroll,taskState:id=>{const e=entries.get(id);return e?taskMeta(e):null;}};
 }

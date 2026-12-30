@@ -214,6 +214,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
     assert.ok(!JSON.stringify(await (await api("/archive/list",{})).json()).includes(".journal"));
     assert.notEqual((await api("/archive/read",{path:".journal/"+recorded.id+".json"})).status,200);
   }
+  const priorMax=fake?Math.max(...(await (await api("/journal/tasks",{days:0})).json()).entries.map(e=>e.no)):0;
   await stop();await start();
   assert.equal((await fetch(base+"/api/state",{headers:{Cookie:oldCookie}})).status,401);
   picture=await state();
@@ -239,6 +240,7 @@ let input="";process.stdin.on("data",d=>input+=d);process.stdin.on('end',()=>{
   if(fake){
     const first=await (await api("/staff",{agent:formerLead.id,message:"Synthetic deletion hold",folder:work,mode:"read"})).json();
     const queued=await (await api("/staff",{agent:formerLead.id,message:"Synthetic queued task",folder:work,mode:"read"})).json();
+    assert.equal(first.n,priorMax+1);assert.equal(queued.n,first.n+1);
     assert.equal(queued.waiting,true);
     assert.equal((await api("/project/remove",deletion)).status,409);
     assert.equal((await state()).projects.length,2);
