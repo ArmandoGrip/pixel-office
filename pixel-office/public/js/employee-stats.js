@@ -44,7 +44,7 @@ const EmployeeStats=(()=>{
       row.append(el("p","employee-stats-task-meta",[status[e.status]||e.status,e.project,date(e.endedAt||e.createdAt),review?decision[review.decision]:final.has(e.status)?"Ожидает оценки":"Ещё не закончена"].filter(Boolean).join(" · ")));
       if(e.outcome)row.append(el("p","employee-stats-note",(outcomes[e.outcome]||e.outcome)+" · создана: "+date(e.createdAt)+(e.startedAt?" · начата: "+date(e.startedAt):"")+(e.decisionAt?" · решение: "+date(e.decisionAt):"")+" · с создания: "+elapsed(e.createdAt,e.decisionAt??Date.now())));
       if(e.regulationVersion)row.append(el("p","employee-stats-note","Регламент: v"+e.regulationVersion));
-      if(e.primary||e.parts?.length)row.append(el("p","employee-stats-note",(e.primary?"Основной исполнитель": "Участник")+(e.parts?.length?" · "+e.parts.join("; "):"")));
+      if(e.primary||e.parts?.length)row.append(el("p","employee-stats-note",(e.primary?"Основной исполнитель": "Участник")+(e.parts?.length?" · "+e.parts.join("; "):"")+(e.reportTo?.name?" → "+e.reportTo.name:"")));
       if(e.tokens!=null)row.append(el("p","employee-stats-note","Токены сотрудника: "+number(e.tokens)));
       if(review){
         row.append(el("p","employee-stats-note","Ручной эквивалент: "+amount(review.baselineHours)+" ч · выполнение: "+amount(review.actualHours)+" ч · проверка: "+amount(review.reviewHours)+" ч · стоимость часа: "+amount(review.hourlyRate)+" $ · AI: "+amount(review.aiCost)+" $ · оценено: "+date(review.at)));

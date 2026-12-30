@@ -98,7 +98,7 @@
     if (p.projectId) return false;
     const w = office.get(p.id), host = p.walk.host && office.get(p.walk.host);
     const unread = p.state !== "idle" && !People.isSeen(p);
-    if (!w || p.state === "working" || (p.walk.auto && unread) || (p.walk.host && !(host && host.state === "idle"))) {
+    if (!w || w.state==="colleague_delivery" || p.state === "working" || (p.walk.auto && unread) || (p.walk.host && !(host && host.state === "idle"))) {
       p.walk = null;
       return false;
     }
@@ -107,7 +107,7 @@
   }
 
   function applySnapshot(s) {
-    office.reset();
+    office.reset();ProjectMap.resetDeliveries();
     People.persist = !s.demo;                 // demo workers come back with the same ids
     People.all.clear();
     for (const a of s.agents || []) People.all.set(a.id, a);
@@ -125,7 +125,8 @@
   /** a new task: those whose results were read make room for the new workers */
   function sendHome(no) {
     for (const p of People.all.values()) {
-      if (p.no !== no && p.state !== "working" && !p.waiting && People.isSeen(p)) office.get(p.id)?.onLeave();
+      const worker=office.get(p.id),task=TaskBoard.get(p.no);
+      if (p.no !== no && p.state !== "working" && !p.waiting && People.isSeen(p) && worker?.state!=="colleague_delivery" && !["running","waiting"].includes(task?.status)) worker?.onLeave();
     }
   }
 
@@ -159,7 +160,7 @@
           break;
         case "spawn": {
           const p = { id: msg.id, name: msg.name, no: msg.no || null, task: msg.task || msg.name,
-            state: "working", waiting: false, history: [], turns: [], text: "", projectId: msg.projectId || "", shirtColor: msg.shirtColor || "" };
+            state: "working", waiting: false, history: [], turns: [], text: "", projectId: msg.projectId || "", shirtColor: msg.shirtColor || "", reportTo:msg.reportTo||null };
           People.all.set(p.id, p);
           if (!p.projectId) office.spawn(p.id, p.name, p.no).setText("Приступаю к работе…");
           changed(p);
@@ -188,16 +189,17 @@
           if (!person) break;
           let w = office.get(msg.id);
           if (msg.state === "recalled" || msg.state === "working") {
-            person.state = "working"; person.waiting = false;
+            person.state = "working"; person.waiting = false;ProjectMap.cancelDelivery(person.id);
             if (w && w.state === "leaving") { office.remove(w.id); w = null; }
             if (w) w.onRecalled();
             else if (!person.projectId) office.spawn(person.id, person.name, person.no);
           } else if (msg.state === "completed") {
-            person.state = "completed";
+            const freshCompletion=person.state!=="completed";
+            person.state = "completed";person.reportTo=msg.reportTo||person.reportTo||null;
             if (w && msg.summary) w.setText(msg.summary);
-            w?.onCompleted();
+            if(freshCompletion){if(person.projectId)ProjectMap.startDelivery(person,now);else w?.onCompleted(person.reportTo,office.workers);}
           } else if (msg.state === "failed") {
-            person.state = "failed";
+            person.state = "failed";ProjectMap.cancelDelivery(person.id);
             w?.onFailed(now);
           }
           changed(person);                    // an open window marks it as read
@@ -238,7 +240,7 @@
           refreshChrome();
           break;
         case "reset":
-          office.reset();
+          office.reset();ProjectMap.resetDeliveries();
           People.forget();
           WorkerWindow.close();
           TaskBoard.render();
@@ -485,6 +487,7 @@
   let stale = true, drawnAt = 0, drawnAs = "", moved = 0;
   function frame(now) {
     requestAnimationFrame(frame);
+    ProjectMap.updateDeliveries(now);
     const world = ProjectMap.world();
     const visible=fit(world);
     const dt = Math.min(100, now - last);
@@ -494,7 +497,7 @@
     moveCamera(dt);
     drawMini(world);
     const movingProjects = world.rooms.some(r=>[...r.seats,...r.lobby].some(s=>s.person.state==="working"&&!s.person.waiting));
-    const motion = Math.max(office.motion(now), movingProjects ? 1 : 0), unread = People.unread(), reports = BossPanel.isEnabled();
+    const motion = Math.max(office.motion(now), movingProjects ? 1 : 0, ProjectMap.deliveryMotion()), unread = People.unread(), reports = BossPanel.isEnabled();
     const as = [canvas.width, canvas.height, scale, view.scale, view.x, view.y, overBoard, overArchive ? overArchive.section : null, overFolder, overJournal, overAward, overSecretary, SecretaryWindow.revision(), JournalWindow.revision(), ProjectArchiveWindow.revision(),overCabinet,overManagement?.id, unread, reports, world.W, world.H, ProjectMap.revision(), overProject?.project || (overProject?.empty?"empty"+overProject.slot:"")].join(" ");
     if (motion < moved || as !== drawnAs) stale = true;        // what has just stopped is drawn at rest
     moved = motion;
