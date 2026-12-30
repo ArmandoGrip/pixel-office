@@ -124,7 +124,7 @@ test("clicking the actual boss desk journal or existing award opens the correct 
 
 test("map routes to actual people, shelves, clipboards and development board; no empty desk actions",async()=>{
  const h=harness();await Promise.resolve();await Promise.resolve();h.tick();
- const pm=h.layout.staffDesks[1],arch=h.layout.staffDesks.find(d=>d.roleSlot==="archivist"),sec=h.layout.staffDesks[h.layout.secretary];
+ const pm=h.layout.staffDesks.find(d=>d.roleSlot==="pm"),arch=h.layout.staffDesks.find(d=>d.roleSlot==="archivist"),sec=h.layout.staffDesks[h.layout.secretary];
  h.seat("st-pm","Project Manager",pm);h.seat("st-archivist","Архивариус",arch);h.seat("st-secretary","Секретарь",sec);
  const slot=h.layout.cabinetSlots[0],r=h.layout.reports,b=h.layout.board;
  h.click(slot.x,slot.bottom-60);assert.equal(h.cabinets(),1);

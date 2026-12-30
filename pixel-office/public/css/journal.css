@@ -24,3 +24,19 @@
 
 #journal-dialog .win-body{background:#fffcf6}
 .journal-task-meta{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:5px 16px;margin:6px 0;font-size:13px;color:#62586b}
+
+/* Modeless in-page confirmation: no page-covering overlay or browser alert. */
+.journal-confirm{position:fixed;inset:auto;top:50%;left:50%;transform:translate(-50%,-50%);margin:0;width:min(440px,calc(100vw - 32px));max-height:calc(100vh - 32px);overflow:auto;box-sizing:border-box;z-index:40;color:var(--ink);background:#fffaf0;border:1px solid #c9ab91;border-radius:14px;padding:18px 20px;box-shadow:0 12px 36px #34253b40;pointer-events:auto}
+.journal-confirm::backdrop{background:transparent;pointer-events:none}
+.journal-confirm-head,.journal-confirm-actions{display:flex;align-items:center;gap:10px}
+.journal-confirm-head h3{margin:0!important;font-size:17px}
+.journal-confirm-task{font-weight:600;overflow-wrap:anywhere;margin:12px 0 8px}
+.journal-confirm-actions{justify-content:flex-end;margin-top:16px;flex-wrap:wrap}
+.journal-confirm-actions .win-close{margin:0;padding:5px 12px}
+.journal-confirm-actions .win-primary.rejected{background:#f9ddc9;color:#9e3b2a}
+.journal-badges{display:inline-flex;flex-wrap:wrap;gap:5px;vertical-align:middle;margin:3px 0 3px 8px}
+.journal-badge{border:1px solid #d5c7bb;background:#f1e7db;color:#62586b;font-size:12px;line-height:1.4;padding:2px 7px;border-radius:12px;white-space:nowrap;font-weight:600}
+.journal-badge.accepted,.journal-badge.complete{background:#e2f2e5;color:#22674a;border-color:#a6cfad}
+.journal-badge.rejected{background:#f9e1d8;color:#9e3b2a;border-color:#efbca9}
+.journal-badge.awaiting_review,.journal-badge.partial{background:#fff0ce;color:#8a5917;border-color:#ebce8a}
+.journal-badge.in_progress{background:#e8e4f6;color:#62568d;border-color:#ccc4ed}

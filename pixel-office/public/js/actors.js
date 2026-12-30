@@ -775,10 +775,14 @@ class Office {
 
     for (const a of LAYOUT.archives) Scene.archivePlate(ctx, a, a === overArchive);
     for (const room of LAYOUT.rooms) if(room.name)Scene.sign(ctx, room.sign, room.signY ?? room.y - 34, room.name);
+    Scene.sign(ctx,1775,408,"Технический кабинет",320);
     LAYOUT.staffDesks.forEach((d, i) => {
       const w = owners.get(d);
       if (d.sign) Scene.sign(ctx, d.x, d.y - d.sign, w ? w.role : d.free, 200);
-      else if (i !== LAYOUT.secretary) Scene.sign(ctx, d.x, 452, w ? w.role : d.free || "Свободный кабинет");
+      else if (i !== LAYOUT.secretary) {
+        const label=w?(d.roleSlot==="sysadmin"&&STAFF_ROLE_SLOTS.sysadmin.test(w.role)?"Сисадмин":d.roleSlot==="architect"&&STAFF_ROLE_SLOTS.architect.test(w.role)?"Тех. архитектор":w.role):d.free||"Свободный кабинет";
+        Scene.sign(ctx,d.x,452,label,200);
+      }
       else Scene.sign(ctx, d.x, d.y - 122, w ? w.role : "Секретарь");
     });
 

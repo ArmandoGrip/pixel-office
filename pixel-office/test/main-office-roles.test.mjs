@@ -59,3 +59,21 @@ test("the compact plan connects every desk, rest spot and queue point to the ent
    assert.ok(routeTo(goal,{x:layout.boss.x,y:396}).length>1 || (goal.x===layout.boss.x&&goal.y===396),"boss from "+goal.x+","+goal.y);
  }
 });
+
+
+test("technical roles sit together on the right, accountant and analyst on the left with private file shelf",t=>{
+ const dir=fs.mkdtempSync(path.join(os.tmpdir(),"office-technical-"));t.after(()=>fs.rmSync(dir,{recursive:true,force:true}));
+ const people=createTeam(path.join(dir,"team.json")).list().map(m=>({...m,id:"st-"+m.id,staff:true}));
+ const desk=id=>layout.staffDesks[seat(people.find(p=>p.id==="st-"+id),people)];
+ const sys=desk("sysadmin"),arch=desk("architect"),dev=desk("devops"),security=desk("security"),accountant=desk("accountant"),analyst=desk("analyst");
+ assert.ok([sys,arch,dev,security].every(d=>d.x>1300&&d.x<2300));
+ assert.ok(accountant.x<270&&analyst.x>270&&analyst.x<540);
+ assert.equal(accountant.section,"accounting");assert.equal(analyst.section,undefined);
+ const tech=layout.offices.find(o=>o.x===1305);assert.equal(tech.w,990);
+ assert.ok(!layout.walls.some(w=>w.x>1300&&w.x<2300&&w.y0===190));
+ const files=layout.archives.find(a=>a.section==="accounting");
+ assert.ok(files.x+files.w/2<270);assert.ok(layout.furniture.some(f=>f[0]==="bookshelf"&&f[1]===files.x));
+ assert.ok(layout.walls.some(w=>w.x===270&&w.y0===190&&w.y1===500));
+ for(const d of [sys,arch,dev,security,accountant,analyst])assert.ok(routeTo(layout.door,{x:d.x-12,y:d.y+4}).length>1);
+ assert.ok(routeTo({x:sys.x-12,y:sys.y+4},{x:arch.x-12,y:arch.y+4}).every(p=>p.x>1300&&p.x<2300&&p.y<500));
+});

@@ -1,7 +1,7 @@
 /* the plan of the office (logical 2760x1220): rooms, walls, furniture, seats
    and the way around them. A y of furniture or of a wall is the line where it
    stands on the floor.
-     top:    three compact offices | the boss | three compact offices | accountant | archive
+     top:    accounting | analyst | PM | the boss | connected technical office | archive
      middle: development | reception and compact corridor | support & AML | marketing
      bottom: development | entrance | compact lounge and kitchen | marketing */
 "use strict";
@@ -33,7 +33,7 @@ const LAYOUT = {
   // sections of their departments (server/sections.mjs)
   archives: [
     { section: "", label:"АРХИВ", x: 2380, bottom: 262, w: 116, h: 223 },
-    { section: "accounting", label:"ФАЙЛЫ", x: 2242, bottom: 262, w: 116, h: 223 },
+    { section: "accounting", label:"ФАЙЛЫ", x: 210, bottom: 262, w: 116, h: 223 },
     { section: "marketing", label:"МАТЕРИАЛЫ", x: 2694, bottom: 1202, w: 116, h: 223 },
   ],
   cabinetSlots:[{x:2530,bottom:262,w:116,h:223},{x:2680,bottom:262,w:116,h:223}],
@@ -51,14 +51,18 @@ const LAYOUT = {
   // Private rooms are slightly narrower, preserving the original building size.
   offices: [
     {x:0,w:265},{x:275,w:260},{x:545,w:265},
-    {x:1305,w:230},{x:1545,w:230},{x:1785,w:230},
-    {x:2025,w:270,window:2110},
+    {x:1305,w:990,windows:[1420,1660,1900,2130]},
   ],
   secretary: 6,
   staffDesks: [
-    ...[135, 405, 675, 1420, 1660, 1900].map(x => ({ x, y: 345 })),
+    {x:2130,y:345,roleSlot:"security"},
+    {x:405,y:345,roleSlot:"analyst"},
+    {x:675,y:345,roleSlot:"pm"},
+    {x:1420,y:345,roleSlot:"sysadmin"},
+    {x:1660,y:345,roleSlot:"architect"},
+    {x:1900,y:345,roleSlot:"devops"},
     { x: 1108, y: 680 },
-    { x: 2130, y: 345, section: "accounting", free: "Кабинет бухгалтера" },
+    { x: 100, y: 345, section: "accounting", free: "Кабинет бухгалтера" },
     // sign: how high above the desk the role is written, for desks in a shared room
     ...[765, 945, 1125].map(y => ({ x: 2512, y, section: "marketing", free: "Свободное место", sign: 122 })),
     {x:290,y:1080,sign:122,free:"QA",roleSlot:"qa"},
@@ -75,7 +79,7 @@ const LAYOUT = {
       [1955,2100],[2210,2450],[2610,2760]].map(([x0,x1])=>({x0,x1,y:500})),
     {x0:0,x1:1000,y:620},{x0:1400,x1:2400,y:620},{x0:2400,x1:2625,y:620},{x0:2735,x1:2760,y:620},
     {x0:1400,x1:2400,y:880},
-    ...[270,540,810,1300,1540,1780,2020,2300].map(x=>({x,y0:190,y1:500})),
+    ...[270,540,810,1300,2300].map(x=>({x,y0:190,y1:500})),
     {x:1000,y0:620,y1:835},{x:1000,y0:1035,y1:1220},
     {x:1400,y0:620,y1:700},{x:1400,y0:845,y1:970},{x:1400,y0:1130,y1:1220},
     {x:1900,y0:880,y1:1000},{x:1900,y0:1190,y1:1220},
@@ -83,7 +87,7 @@ const LAYOUT = {
   ],
   /* [sprite, x, y, half of the width taken on the floor (0: walk over it), its depth] */
   furniture: [
-    ["bookshelf",2380,262,58,60],["bookshelf",2242,262,58,60],
+    ["bookshelf",2380,262,58,60],["bookshelf",210,262,58,60],
     ["bookshelf",2694,1202,58,60],["plant2",2436,1202,26,24],
     ["plant1",850,430,26,24],["plant2",1260,430,26,24],
     ...[34,304,574].map(x=>["plant1",x,230,26,24]),...[1330,1570,1810].map(x=>["plant2",x,236,26,24]),
@@ -111,6 +115,12 @@ const LAYOUT = {
 /** Reserve the reception and named role desks before allocating the other
  * seats. Saved/custom role names also match, preserving the existing roster. */
 const STAFF_ROLE_SLOTS = {
+  sysadmin:/sys\s*admin|system admin|системн.*админ|сисадмин|network|сетев.*админ/i,
+  architect:/архитект|architect|system design/i,
+  devops:/dev\s*-?ops|девопс|\bsre\b/i,
+  security:/security|кибер|безопасност/i,
+  analyst:/аналити|analyst|analytics|research|data scien/i,
+  pm:/project manager|менеджер проект|проджект|\bpm\b/i,
   qa: /\bqa\b|тестиров|tester|quality assurance/i,
   designer: /дизайн|designer|\bux\b|\bui\b/i,
   support: /саппорт|support|поддержк|helpdesk/i,

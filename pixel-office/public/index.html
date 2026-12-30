@@ -311,11 +311,19 @@
         <label>Период <select id="journal-days"><option value="7">7 дней</option><option value="30">30 дней</option><option value="0" selected>Всё время</option></select></label>
         <label>Проект <select id="journal-project"><option value="">Все проекты</option></select></label>
         <label>Сотрудник <select id="journal-person"><option value="">Все</option></select></label>
+        <label>Решение <select id="journal-outcome-filter"><option value="">Все</option><option value="in_progress">В работе</option><option value="awaiting_review">Ожидает решения</option><option value="accepted">Принята</option><option value="rejected">Отклонена</option></select></label>
+        <label>Оценка <select id="journal-assessment-filter"><option value="">Все</option><option value="none">Не оценена</option><option value="partial">Частично оценена</option><option value="complete">Оценена</option></select></label>
         <button id="journal-refresh" class="win-close" type="button">Обновить</button>
       </div>
       <p id="journal-error" class="win-error hidden" role="alert"></p>
       <div id="journal-entries"></div>
     </div>
+    <aside id="journal-confirm" class="journal-confirm hidden" popover="manual" role="dialog" aria-modal="false" aria-labelledby="journal-confirm-title" aria-describedby="journal-confirm-detail">
+      <div class="journal-confirm-head"><h3 id="journal-confirm-title">Решение по задаче</h3><button id="journal-confirm-close" type="button" class="win-close" aria-label="Закрыть">×</button></div>
+      <p id="journal-confirm-task" class="journal-confirm-task"></p>
+      <p id="journal-confirm-detail" class="win-note">Зафиксируем время решения.</p>
+      <div class="journal-confirm-actions"><button id="journal-confirm-cancel" class="win-close" type="button">Отмена</button><button id="journal-confirm-submit" class="win-primary" type="button">Подтвердить</button></div>
+    </aside>
   </dialog>
   <dialog id="effort-dialog" class="win" aria-labelledby="effort-title">
     <div class="win-head"><h2 id="effort-title">Трудозатраты задачи</h2><button id="effort-close" class="win-close" type="button" aria-label="Закрыть">×</button></div>

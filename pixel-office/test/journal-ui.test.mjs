@@ -21,7 +21,7 @@ test("task journal and award open distinct dialogs and data projections; folders
  ui.openJournal();await new Promise(r=>setImmediate(r));assert.equal(nodes.get("journal-dialog").open,true);assert.equal(nodes.get("roi-dialog").open,false);
  assert.equal(api.at(-1)[0],"/journal/tasks");
  const visible=n=>[n.textContent,...n.children.flatMap(visible)].join(" ");
- assert.match(visible(nodes.get("journal-entries")),/Synthetic task/);assert.doesNotMatch(visible(nodes.get("journal-entries")),/ROI|оцен|токен|загрузка/i);
+ assert.match(visible(nodes.get("journal-entries")),/Synthetic task/);assert.match(visible(nodes.get("journal-entries")),/Не оценена/);assert.doesNotMatch(visible(nodes.get("journal-entries")),/ROI|токен|загрузка/i);
  ui.openRanking();await new Promise(r=>setImmediate(r));assert.equal(nodes.get("journal-dialog").open,false);assert.equal(nodes.get("roi-dialog").open,true);assert.equal(api.at(-1)[0],"/journal");
  assert.match(visible(nodes.get("journal-ranking")),/140%/);
  assert.match(visible(nodes.get("journal-ranking")),/Загрузка \(30 дней\)/);

@@ -3,10 +3,13 @@
 const JournalWindow=(()=>{
   const $=id=>document.getElementById(id);
   const dialog=$("journal-dialog"),roiDialog=$("roi-dialog"),effortDialog=$("effort-dialog");
-  let effortSeq=0;
+  let effortSeq=0,pendingDecision=null;
+  const confirmPanel=$("journal-confirm");
   const states={waiting:"В очереди",running:"В работе",done:"Результат готов",failed:"Ошибка",stopped:"Остановлена",interrupted:"Прервана перезапуском"};
   const final=new Set(["done","failed","stopped","interrupted"]);
   const outcomes={in_progress:"В работе",awaiting_review:"Ожидает решения",accepted:"Принята",rejected:"Отклонена"};
+  const evaluationLabels={none:"Не оценена",partial:"Частично оценена",complete:"Оценена"};
+  const evaluation=e=>Object.hasOwn(evaluationLabels,e.assessmentStatus)?e.assessmentStatus:"none";
   const duration=(from,to)=>{
     if(!Number.isFinite(from)||!Number.isFinite(to))return "—";
     const minutes=Math.floor(Math.max(0,to-from)/60000),days=Math.floor(minutes/1440),hours=Math.floor(minutes%1440/60);
@@ -43,7 +46,7 @@ const JournalWindow=(()=>{
     if(active===on)return;
     active=on;clearInterval(timer);
     if(on){refreshLabels();timer=setInterval(refreshLabels,15000);}
-    else{weekly.clear();rev++;if(typeof EmployeeStats!=="undefined")EmployeeStats.clear();if(typeof PayrollWindow!=="undefined")PayrollWindow.clear();if(dialog.open)dialog.close();if(roiDialog.open)roiDialog.close();if(effortDialog.open)effortDialog.close();}
+    else{closeDecision();weekly.clear();rev++;if(typeof EmployeeStats!=="undefined")EmployeeStats.clear();if(typeof PayrollWindow!=="undefined")PayrollWindow.clear();if(dialog.open)dialog.close();if(roiDialog.open)roiDialog.close();if(effortDialog.open)effortDialog.close();}
   }
   function showWorker(p){
     const b=$("worker-roi");b.classList.toggle("hidden",!active);
@@ -148,9 +151,46 @@ const JournalWindow=(()=>{
       body.replaceChildren(el("h3","",entry.title),el("p","win-note","От создания до решения: "+duration(entry.createdAt,entry.decisionAt)),...entry.people.map(p=>assessment(entry,p,"effort")));
     }catch(e){if(seq===effortSeq)showError(errorText(e),"effort");}
   }
+  function closeDecision(){
+    pendingDecision=null;
+    if(typeof confirmPanel.hidePopover==="function")try{confirmPanel.hidePopover();}catch{}
+    confirmPanel.classList.toggle("hidden",true);
+  }
+  function askDecision(entry,choice){
+    if(saving||!dialog.open||choice==="accepted"&&entry.status!=="done")return;
+    // Freeze the exact task and version even if the owner scrolls, filters,
+    // refreshes, or opens another task while this panel is visible.
+    pendingDecision={id:entry.id,no:entry.no,title:entry.title,version:entry.decisionVersion,decision:choice};
+    $("journal-confirm-title").textContent=choice==="accepted"?"Принять задачу?":"Отклонить задачу?";
+    $("journal-confirm-task").textContent="№"+entry.no+" · "+entry.title;
+    $("journal-confirm-detail").textContent="Решение будет сохранено в журнале с текущим временем.";
+    const submit=$("journal-confirm-submit");submit.textContent=choice==="accepted"?"Принять":"Отклонить";submit.classList.toggle("rejected",choice==="rejected");
+    confirmPanel.classList.toggle("hidden",false);
+    if(typeof confirmPanel.showPopover==="function")try{if(!confirmPanel.matches(":popover-open"))confirmPanel.showPopover();}catch{}
+    $("journal-confirm-cancel").focus?.();
+  }
+  async function submitDecision(){
+    if(!pendingDecision||saving||!dialog.open)return;
+    const {id,version,decision}=pendingDecision;closeDecision();
+    saving=true;showError("","journal");renderTasks();
+    try{
+      await BossPanel.api("/journal/decide",{id,version,decision});
+      if(dialog.open){await loadTasks();if(decision==="accepted"&&dialog.open)await openEffort(id);}
+      await refreshLabels();
+    }catch(e){if(dialog.open){await loadTasks();showError(errorText(e),"journal");}}
+    finally{saving=false;if(dialog.open)renderTasks();}
+  }
   function taskCard(entry,allowDecision=false){
     const details=el("details","journal-card"),created=new Date(entry.createdAt).toLocaleString("ru-RU");
-    details.append(el("summary","",created+" · №"+entry.no+" · "+(outcomes[entry.outcome]||states[entry.status]||entry.status)+" · "+entry.title));
+    const decision=outcomes[entry.outcome]||states[entry.status]||entry.status;
+    const summary=el("summary","",created+" · №"+entry.no+" · "+(allowDecision?entry.title:decision+" · "+entry.title));
+    if(allowDecision){
+      const assessment=evaluation(entry),label=evaluationLabels[assessment]+(assessment==="partial"?" "+entry.assessedParticipants+"/"+entry.participantCount:"");
+      const badges=el("span","journal-badges");
+      badges.append(el("span","journal-badge "+(entry.outcome||""),decision),el("span","journal-badge "+assessment,label));
+      summary.append(badges);
+    }
+    details.append(summary);
     const meta=el("div","journal-task-meta");
     meta.append(el("span","","Проект: "+entry.project),el("span","","Исполнители: "+entry.people.map(p=>p.name).join(", ")));
     if(entry.endedAt)meta.append(el("span","","Окончание: "+new Date(entry.endedAt).toLocaleString("ru-RU")));
@@ -172,16 +212,8 @@ const JournalWindow=(()=>{
     if(allowDecision&&entry.outcome==="awaiting_review"){
       const row=el("div","task-decision-row"),info=el("p","win-note","Решение фиксирует шеф. Готовый ответ агента сам по себе не считается принятым.");
       const accept=el("button","win-primary","Принять задачу"),reject=el("button","win-close","Отклонить задачу");
-      accept.type=reject.type="button";accept.disabled=entry.status!=="done";
-      const apply=async choice=>{
-        if(saving||choice==="accepted"&&entry.status!=="done")return;
-        if(!confirm((choice==="accepted"?"Принять":"Отклонить")+" результат задачи №"+entry.no+"? Зафиксируем время решения."))return;
-        saving=true;accept.disabled=reject.disabled=true;showError("","journal");
-        try{await BossPanel.api("/journal/decide",{id:entry.id,version:entry.decisionVersion,decision:choice});await loadTasks();if(choice==="accepted")await openEffort(entry.id);await refreshLabels();}
-        catch(e){showError(errorText(e),"journal");}
-        finally{saving=false;accept.disabled=entry.status!=="done";reject.disabled=false;}
-      };
-      accept.onclick=()=>apply("accepted");reject.onclick=()=>apply("rejected");row.append(accept,reject);details.append(info,row);
+      accept.type=reject.type="button";accept.disabled=saving||entry.status!=="done";reject.disabled=saving;
+      accept.onclick=()=>askDecision(entry,"accepted");reject.onclick=()=>askDecision(entry,"rejected");row.append(accept,reject);details.append(info,row);
     }
     if(allowDecision&&entry.outcome==="accepted"){const effort=el("button","win-close","Указать трудозатраты");effort.type="button";effort.onclick=()=>openEffort(entry.id);details.append(effort);}
     return details;
@@ -208,7 +240,9 @@ const JournalWindow=(()=>{
     options($(scope+"-person"),[...people],"Все");
   }
   function renderTasks(){
-    if(!taskData)return;const rows=filtered(taskData.entries,"journal"),body=$("journal-entries");
+    if(!taskData)return;
+    const decisionFilter=$("journal-outcome-filter").value,assessmentFilter=$("journal-assessment-filter").value;
+    const rows=filtered(taskData.entries,"journal").filter(e=>(!decisionFilter||e.outcome===decisionFilter)&&(!assessmentFilter||evaluation(e)===assessmentFilter)),body=$("journal-entries");
     body.replaceChildren(...rows.slice(0,taskLimit).map(e=>taskCard(e,true)));
     if(!rows.length)body.append(el("p","win-note","Задач за этот период пока нет. Новые задачи записываются автоматически."));
     if(rows.length>taskLimit){const more=el("button","win-close","Показать ещё");more.type="button";more.onclick=()=>{taskLimit+=40;renderTasks();};body.append(more);}
@@ -256,23 +290,28 @@ const JournalWindow=(()=>{
   }
   function openJournal(){
     if(!active)return;
-    if(roiDialog.open)roiDialog.close();
+    closeDecision();if(roiDialog.open)roiDialog.close();
     $("journal-entries").replaceChildren(el("p","win-note","Загружаю журнал…"));
     if(!dialog.open)dialog.showModal();loadTasks();
   }
   function openRanking(person=""){
     if(!active)return;
-    if(dialog.open)dialog.close();
+    closeDecision();if(dialog.open)dialog.close();
     $("roi-days").value="7";$("roi-project").value="";$("roi-person").value="";
     selectTab("ranking");$("journal-ranking").replaceChildren();$("journal-total").textContent="Загружаю рейтинг…";$("roi-assessments").replaceChildren();
     if(!roiDialog.open)roiDialog.showModal();load(typeof person==="string"?person:"");
   }
   setupDialog(dialog,$("journal-close"));setupDialog(roiDialog,$("roi-close"));setupDialog(effortDialog,$("effort-close"));
+  $("journal-confirm-submit").onclick=submitDecision;
+  $("journal-confirm-close").onclick=$("journal-confirm-cancel").onclick=closeDecision;
+  dialog.addEventListener("close",closeDecision);
+  dialog.addEventListener("cancel",ev=>{if(pendingDecision){ev.preventDefault();closeDecision();}});
+
   $("effort-back").onclick=()=>{effortDialog.close();openJournal();};
   $("roi-tab-assessments").onclick=()=>selectTab("assessments");$("roi-tab-ranking").onclick=()=>selectTab("ranking");
   $("journal-days").onchange=loadTasks;$("journal-refresh").onclick=loadTasks;
   $("roi-days").onchange=()=>load();$("roi-refresh").onclick=()=>load();
-  for(const name of ["journal-project","journal-person"])$(name).onchange=()=>{if(taskData){taskLimit=40;renderTasks();}};
+  for(const name of ["journal-project","journal-person","journal-outcome-filter","journal-assessment-filter"])$(name).onchange=()=>{if(taskData){taskLimit=40;renderTasks();}};
   for(const name of ["roi-project","roi-person"])$(name).onchange=()=>{if(data){limit=40;render();}};
   function desk(){return LAYOUT.bossDeskProps.journal;}
   function hit(x,y){const r=desk();return active&&x>=r.x&&x<=r.x+r.w&&y>=r.y&&y<=r.y+r.h;}
