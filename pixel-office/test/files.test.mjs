@@ -47,6 +47,7 @@ async function office(t) {
   const state = async () => (await fetch(`${url}/api/state`,{headers:{Cookie:cookie}})).json();
   return {
     project, api, state,
+    sourceInfo:()=>fetch(url+"/api/boss",{headers:{Cookie:cookie}}).then(r=>r.json()),
     delegationReady:()=>fs.existsSync(path.join(base,"delegation-ready")),
     runs: () => fs.readFileSync(log, "utf8").trim().split("\n").map(l => JSON.parse(l)),
     person: async id => (await state()).agents.find(a => a.id === id),
@@ -209,4 +210,24 @@ test("full office runner command is within the Windows process limit",options,as
   assert.ok(log.settings.hooks.PreToolUse.some(h=>h.matcher.includes("Read|Grep|Glob")));
   assert.ok(log.packedFiles.some(f=>f.endsWith("agents.json")));
   for(const f of log.packedFiles)assert.equal(fs.existsSync(f),false,"temporary launch files are cleaned");
+});
+
+test("office tasks discover nested repos, read siblings and runtime code, and edit only the chosen folder",options,async t=>{
+ const o=await office(t),a=path.join(o.project,"Core"),b=path.join(o.project,"nested","Front");
+ for(const folder of [a,b]){fs.mkdirSync(path.join(folder,".git"),{recursive:true});fs.writeFileSync(path.join(folder,".git","HEAD"),"ref: refs/heads/main\n");fs.writeFileSync(path.join(folder,"src.ts"),"CROSS_REPO_MARKER");}
+ fs.writeFileSync(path.join(o.project,".env"),"CROSS_REPO_MARKER");
+ const info=await o.sourceInfo(),runtime=info.folders.find(f=>f.runtime);
+ assert.ok(runtime);assert.ok(info.folders.some(f=>f.path===a&&f.branch==="main"));assert.ok(info.folders.some(f=>f.path===b&&f.branch==="main"));
+ const blocked=await o.api("/staff",{agent:"st-pm",message:"Synthetic forbidden runtime edit",folder:runtime.path,mode:"edit"});assert.equal(blocked.status,400);
+ const one=await o.api("/staff",{agent:"st-pm",message:"CROSS REPO DEMO",folder:a,mode:"edit"});assert.equal(one.status,200);
+ const done=await o.ended(one.n);assert.equal(done.status,"done",done.text);
+ const run=o.runs().at(-1),probe=run.codeProbe;
+ assert.ok(run.serverNames.includes("code"));assert.ok(run.agents["staff-qa"].tools.includes("mcp__code__search"));
+ assert.ok(probe.roots.includes(o.project));assert.ok(probe.roots.includes(runtime.path));
+ assert.equal(probe.search.matches.length,2);
+ assert.equal(probe.readSibling,0);assert.equal(probe.writeSibling,2);assert.equal(probe.writeSelected,0);
+ assert.equal(probe.readRuntime,0);assert.equal(probe.writeRuntime,2);assert.equal(probe.readSecret,2);
+ // A separately approved parent edit gives access to both repository code trees.
+ const two=await o.api("/staff",{agent:"st-pm",message:"CROSS REPO DEMO",folder:o.project,mode:"edit"});assert.equal(two.status,200);await o.ended(two.n);
+ assert.equal(o.runs().at(-1).codeProbe.writeSibling,0);
 });

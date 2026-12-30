@@ -80,7 +80,23 @@ if (input.includes("REGULATION SECRETARY DEMO")) {
   if(!call("approve",{}).isError)throw Error("Invalid approval tool");
   answers.push("Черновик подготовлен.");
 }
-fs.appendFileSync(FAKE_LOG, JSON.stringify({ commandLength:windowsCommandLength(process.argv[1],args), packedFiles:["--settings","--mcp-config","--agents"].filter(f=>args.includes(f)&&!after(f).trimStart().startsWith("{")).map(f=>after(f)), settings:readConfig("--settings"), input, agents:args.includes("--agents")?readConfig("--agents"):null, system:systemPrompt,subPolicy,serverNames:Object.keys(servers), dir: after("--add-dir"), seen: files.map(f => [path.basename(f), fs.readFileSync(f, "utf8")]) }) + "\n");
+let codeProbe=null;
+if(input.includes("CROSS REPO DEMO")){
+  const params=JSON.parse(servers.code.env.PIXEL_CODE_POLICY),settings=readConfig("--settings");
+  const guard=settings.hooks.PreToolUse.find(h=>h.matcher.includes("Grep")).hooks[0];
+  const call=(name,arguments_)=>{
+    const {stdout,status}=spawnSync(servers.code.command,servers.code.args,{env:{...process.env,...servers.code.env},input:JSON.stringify({jsonrpc:"2.0",id:1,method:"tools/call",params:{name,arguments:arguments_}})+"\n",encoding:"utf8"});
+    if(status!==0)throw Error("Code MCP failed");
+    const result=JSON.parse(stdout).result;if(result.isError)throw Error(result.content[0].text);
+    return JSON.parse(result.content[0].text);
+  };
+  const check=(tool,file_path)=>spawnSync(guard.command,guard.args,{input:JSON.stringify({tool_name:tool,tool_input:{file_path,content:"Synthetic code change"}})}).status;
+  const root=params.read.find(p=>fs.existsSync(path.join(p,"nested","Front","src.ts")));
+  const sibling=path.join(root,"nested","Front","src.ts");
+  const runtime=params.read.find(p=>fs.existsSync(path.join(p,"server","boss.mjs")));
+  codeProbe={roots:call("roots",{}).roots,search:call("search",{path:root,query:"CROSS_REPO_MARKER"}),readSibling:check("Read",sibling),writeSibling:check("Write",sibling),writeSelected:check("Write",path.join(params.read[0],"new.cs")),readRuntime:check("Read",path.join(runtime,"server","boss.mjs")),writeRuntime:check("Write",path.join(runtime,"server","boss.mjs")),readSecret:check("Read",path.join(root,".env"))};
+}
+fs.appendFileSync(FAKE_LOG, JSON.stringify({ codeProbe, commandLength:windowsCommandLength(process.argv[1],args), packedFiles:["--settings","--mcp-config","--agents"].filter(f=>args.includes(f)&&!after(f).trimStart().startsWith("{")).map(f=>after(f)), settings:readConfig("--settings"), input, agents:args.includes("--agents")?readConfig("--agents"):null, system:systemPrompt,subPolicy,serverNames:Object.keys(servers), dir: after("--add-dir"), seen: files.map(f => [path.basename(f), fs.readFileSync(f, "utf8")]) }) + "\n");
 const text = answers.join("\n") || "Готово";
 line({ type: "assistant", message: { content: [{ type: "text", text }] } });
 line({ type: "result", is_error: false, result: text });

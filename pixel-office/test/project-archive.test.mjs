@@ -153,12 +153,13 @@ process.stdin.resume();process.stdin.on('end',()=>{console.log(JSON.stringify({t
     const calls=fs.readFileSync(logs,"utf8").trim().split("\n").map(JSON.parse);
     const servers=args=>JSON.parse(args[args.indexOf("--mcp-config")+1]).mcpServers;
     const tools=args=>args[args.indexOf("--allowedTools")+1];
-    const direct=servers(calls[0]);assert.deepEqual(Object.keys(direct),["archive","projectarchive"]);
+    const direct=servers(calls[0]);assert.deepEqual(Object.keys(direct),["archive","code","projectarchive"]);
     assert.equal(direct.archive.env.PIXEL_ARCHIVE_READONLY,"1");
     assert.equal(direct.projectarchive.env.PIXEL_ARCHIVE_CABINET_ID,c.id);assert.equal(direct.projectarchive.env.PIXEL_ARCHIVE_PROJECT_ID,a.id);
     assert.ok(!tools(calls[0]).includes("mcp__archive__archive_save"));assert.ok(tools(calls[0]).includes("mcp__projectarchive__archive_read"));
+    assert.ok(tools(calls[0]).includes("mcp__code__search"));
     assert.equal(servers(calls[1]).projectarchive,undefined);assert.equal(servers(calls[2]).projectarchive,undefined);
-    assert.deepEqual(Object.keys(servers(calls[3])),["archive","projectarchive"]);
+    assert.deepEqual(Object.keys(servers(calls[3])),["archive","code","projectarchive"]);
     const agents=JSON.parse(calls[3][calls[3].indexOf("--agents")+1]),types=Object.keys(agents);
     assert.equal(types.length,2);assert.ok(types.every(t=>picture.agents.some(p=>p.projectId===a.id&&p.id==="st-"+t.slice(6))));
     assert.ok(Object.values(agents).every(x=>x.tools.includes("mcp__projectarchive__archive_read")&&!x.tools.includes("mcp__archive__archive_save")));

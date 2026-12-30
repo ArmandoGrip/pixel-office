@@ -126,6 +126,7 @@
             <option value="edit">Читать и менять файлы в папке</option>
             <option value="pr">Менять файлы в копии, потом PR</option></select></label>
           <label>Модель <select id="worker-model"></select></label>
+          <p class="win-note">Агент может читать исходники всех разрешённых репозиториев и Pixel Office. Правки — только в выбранной папке или отдельной копии для PR.</p>
         </div>
         <div class="win-row"><button id="worker-walk" class="win-close hidden" type="button">Отправить отдохнуть</button>
           <span class="win-note">Ctrl+Enter отправляет</span>
@@ -187,7 +188,7 @@
           <label><input type="radio" name="mode" value="edit"> Читать и менять файлы в папке</label>
           <label><input type="radio" name="mode" value="pr"> Менять файлы в отдельной копии, чтобы открыть PR</label>
           <p id="boss-branch" class="boss-note"></p>
-          <p class="boss-note">Архив знаний агенты читают и пополняют в любом режиме. Команды, git и доступ в интернет агентам закрыты всегда. PR создаёт сам офис, когда вы нажмёте кнопку.</p>
+          <p class="boss-note">Агенты могут читать все исходники разрешённой папки и Pixel Office. Правки только в выбранной папке или копии для PR. Архив доступен по прежним правилам. Команды, git и интернет закрыты; PR создаёт офис после вашего подтверждения.</p>
         </fieldset>
         <button id="boss-send" type="submit">Отдать боссу</button>
       </form>

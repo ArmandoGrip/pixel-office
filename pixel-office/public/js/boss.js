@@ -95,14 +95,15 @@ const BossPanel = (() => {
 
   function renderFolder() {
     const f = folders.find(x => x.path === $("boss-folder").value);
-    const pr = [...form.elements.mode].find(r => r.value === "pr");
-    pr.disabled = !f || !f.branch;            // a pull request needs a git project
-    if (pr.disabled && pr.checked) form.elements.mode.value = "read";
+    const pr = [...form.elements.mode].find(r => r.value === "pr"), editChoice=[...form.elements.mode].find(r=>r.value==="edit");
+    pr.disabled = !f || !f.branch;
+    if(editChoice)editChoice.disabled=!!f?.runtime;
+    if (pr.disabled && pr.checked || editChoice?.disabled&&editChoice.checked) form.elements.mode.value = "read";
     const mode = form.elements.mode.value, edit = mode === "edit";
     $("boss-branch").textContent = !f ? "" : (f.branch ? "Ветка git: " + f.branch + ". " : "")
       + (edit ? "Агенты изменят файлы прямо в этой папке."
         : mode === "pr" ? "Копия делается от основной ветки на GitHub. Ваша папка не изменится, а незакоммиченные правки агенты не увидят."
-        : "Файлы не изменятся.") + (pr.disabled && f ? " Для PR выберите папку git-проекта." : "");
+        : "Файлы не изменятся.") + (f?.runtime?" Запущенный офис защищён: изменения только через PR или отдельный клон.":"") + (pr.disabled && f ? " Для PR выберите папку git-проекта." : "");
     $("boss-branch").classList.toggle("warn", edit);
   }
 
@@ -171,7 +172,7 @@ const BossPanel = (() => {
       const info = await api("");
       const old = $("boss-folder").value;
       folders = info.folders;
-      $("boss-folder").replaceChildren(...folders.map(f => new Option(f.path, f.path)));
+      $("boss-folder").replaceChildren(...folders.map(f => new Option((f.runtime?"Код Pixel Office · ":"")+f.path, f.path)));
       if (folders.some(f => f.path === old)) $("boss-folder").value = old;
       show("boss-noclaude", !info.claude);
       show("boss-nofolder", !folders.length);
