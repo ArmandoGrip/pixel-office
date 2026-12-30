@@ -16,7 +16,7 @@ const People = {
   answered(p) { return p.turns.findLastIndex(t => t.who === "agent" || t.who === "error") + 1; },
   /** a permanent employee keeps the id, but starts from no turns with every server start */
   key(p) { return p.since ? p.id + "@" + p.since : p.id; },
-  isSeen(p) { return (this.seen.get(this.key(p)) || 0) >= this.answered(p); },
+  isSeen(p) { return p.state==="completed"&&p.reportTo&&p.reportTo.kind!=="owner" || (this.seen.get(this.key(p)) || 0) >= this.answered(p); },
   markSeen(p) {
     if (this.isSeen(p)) return;
     this.seen.delete(this.key(p));
@@ -33,6 +33,7 @@ const People = {
     if (p.walk) return [p.walk.kind === "visit" ? "В гостях у коллеги" : "Отдыхает", "st-resting"];
     if (p.state === "idle") return ["Свободен", "st-resting"];
     if (p.state === "failed" || p.state === "failed_idle") return ["Ошибка", "st-failed"];
+    if(p.state==="completed"&&p.reportTo&&p.reportTo.kind!=="owner")return ["Результат для: "+p.reportTo.name,"st-resting"];
     return this.isSeen(p) ? ["Результат прочитан", "st-resting"] : ["Ждёт вас с результатом", "st-delivering"];
   },
 };
@@ -170,7 +171,7 @@ const WorkerWindow = (() => {
     SecretaryWindow.worker(person);
     $("worker-task-box").classList.toggle("hidden", person.staff && !person.no);
     $("worker-progress").classList.toggle("hidden", person.staff && !person.no);
-    $("worker-task").textContent = person.task || "Описание задачи не указано";
+    $("worker-task").textContent = (person.task || "Описание задачи не указано")+(person.reportTo&&person.reportTo.kind!=="owner"?"\nВнутренняя сдача: "+person.reportTo.name:"");
     renderTurns();
     renderProgress();
     renderState();
@@ -319,7 +320,7 @@ const TaskBoard = (() => {
     if (!workers.length) people.append(el("p", "win-note", task.projectRemoved ? "Сотрудники проекта удалены из офиса" : task.status === "running" ? "Босс ещё не раздал задачу" : task.status === "waiting" ? "Сотрудники придут, когда подойдёт очередь" : "Сотрудников не было"));
     node.append(people);
     if(task.participants?.length){
-      const teamLine=task.participants.map(p=>p.name+(p.role?" ("+p.role+")":"")+(p.primary?" — основной исполнитель":"")+(p.parts?.length?" — "+p.parts.join("; "):""));
+      const teamLine=task.participants.map(p=>p.name+(p.role?" ("+p.role+")":"")+(p.primary?" — основной исполнитель":"")+(p.parts?.length?" — "+p.parts.join("; "):"")+(p.reportTo?.name?" → "+p.reportTo.name:""));
       node.append(el("p","win-note","Участники: "+teamLine.join(" · ")));
     }
 

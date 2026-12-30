@@ -166,7 +166,7 @@ const JournalWindow=(()=>{
     if(entry.regulationVersion)meta.append(el("span","","Регламент: v"+entry.regulationVersion));
     details.append(meta);
     const contributors=el("div","journal-task-meta");
-    for(const p of entry.people){contributors.append(el("span","",p.name+(p.role?" · "+p.role:"")+(p.primary?" · Основной исполнитель":"")+(p.parts?.length?" · "+p.parts.join("; "):"")));}
+    for(const p of entry.people){contributors.append(el("span","",p.name+(p.role?" · "+p.role:"")+(p.primary?" · Основной исполнитель":"")+(p.parts?.length?" · "+p.parts.join("; "):"")+(p.reportTo?.name?" → "+p.reportTo.name:"")));}
     details.append(contributors);
 
     if(allowDecision&&entry.outcome==="awaiting_review"){

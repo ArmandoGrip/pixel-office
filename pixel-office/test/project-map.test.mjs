@@ -134,3 +134,19 @@ test("project desk equipment follows a live role edit while seat geometry stays 
  assert.ok(draws.some(d=>d.sprite==="desk_qa"&&d.x===at[0]&&d.y===at[1]));
  assert.ok(!draws.some(d=>d.sprite==="desk_devops"));
 });
+
+
+test("project room depicts an internal specialist handoff to the actual recipient, then returns",()=>{
+ const {map,people,draws,ctx}=harness(),p=project(1),[lead,qa]=staff(p,1);
+ lead.no=qa.no=25;lead.state="working";qa.state="completed";qa.reportTo={kind:"colleague",id:lead.id,name:lead.name};
+ people.all.set(lead.id,lead);people.all.set(qa.id,qa);map.sync([p]);
+ assert.equal(map.startDelivery(qa,100),true);
+ assert.equal(map.deliveryMotion(),2);
+ map.draw(ctx,400,map.world());
+ assert.ok(draws.some(d=>d.label==="К Lead"));
+ assert.ok(draws.some(d=>d.sprite==="walk_front"));
+ map.updateDeliveries(20000);
+ assert.equal(map.deliveryMotion(),0);
+ draws.length=0;map.draw(ctx,20000,map.world());assert.ok(!draws.some(d=>d.label==="К Lead"));
+ assert.equal(map.startDelivery({...qa,reportTo:{kind:"owner",id:"boss",name:"Шеф"}},21000),false);
+});

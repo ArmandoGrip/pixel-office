@@ -113,8 +113,20 @@ class Worker {
     return LAYOUT.queueSlots[Math.min(i, LAYOUT.queueSlots.length - 1)];
   }
 
-  onCompleted() {
-    if (["delivering", "resting", "rest_walk", "leaving"].includes(this.state)) return;
+  onCompleted(reportTo=null,workers=new Map()) {
+    if (["delivering", "colleague_delivery", "resting", "rest_walk", "leaving"].includes(this.state)) return;
+    this.bubble.mood="normal";
+    if(reportTo&&reportTo.kind!=="owner"){
+      this.leaveQueue();releaseRestSpot(this.id);this.restSpot=null;
+      const host=workers.get(reportTo.id);
+      // The issuing agent already receives the Agent tool result. This walk
+      // is a visual internal handoff, not another owner decision or model call.
+      if(host&&host.id!==this.id&&host.desk&&(host.no===this.no||reportTo.kind==="lead")){
+        this.reportTarget=reportTo;this.reportArrived=null;this.state="colleague_delivery";
+        this.waypoints=this.pathTo(host.desk.x-72,host.desk.y+40);
+      }else this.finishInternalDelivery();
+      return;
+    }
     this.state = "delivering";
     this.bubble.mood = "normal";
     if (!deliveryQueue.includes(this.id)) deliveryQueue.push(this.id);
@@ -125,6 +137,14 @@ class Worker {
   leaveQueue() {
     const i = deliveryQueue.indexOf(this.id);
     if (i >= 0) deliveryQueue.splice(i, 1);
+  }
+
+  finishInternalDelivery(){
+    this.reportTarget=null;this.reportArrived=null;
+    this.leaveQueue();
+    if(this.staff){this.goHome();return;}
+    releaseRestSpot(this.id);this.state="rest_walk";
+    this.restSpot=claimRestSpot(this.id);this.waypoints=this.pathTo(this.restSpot.x,this.restSpot.y);
   }
 
   /** the user opened the result: hand the paper over and go to rest */
@@ -180,6 +200,7 @@ class Worker {
   onRecalled() {
     if (this.state === "working") return;
     this.state = "recalled";
+    this.reportTarget=null;this.reportArrived=null;
     // called back before handing over: free the queue for the others
     this.leaveQueue();
     this.throwAnim = null;
@@ -228,6 +249,14 @@ class Worker {
         if (Math.abs(this.x - slot.x) > 2 || Math.abs(this.y - slot.y) > 2) {
           this.waypoints = [{ x: slot.x, y: slot.y }];
         }
+        break;
+      }
+      case "colleague_delivery": {
+        const target=workers.get(this.reportTarget?.id);
+        if(!target||this.reportTarget.kind!=="lead"&&target.no!==this.no){this.finishInternalDelivery();break;}
+        if(this.moveStep(now,dt))break;
+        if(this.reportArrived===null)this.reportArrived=now;
+        if(now-this.reportArrived>=800)this.finishInternalDelivery();
         break;
       }
       case "rest_walk":
@@ -282,13 +311,13 @@ class Worker {
   /* ---------- drawing ------------------------------------------------ */
   isWalking() {
     return this.waypoints.length > 0 &&
-      ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back", "leaving", "returning", "note_delivery"].includes(this.state);
+      ["spawning", "delivering", "rest_walk", "recalled", "failed", "failed_back", "leaving", "returning", "note_delivery", "colleague_delivery"].includes(this.state);
   }
 
   // no bubble in the queue or on the way anywhere: it would cover the boss.
   // Those who rest have been read already.
   bubbleHidden() {
-    return ["delivering", "resting", "idle"].includes(this.state) || this.isWalking();
+    return ["delivering", "colleague_delivery", "resting", "idle"].includes(this.state) || this.isWalking();
   }
 
   /** how often the picture changes by itself: 0 never, 1 slow swaying, 2 a real movement */
@@ -297,7 +326,7 @@ class Worker {
     if (!this.bubbleHidden() && this.bubble.text && this.bubble.scrollAnim > 0) return 2;
     if (this.state === "working") return this.desk ? 1 : 0;
     if (this.state === "resting") return ["chaise", "pouf", "game", "visit"].includes(this.restSpot?.kind) ? 1 : 0;
-    return this.state === "delivering" ? 1 : 0;
+    return ["delivering","colleague_delivery"].includes(this.state) ? 1 : 0;
   }
 
   /** task number on the shirt; y is the middle of the back */
@@ -330,7 +359,7 @@ class Worker {
         SPRITES.draw(ctx, this.look + name, this.x, y, { alpha: this.alpha });
         if (dy < 0) this.drawNo(ctx, this.x - 1, y - 37);
       }
-      if(this.state==="note_delivery"){
+      if(this.state==="note_delivery"||this.state==="colleague_delivery"){
         ctx.save();ctx.translate(this.x+20,this.y-31);ctx.rotate(.1);ctx.fillStyle="#fff6dc";ctx.strokeStyle="#b4987c";ctx.lineWidth=1;
         ctx.fillRect(-8,-12,16,24);ctx.strokeRect(-8,-12,16,24);ctx.fillStyle="#b4987c";ctx.fillRect(-5,-6,10,2);ctx.fillRect(-5,0,10,2);ctx.restore();
       }
@@ -338,8 +367,9 @@ class Worker {
     }
 
     switch (this.state) {
+      case "colleague_delivery":
       case "delivering": {
-        // facing the boss with the result in his hand
+        // facing the recipient with the result in his hand
         SPRITES.draw(ctx, this.look + "stand_back", this.x, this.y);
         this.drawNo(ctx, this.x - 1, this.y - 37);
         ctx.save();
@@ -431,7 +461,7 @@ class Worker {
     if (this.state === "working" && !this.desk) {
       return { x: this.x, y: this.y, sprite: "briefcase" };
     }
-    if (this.state === "delivering" || this.state === "failed") {
+    if (["delivering","colleague_delivery","failed"].includes(this.state)) {
       return { x: this.x, y: this.y, sprite: "documents" };
     }
     return { x: this.x, y: this.y, sprite: "stand_front" };
@@ -511,7 +541,7 @@ class Worker {
     if (this.state === "resting" && this.restSpot?.kind === "visit") this.drawChat(ctx, now);
     this.bubble.visible = !this.bubbleHidden();
     const h = this.headPos();
-    if (this.state === "delivering" && !this.waypoints.length) this.drawTag(ctx, h.x, this.y - 88);
+    if (["delivering","colleague_delivery"].includes(this.state) && !this.waypoints.length) this.drawTag(ctx, h.x, this.y - 88);
     const cx = Math.max(BUBBLE.width / 2 + 6,
       Math.min(LAYOUT.W - BUBBLE.width / 2 - 6, h.x));
     this.bubble.draw(ctx, cx, h.x, h.y, now);
@@ -770,7 +800,7 @@ class Office {
     const max = w.staff ? 12 : 11;
     const name = w.name.length > max ? w.name.slice(0, max - 1).trimEnd() + "…" : w.name;
     const colors = {
-      working: "#5fce5f", spawning: "#e8c94a", delivering: "#e8c94a",
+      working: "#5fce5f", spawning: "#e8c94a", delivering: "#e8c94a", colleague_delivery:"#e8c94a",
       resting: "#6a9fd8", failed: "#e05a4a", failed_idle: "#e05a4a", failed_back: "#e05a4a", recalled: "#5fce5f",
     };
     plate(ctx, w.desk.x + 22, w.desk.y - 11, w.no && w.state !== "idle" ? `№${w.no} ${name}` : name, colors[w.state] || "#a9adc0");

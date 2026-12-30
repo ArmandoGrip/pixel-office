@@ -115,6 +115,10 @@ test("direct employee delegates actual named specialists under one journal task 
   assert.equal((await o.state()).taskList.length,1);
   assert.deepEqual(new Set(finished.team),new Set(["st-pm","st-qa","st-security"]));
   assert.equal((await o.person("st-qa")).no,started.n);
+  assert.deepEqual((await o.person("st-qa")).reportTo,{kind:"colleague",id:"st-pm",name:"Дарья"});
+  assert.deepEqual((await o.person("st-security")).reportTo,{kind:"colleague",id:"st-pm",name:"Дарья"});
+  assert.deepEqual((await o.person("st-pm")).reportTo,{kind:"owner",id:"boss",name:"Шеф"});
+
   const ledger=await o.api("/journal/tasks",{days:0});
   assert.equal(ledger.entries.length,1);
   const task=ledger.entries[0];

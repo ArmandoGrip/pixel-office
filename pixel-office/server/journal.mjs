@@ -122,6 +122,7 @@ export function createJournal({archiveRoot,team,now=Date.now}){
       if(!e.people.some(p=>p.id===extra.id))e.people.push(extra.id.startsWith("st-")?person(extra.id):{id:extra.id,name:clean(extra.name,80),role:"Временный субагент",projectId:e.projectId});
       const p=e.people.find(p=>p.id===extra.id),part=clean(extra.part,160);
       if(part && !p.parts?.includes(part))p.parts=[...(p.parts||[]),part].slice(0,20);
+      if(extra.reportTo?.name)p.reportTo={kind:clean(extra.reportTo.kind,40),name:clean(extra.reportTo.name,80)};
     }
   }
   function sync(task,{active=false,extra=null,reopen=false}={}){
@@ -256,7 +257,7 @@ export function createJournal({archiveRoot,team,now=Date.now}){
         const assessment=reviewOf(e,id),review=assessment?
           Object.fromEntries(["decision","baselineHours","reviewHours","hourlyRate","aiCost","actualHours","at","previousDecision","rateSource"].map(key=>[key,assessment[key]??null])):null;
         return {id:e.id,no:e.no,title:clean(e.title)||"Задача",project:clean(e.project,100),status:e.status,createdAt:e.createdAt,endedAt:e.endedAt,...lifecycle(e),
-          regulationVersion:e.regulationVersion??null,tokens:tokens.get(e.id)??null,review,primary:e.people.find(p=>p.id===id)?.primary===true,parts:e.people.find(p=>p.id===id)?.parts||[]};
+          regulationVersion:e.regulationVersion??null,tokens:tokens.get(e.id)??null,review,primary:e.people.find(p=>p.id===id)?.primary===true,reportTo:e.people.find(p=>p.id===id)?.reportTo||null,parts:e.people.find(p=>p.id===id)?.parts||[]};
       })};
   }
   return {sync,allocateNumber,assess,report,personReport,decide,taskReport,assessmentTask,payroll,taskState:id=>{const e=entries.get(id);return e?taskMeta(e):null;}};

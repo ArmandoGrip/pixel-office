@@ -28,6 +28,7 @@ import fs from "node:fs";
 import path from "node:path";
 import os from "node:os";
 import { fileURLToPath } from "node:url";
+import { deliveryRecipient } from "./delivery-routing.mjs";
 import { createBoss, findClaude } from "./boss.mjs";
 import { createTeam } from "./team.mjs";
 import { createArchive } from "./archive.mjs";
@@ -103,8 +104,8 @@ function syncTeam() {
 }
 
 /** a permanent employee gets new work */
-function assign(a, { no, threadId, direct, task }) {
-  Object.assign(a, { no, threadId, direct, task, history: [], hasPrompt: false, bornAt: 0, lastRecordAt: 0, waiting: false });
+function assign(a, { no, threadId, direct, task, reportTo=null }) {
+  Object.assign(a, { no, threadId, direct, task, reportTo, history: [], hasPrompt: false, bornAt: 0, lastRecordAt: 0, waiting: false });
 }
 
 /** a permanent employee takes a break; `walk` is {kind, until} while it lasts */
@@ -194,7 +195,7 @@ const boss = TASKS ? createBoss({
     staffStart: (id, task, text) => {
       const a = agents.get(id);
       const queued = a.waiting;
-      if (a.no !== task.n) assign(a, { no: task.n, threadId: null, direct: true, task: text });
+      if (a.no !== task.n) assign(a, { no: task.n, threadId: null, direct: true, task: text, reportTo:deliveryRecipient(task,a,[...agents.values()]) });
       a.waiting = false;
       if (!queued) a.turns.push({ who: "user", text });
       broadcast("person", { person: publicAgent(a) });
@@ -227,7 +228,7 @@ function publicAgent(a) {
   return {
     id: a.id, name: a.name, state: a.state, text: a.text,
     task: a.task, history: [...(a.history || [])],
-    no: a.no || null, turns: a.turns || [], waiting: !!a.waiting, since: a.since || null,
+    no: a.no || null, reportTo:a.reportTo||null, turns: a.turns || [], waiting: !!a.waiting, since: a.since || null,
     staff: !!a.staff, role: a.role || "", about: a.about || "", look: a.look || "man", model: a.model || "", section: a.section || "", projectId: a.projectId || "", projectLead: !!a.projectLead, shirtColor: a.shirtColor || "", walk: a.walk || null,
   };
 }
@@ -369,7 +370,7 @@ function onAgentComplete(a, summary, at) {
   }
   addTurn(a, "agent", result);
   setAgent(a.id, { state: "completed" });
-  broadcast("state", { id: a.id, state: "completed", summary: a.text });
+  broadcast("state", { id: a.id, state: "completed", summary: a.text, reportTo:a.reportTo||null });
 }
 
 function onAgentFailed(a, reason = "") {
@@ -652,9 +653,9 @@ function claudeAgent(info, bossTask) {
   if (employee && employee.staff && bossTask && (employee.projectId || "") === (bossTask.projectId || "") && employee.state !== "working" && !employee.waiting) {
     const task = bossTask;
     staffThreads.set(info.id, employee.id);
-    assign(employee, { no: task.n, threadId: info.id, direct: false, task: name });
+    assign(employee, { no: task.n, threadId: info.id, direct: false, task: name, reportTo:deliveryRecipient(task,employee,[...agents.values()]) });
     if (!task.team.includes(employee.id)) task.team.push(employee.id);
-    boss.recordTask(task,{id:employee.id,name:employee.name,part:name});
+    boss.recordTask(task,{id:employee.id,name:employee.name,part:name,reportTo:employee.reportTo});
     employee.turns.push({ who: "boss", text: name });
     broadcast("task-update", { item: task });
     broadcast("person", { person: publicAgent(employee) });
@@ -667,13 +668,14 @@ function claudeAgent(info, bossTask) {
     no: bossTask ? bossTask.n : null,
     projectId: bossTask?.projectId || "", shirtColor: team?.project(bossTask?.projectId)?.color || "",
   };
+  a.reportTo=deliveryRecipient(bossTask,a,[...agents.values()]);
   // A fork starts with a copy of its parent's history: skip that part.
   if (info.meta.agentType === "fork") {
     try { a.bornAt = fs.statSync(info.file).birthtimeMs || 0; } catch { /* gone */ }
   }
   agents.set(a.id, a);
-  if(bossTask)boss.recordTask(bossTask,{id:a.id,name,part:name});
-  broadcast("spawn", { id: a.id, name, state: "working", task: a.task, no: a.no, projectId: a.projectId, shirtColor: a.shirtColor });
+  if(bossTask)boss.recordTask(bossTask,{id:a.id,name,part:name,reportTo:a.reportTo});
+  broadcast("spawn", { id: a.id, name, state: "working", task: a.task, no: a.no, projectId: a.projectId, shirtColor: a.shirtColor,reportTo:a.reportTo });
   return a;
 }
 
