@@ -86,7 +86,10 @@ const ArchiveWindow = (() => {
     const data = bytes(doc.data), head = el("div", "doc-head"), save = el("a", "win-close", "Скачать");
     // never a type the browser would open as a page of this site
     save.href = url(data, "application/octet-stream"); save.download = split(path)[1];
-    head.append(el("h3", "", split(path)[1]), save, button("Удалить", async () => {
+    const regulation=!selected.cabinet&&!section&&path.toLowerCase()==="регламент работы офиса.md";
+    head.append(el("h3", "", split(path)[1]), save);
+    if(regulation)head.append(button("Редактор регламента",()=>RegulationWindow.open()));
+    else head.append(button("Удалить", async () => {
       if (!confirm(`Удалить «${path}» из архива? Его можно будет вернуть.`)) return;
       await api("delete", { path }, selected.cabinet); if(sameScope(selected)){clear();await load();}
     }));
@@ -99,7 +102,7 @@ const ArchiveWindow = (() => {
     else if (doc.text != null) { body.className = "md"; const pre = el("pre"); pre.append(el("code", "", doc.text)); body.append(pre); }
     else body.append(el("p", "win-note", "Этот файл нельзя показать здесь. Скачайте его, чтобы открыть."));
     view.replaceChildren(head, el("p", "win-note", `${path} · ${size(data.length)} · ${when(doc.changed)}`), body);
-    if (doc.versions.length) {
+    if (doc.versions.length&&!regulation) {
       const old = el("details");
       old.append(el("summary", "", `Прежние версии (${doc.versions.length})`), ...doc.versions.map(v => {
         const row = el("div", "doc-deleted");
@@ -154,6 +157,7 @@ const ArchiveWindow = (() => {
     $("archive-query").setAttribute("aria-label",$("archive-query").placeholder);
     $("archive-title").textContent=selectedCabinet?"Шкаф: "+selectedCabinet.name:section?(section.id==="accounting"?"Файлы · Бухгалтерия":section.id==="marketing"?"Материалы · Маркетинг":section.title):"Архив знаний";
     $("archive-cabinets-back").classList.toggle("hidden",!selectedCabinet);
+    $("archive-regulation-open").classList.toggle("hidden",!!selectedCabinet||!!section);
     $("archive-section").value=section?section.folder:"";
     $("archive-who").textContent=selectedCabinet
       ?"Документы только для владельца офиса и явно привязанной команды проекта.":section

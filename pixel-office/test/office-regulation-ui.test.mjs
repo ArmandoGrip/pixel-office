@@ -1,0 +1,27 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import fs from "node:fs";
+import vm from "node:vm";
+test("regulation editor is reachable from common archive and archivist; user confirms save and draft",async()=>{
+ const html=fs.readFileSync(new URL("../public/index.html",import.meta.url),"utf8");
+ assert.match(html,/id="team-regulation-open"/);assert.match(html,/id="archive-regulation-open"/);
+ assert.match(html,/id="regulation-text"[^>]*maxlength="12000"/);
+ assert.match(html,/src="\/js\/regulation.js"/);
+ const source=fs.readFileSync(new URL("../public/js/regulation.js",import.meta.url),"utf8");
+ const nodes=new Map(),calls=[];let confirmIt=false;
+ const node=()=>({children:[],classList:{toggle(){}},addEventListener(){},showModal(){this.open=true;},replaceChildren(...a){this.children=a;},append(...a){this.children.push(...a);}});
+ const doc={getElementById(id){if(!nodes.has(id))nodes.set(id,node());return nodes.get(id);},createElement:node};
+ let state={current:{version:1,text:"1. Work.",at:1},versions:[{version:1,at:1,by:"Шеф"}],mirror:"ok",drafts:[{id:"draft",by:"Секретарь",base:1,text:"2. Report."}]};
+ const api=async(route,body)=>{calls.push([route,body]);if(route==="/regulation/save"){state={...state,current:{version:2,text:body.text,at:2}};return state.current;}if(route==="/regulation/decide"){state={...state,drafts:[]};}return state;};
+ const ui=vm.runInContext(source+"\nRegulationWindow",vm.createContext({document:doc,console,setupDialog(){},BossPanel:{isEnabled:()=>true,api},Option:class{},confirm:()=>confirmIt,errorText:e=>e.message}));
+ await ui.open();assert.equal(nodes.get("regulation-text").value,"1. Work.");
+ assert.equal(calls.filter(c=>c[0]!=="/regulation").length,0);
+ nodes.get("regulation-text").value="1. Work.\n2. Test.";
+ const submit=()=>nodes.get("regulation-form").onsubmit({preventDefault(){}});
+ await submit();assert.equal(calls.filter(c=>c[0]==="/regulation/save").length,0);
+ const draft=nodes.get("regulation-drafts").children[0],approve=draft.children.at(-1).children[0];
+ await approve.onclick();assert.equal(calls.filter(c=>c[0]==="/regulation/decide").length,0);
+ confirmIt=true;await submit();assert.equal(calls.find(c=>c[0]==="/regulation/save")[1].confirmed,true);
+ assert.equal(nodes.get("regulation-state").textContent.startsWith("Действует версия v2"),true);
+ const stale=nodes.get("regulation-drafts").children[0].children.at(-1).children[0];assert.equal(stale.disabled,true);
+});

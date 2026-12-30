@@ -17,6 +17,8 @@ import fs from "node:fs";
 import path from "node:path";
 import { sectionByFolder, sectionById } from "./sections.mjs";
 
+export const REGULATION_PATH = "Регламент работы офиса.md";
+const regulationPath = parts => parts.length===1 && parts[0].toLowerCase()===REGULATION_PATH.toLowerCase();
 export const MAX_FILE = 25 * 1024 * 1024;
 export const MAX_TEXT = 1024 * 1024;
 const MAX_DEPTH = 6, MAX_PATH = 160, KEEP_VERSIONS = 50, MAX_LISTED = 5000;
@@ -75,7 +77,7 @@ const lstat = f => { try { return fs.lstatSync(f); } catch { return null; } };
  * scope: null for everything (the page), "" for all but the closed sections, or the id
  * of the one closed section that can be seen
  */
-export function createArchive(root, { scope = null } = {}) {
+export function createArchive(root, { scope = null, regulationWriter = false } = {}) {
   root = path.resolve(root);
   const history = path.join(root, HISTORY), journal = path.join(history, "journal.jsonl");
   fs.mkdirSync(history, { recursive: true, mode: 0o700 });
@@ -112,6 +114,12 @@ export function createArchive(root, { scope = null } = {}) {
     if (scope) throw new ArchiveError(`Здесь доступен только раздел «${sectionById(scope).folder}», путь начинается с ${sectionById(scope).folder}/`, 403);
     const s = sectionOf(parts);
     throw new ArchiveError(`Раздел «${s.title}» закрыт: его видят сотрудники этого отдела и босс. Остальным он открывается, когда пользователь прямо просит в задаче, например: «${s.example}»`, 403);
+  }
+
+  function protectRegulation(parts) {
+    let reserved=regulationPath(parts);
+    if(!reserved&&parts.length===1){try{reserved=regulationPath([path.basename(fs.realpathSync.native(path.join(root,parts[0])))]);}catch{}}
+    if (reserved && !regulationWriter) throw new ArchiveError("Регламент изменяется только через утверждение шефа в редакторе регламента.",403);
   }
 
   function locked(work) {
@@ -196,7 +204,7 @@ export function createArchive(root, { scope = null } = {}) {
 
   /** version: the version the writer has seen, required to replace a document */
   function write(value, data, { by = "", version = null, action = "save" } = {}) {
-    const parts = check(value);
+    const parts = check(value); protectRegulation(parts);
     data = Buffer.isBuffer(data) ? data : Buffer.from(String(data), "utf8");
     if (data.length > MAX_FILE) throw new ArchiveError("Файл больше 25 МБ", 413);
     if (hasSecret(data.toString(data.includes(0) ? "latin1" : "utf8"))) {
@@ -223,7 +231,7 @@ export function createArchive(root, { scope = null } = {}) {
   }
 
   function remove(value, { by = "" } = {}) {
-    const parts = check(value);
+    const parts = check(value); protectRegulation(parts);
     return locked(() => {
       const file = locate(parts);
       if (!lstat(file)) throw new ArchiveError("Такого документа нет", 404);
@@ -243,7 +251,7 @@ export function createArchive(root, { scope = null } = {}) {
   }
 
   function restore(value, id, { by = "" } = {}) {
-    const parts = check(value);
+    const parts = check(value); protectRegulation(parts);
     if (!versions(parts).some(v => v.id === id)) throw new ArchiveError("Такой версии нет", 404);
     const data = fs.readFileSync(path.join(versionsDir(parts), id)), file = locate(parts);
     return write(value, data, { by, action: "restore", version: lstat(file) ? hash(fs.readFileSync(file)) : null });
