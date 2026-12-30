@@ -15,7 +15,7 @@ test("ROI only counts explicit accepted value, rejected costs, and weighted tota
   assert.equal(m.roi,100);assert.equal(m.net,300);assert.equal(m.hours,14);assert.equal(m.accepted,1);
   assert.equal(metrics([{decision:"accepted",baselineHours:3,reviewHours:0,hourlyRate:30,aiCost:0}]).roi,null);
 });
-test("journal persists, participants are deduplicated and task numbers can restart",t=>{
+test("journal preserves legacy duplicate numbers by unique ID and new allocations continue",t=>{
   const f=fixture(t);let j=createJournal(f),a=task(1);
   j.sync(a);assert.throws(()=>assess(j,j.report().entries[0],"st-a"),/дождитесь/);
   a.status="done";a.endedAt=f.now();j.sync(a);
@@ -28,6 +28,7 @@ test("journal persists, participants are deduplicated and task numbers can resta
   j=createJournal(f);assert.equal(j.report().entries[0].id,e.id);
   const b=task(1);j.sync(b);assert.notEqual(b.journalId,a.journalId);
   j=createJournal(f);assert.equal(j.report().entries.find(v=>v.id===b.journalId).status,"interrupted");
+  assert.equal(j.allocateNumber(),2);
   const ranking=j.report().ranking.find(p=>p.id==="st-a");assert.equal(ranking.roi,140);assert.equal(ranking.pending,1);assert.equal(ranking.rankable,false);
 });
 test("rework invalidates the previous decision; reviews use the revision; old active work stays visible",t=>{
@@ -106,4 +107,21 @@ test("employee-specific history includes all completed and active entries, never
  assert.ok(!JSON.stringify(stats).includes("777777"));assert.ok(!JSON.stringify(stats).includes("Agent B"));
  assert.equal(j.personReport("st-b",{usage}).entries.find(e=>e.id===a.journalId).tokens,100000);
  assert.throws(()=>j.personReport("unknown"),/не найден/);
+});
+
+
+test("next task number uses all legacy history, stays unique after restart and never reuses a reserved number",t=>{
+ const f=fixture(t),j=createJournal(f);
+ const a=task(42);a.status="done";a.endedAt=f.now();j.sync(a);
+ f.advance(86400000);const b=task(1);b.status="done";b.endedAt=f.now();j.sync(b);
+ assert.equal(j.allocateNumber(),43);
+ // Reservation exists even when the process stopped before a journal record.
+ let reopened=createJournal(f);assert.equal(reopened.allocateNumber(),44);
+ // Two journal handles sharing the same archive use the same markers.
+ assert.equal(j.allocateNumber(),45);assert.equal(reopened.allocateNumber(),46);
+ const c=task(47);c.n=reopened.allocateNumber();assert.equal(c.n,47);reopened.sync(c);
+ c.status="done";c.endedAt=f.now();reopened.sync(c);
+ const after=createJournal(f);assert.equal(after.allocateNumber(),48);
+ assert.equal(after.taskState(a.journalId).no,42);assert.equal(after.taskState(b.journalId).no,1);
+ assert.equal(after.taskState(c.journalId).no,47);
 });

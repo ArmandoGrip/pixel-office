@@ -335,8 +335,9 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
   }
 
   /** false: it has to wait */
+  function ensureQueueCapacity(){if(jobs.filter(j=>!j.running).length>=MAX_WAITING)throw new HttpError(409,`В очереди уже ${MAX_WAITING} задач`);}
   function enqueue(job, onWait) {
-    if (jobs.filter(j => !j.running).length >= MAX_WAITING) throw new HttpError(409, `В очереди уже ${MAX_WAITING} задач`);
+    ensureQueueCapacity();
     const full = { agentId: null, direct: false, running: false, proc: null, stopping: false, ...job };
     jobs.push(full);
     recordTask(full.task,null,!!full.reopen);
@@ -655,11 +656,11 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
     const walk = !files.length && parseWalk(prompt, team.members(projectId));
     if (walk) return { ok: true, note: hooks.walk(walk) };
     if (mode === "pr" && !place.branch) throw new HttpError(400, "В этой папке нет git. Выберите папку проекта");
-    claude();
+    claude();ensureQueueCapacity();
 
     const { dir, names } = saveFiles(files);
     const task = {
-      n: tasks.length + 1, status: "waiting", queue: "", sessionId: crypto.randomUUID(), task: prompt,
+      n: journal.allocateNumber(), status: "waiting", queue: "", sessionId: crypto.randomUUID(), task: prompt,
       folder: place.path, branch: place.branch, mode, model, subModel, modelNote: "", files: names.map(n => path.basename(n)),
       text: "", startedAt: Date.now(), endedAt: null, team: [], projectId, cabinetId:cabinets.forProject(projectId)?.id||"",regulationVersion:regulation.current().version,
     };
@@ -798,11 +799,11 @@ export function createBoss({ folder, claudeBin, projectsDir, origins, team, arch
   /** model: "" for the employee's own; files: [{name, data}] from the user; from: what another employee hands over, see handoff */
   function staffStart(agent, message, place, mode, { model: asked, files = [], from = null } = {}) {
     const model = modelFrom(asked, team.get(agent.id.replace(/^st-/, ""))?.model || DEFAULT_MODEL);
-    claude();
+    claude();ensureQueueCapacity();
     const theirs = from ? from.files : [], { dir, names } = saveFiles([...theirs, ...files]);
     const own = names.slice(theirs.length);
     const task = {
-      n: tasks.length + 1, status: "waiting", queue: "", sessionId: null, task: message, folder: place.path, branch: place.branch,
+      n: journal.allocateNumber(), status: "waiting", queue: "", sessionId: null, task: message, folder: place.path, branch: place.branch,
       mode, model, subModel: "", modelNote: "", files: names.map(n => path.basename(n)), text: "", startedAt: Date.now(), endedAt: null, staff: agent.id, team: [agent.id], projectId: team.get(agent.id.replace(/^st-/, ""))?.projectId || "",
     };
     task.cabinetId=cabinets.forProject(task.projectId)?.id||"";
